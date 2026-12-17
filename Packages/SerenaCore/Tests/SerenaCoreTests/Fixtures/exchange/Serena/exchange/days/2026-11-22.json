@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "source": "serena",
+  "day": "2026-11-22",
+  "generatedAt": "2026-11-22T07:05:00+01:00",
+  "facts": [
+    { "id": "wind_down-2026-11-22", "kind": "habit.done", "ref": "wind_down", "refTitle": "Abendroutine erledigt",
+      "at": "2026-11-21T22:40:00+01:00", "origin": "app" },
+    { "id": "bedtime-2026-11-22", "kind": "value", "ref": "bedtime", "metric": "bedtime", "value": 1400, "unit": "Uhrzeit",
+      "at": "2026-11-21T23:20:00+01:00", "origin": "app" },
+    { "id": "in_bed_on_time-2026-11-22", "kind": "habit.done", "ref": "in_bed_on_time", "refTitle": "Rechtzeitig im Bett",
+      "at": "2026-11-21T23:20:00+01:00", "origin": "app" },
+    { "id": "sleep_goal-2026-11-22", "kind": "habit.done", "ref": "sleep_goal", "refTitle": "Schlafziel erreicht",
+      "at": "2026-11-22T06:50:00+01:00", "origin": "app" },
+    { "id": "sleep_h-2026-11-22", "kind": "value", "ref": "sleep_h", "metric": "sleep_h", "value": 7.4, "unit": "h",
+      "at": "2026-11-22T06:50:00+01:00", "origin": "app" },
+    { "id": "sleep_quality-2026-11-22", "kind": "value", "ref": "sleep_quality", "metric": "sleep_quality", "value": 4,
+      "at": "2026-11-22T06:50:00+01:00", "origin": "app" },
+    { "id": "wake_time-2026-11-22", "kind": "value", "ref": "wake_time", "metric": "wake_time", "value": 410, "unit": "Uhrzeit",
+      "at": "2026-11-22T06:50:00+01:00", "origin": "app" }
+  ]
+}

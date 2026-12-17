@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "source": "serena",
+  "app": "Serena",
+  "appVersion": "1.0.0",
+  "generatedAt": "2026-11-22T07:05:00+01:00",
+  "refs": [
+    { "id": "in_bed_on_time", "title": "Rechtzeitig im Bett", "kind": "habit" },
+    { "id": "sleep_goal", "title": "Schlafziel erreicht", "kind": "habit" },
+    { "id": "wind_down", "title": "Abendroutine erledigt", "kind": "habit" }
+  ]
+}
