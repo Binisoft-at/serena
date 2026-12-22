@@ -98,7 +98,8 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
 - `enum SecureStore`: `static var elevenLabsKey: String?`, `static func setElevenLabsKey(_ key: String?)`
   (Keychain, shared access group `$(AppIdentifierPrefix)at.binisoft.shared`).
 - `@MainActor @Observable final class ThaliaDelivery`: `init(container: ModelContainer, settings:
-  SettingsStore, isEnabled: Bool)`, `start()`.
+  SettingsStore, isEnabled: Bool)`, `start()`, `isOn: Bool`, `canWrite: Bool`, `lastWritten: Date?`,
+  `hasNoFolder: Bool`, `statusText: String` (see docs/THALIA.md).
 
 ### Watch link (Shared/WatchLink.swift)
 - `@MainActor @Observable final class WatchLink`: `static let shared`, `activate()`, `isReachable`.

@@ -748,6 +748,12 @@ private struct SleepDiaryCard: View {
     let log: NightLog?
     @Environment(AppModel.self) private var app
 
+    /// The diary has its own times for this night (tapped, alarm, typed or imported).
+    private var hasDiaryTimes: Bool {
+        guard let log else { return false }
+        return log.inBedAt != nil || log.asleepAt != nil || log.wokeAt != nil || !log.parts.isEmpty
+    }
+
     private var hasCheckIn: Bool {
         guard let log else { return false }
         return log.qualityValue != nil || (log.energy ?? 0) > 0 || !log.tags.isEmpty
@@ -762,7 +768,9 @@ private struct SleepDiaryCard: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Bearbeiten") {
-                    app.sheet = .editNight(wakeDay)
+                    // A night only Apple Health knows gets the check-in (rating, tags, note – no times):
+                    // Health's times must never become diary times (they would sync to iCloud and go to Thalia).
+                    app.sheet = hasDiaryTimes ? .editNight(wakeDay) : .checkIn(wakeDay)
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Palette.moon)

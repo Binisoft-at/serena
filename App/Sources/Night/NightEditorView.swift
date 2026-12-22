@@ -4,8 +4,8 @@ import SerenaCore
 
 /// A diary night by hand ("Nacht eintragen" / "Nacht bearbeiten"): in bed, asleep, woke, out of bed, time awake,
 /// the morning rating, tags and a note. Times before noon (in bed, asleep) or before 18:00 (woke, out of bed)
-/// belong to the wake day, later ones to the evening before. Existing nights load their values; a night that
-/// only Apple Health has starts from Health's times, a new one from the plan.
+/// belong to the wake day, later ones to the evening before. Existing diary nights load their values; anything
+/// else starts from the plan – never from Apple Health's times, which stay on the device (no iCloud, no Thalia).
 struct NightEditorView: View {
     let wakeDay: String?
 
@@ -213,21 +213,12 @@ struct NightEditorView: View {
         customTags = []
         note = ""
         awake = 0
-        if let metrics = app.analysis.night(dayString)?.metrics {
-            inBed = clock.minutesAfterMidnight(metrics.inBedStart)
-            hasAsleep = true
-            asleep = clock.minutesAfterMidnight(metrics.sleepOnset)
-            woke = clock.minutesAfterMidnight(metrics.finalWake)
-            hasOutOfBed = metrics.inBedEnd > metrics.finalWake
-            outOfBed = clock.minutesAfterMidnight(metrics.inBedEnd)
-        } else {
-            inBed = plan.bedtime
-            hasAsleep = false
-            asleep = Self.wrap(plan.bedtime + 15)
-            woke = plan.wake
-            hasOutOfBed = false
-            outOfBed = Self.wrap(plan.wake + 15)
-        }
+        inBed = plan.bedtime
+        hasAsleep = false
+        asleep = Self.wrap(plan.bedtime + 15)
+        woke = plan.wake
+        hasOutOfBed = false
+        outOfBed = Self.wrap(plan.wake + 15)
     }
 
     private func minutes(_ date: Date?) -> Int? {

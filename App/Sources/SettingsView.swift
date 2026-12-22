@@ -304,17 +304,24 @@ private struct SettingsNightSoundsSection: View {
 // MARK: - Thalia
 
 #if !os(watchOS)
+/// "An Thalia liefern" (`SerenaSettings.thaliaDeliver`: synced, on by default), when this device last
+/// wrote ("Zuletzt geschrieben: …") and when Thalia picks the values up. Off: no status line – the
+/// switch says it.
 private struct SettingsThaliaSection: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
+        let thalia = app.thalia
         Section {
             Toggle("An Thalia liefern", isOn: app.settings.settingsFormBinding(\.thaliaDeliver))
-            LabeledContent("Status", value: app.thalia.statusText)
+            if thalia.isOn || !thalia.canWrite {
+                Text(thalia.statusText)
+                    .foregroundStyle(.secondary)
+            }
         } header: {
             Text("Thalia")
         } footer: {
-            Text("Serena schreibt deine Nächte und Gewohnheiten in den gemeinsamen App-Ordner, damit Thalia sie sehen kann. Nur Nächte, die du in Serena aufgezeichnet hast; nichts aus Apple Health.")
+            Text("Serena legt deine Nächte und Gewohnheiten im gemeinsamen App-Ordner auf diesem Gerät ab – nur Nächte, die du in Serena erfasst hast, nichts aus Apple Health. Thalia übernimmt die Werte, sobald Thalia auf diesem Gerät geöffnet wird.")
         }
     }
 }

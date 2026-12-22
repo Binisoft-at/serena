@@ -7,6 +7,11 @@ import BinisoftKit
 import SerenaCore
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+#if os(macOS)
+import Security
 #endif
 
 // Serena → Thalia (Binisoft exchange, format v1). On each iPhone and iPad Serena writes the facts of the
@@ -55,6 +60,9 @@ final class ThaliaDelivery {
     let canWrite: Bool
     /// When a pass last wrote a day file or `source.json` on this device.
     private(set) var lastWritten: Date?
+    /// This build has no App Group folder (unsigned build, group missing from the profile; on a Mac
+    /// without the entitlement). That can't change while the app runs, so no further pass reads the store.
+    private(set) var hasNoFolder = false
 
     @ObservationIgnored private let container: ModelContainer
     @ObservationIgnored private let settings: SettingsStore
@@ -67,7 +75,6 @@ final class ThaliaDelivery {
     @ObservationIgnored private var hasRun = false
     /// Off: the day the expired day files were last removed.
     @ObservationIgnored private var cleanedDay: String?
-    @ObservationIgnored private var loggedNoFolder = false
 
     /// `isEnabled` false (demo, tour, previews): nothing is read from or written to the device.
     init(container: ModelContainer, settings: SettingsStore, isEnabled: Bool) {
@@ -86,8 +93,11 @@ final class ThaliaDelivery {
 
     /// The line in Settings → Thalia (German, like the section).
     var statusText: String {
-        guard canWrite else { return "In der Demo wird nichts geschrieben" }
+        guard canWrite else {
+            return settings.isEphemeral ? "In der Demo wird nichts geschrieben" : "Ohne festen Speicher wird nichts geschrieben"
+        }
         guard isOn else { return "Aus" }
+        guard !hasNoFolder else { return "Gemeinsamer App-Ordner fehlt" }
         guard let lastWritten else { return "Noch nichts geschrieben" }
         return "Zuletzt geschrieben: " + ThaliaDelivery.stampFormatter.string(from: lastWritten)
     }
@@ -100,6 +110,8 @@ final class ThaliaDelivery {
         var names: [Notification.Name] = [.serenaDataChanged, .serenaSettingsChanged, .NSCalendarDayChanged]
         #if canImport(UIKit)
         names.append(UIApplication.didBecomeActiveNotification)
+        #elseif canImport(AppKit)
+        names.append(NSApplication.didBecomeActiveNotification)
         #endif
         for name in names {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -144,7 +156,7 @@ final class ThaliaDelivery {
     /// Reads the window from the store now, then writes off the main thread. A trigger meanwhile runs
     /// another pass afterwards.
     private func runPass() {
-        guard canWrite else { return }
+        guard canWrite, !hasNoFolder else { return }
         guard !running else {
             again = true
             return
@@ -156,9 +168,20 @@ final class ThaliaDelivery {
         let deliver = value.thaliaDeliver
         if deliver { defaults.set(false, forKey: ThaliaDelivery.clearedKey) }
         guard hasWork(today: today) else { return }
-        running = true
         hasRun = true
-        let input = deliver ? feedInput(today: today, settings: value, clock: clock) : nil
+        let input: ThaliaFeed.Input?
+        if deliver {
+            do {
+                input = try feedInput(today: today, settings: value, clock: clock)
+            } catch {
+                // Never write from a store that couldn't be read: every day file would lose its facts.
+                AppLog.warning("Thalia: store not read: \(ThaliaDelivery.logText(error))", category: "thalia")
+                return
+            }
+        } else {
+            input = nil
+        }
+        running = true
         let appVersion = AppVersion.main.marketing
         Task.detached(priority: .utility) { [weak self] in
             let result = ThaliaDelivery.write(input, today: today, now: now, clock: clock, appVersion: appVersion)
@@ -168,8 +191,8 @@ final class ThaliaDelivery {
 
     private func finish(_ result: WriteResult, deliver: Bool, today: String, now: Date) {
         running = false
-        if result == .noFolder, !loggedNoFolder {
-            loggedNoFolder = true
+        if result == .noFolder, !hasNoFolder {
+            hasNoFolder = true
             AppLog.notice("Thalia: this build has no App Group folder, nothing is written", category: "thalia")
         }
         if result == .written || result == .partly {
@@ -187,14 +210,18 @@ final class ThaliaDelivery {
         }
     }
 
-    /// The last 62 wake days of Serena's own diary, ticks and routines as plain values. Health data is
-    /// never part of it: `HealthDay` is not read here.
-    private func feedInput(today: String, settings value: SerenaSettings, clock: DayClock) -> ThaliaFeed.Input {
+    /// The last 62 wake days of Serena's own diary, ticks and routines as plain values (not in the trash,
+    /// like `SerenaStore`). Health data is never part of it: `HealthDay` is not read here. Throws when the
+    /// store can't be read – unlike `SerenaStore`'s readers, which return nothing then.
+    private func feedInput(today: String, settings value: SerenaSettings, clock: DayClock) throws -> ThaliaFeed.Input {
         let first = clock.day(today, adding: -BinisoftExchange.keepDays)
-        let store = SerenaStore(context: container.mainContext, clock: clock)
-        let nights = store.nights().filter { $0.wakeDay >= first && $0.wakeDay <= today }.map(\.log)
-        let checks = store.habitLogs(since: first).map(\.value)
-        let routines = store.routines().map(\.value)
+        let context = container.mainContext
+        let nights = try context.fetch(FetchDescriptor<Night>(predicate: #Predicate { $0.deletedAt == nil }))
+            .filter { $0.wakeDay >= first && $0.wakeDay <= today }.map(\.log)
+        let checks = try context.fetch(FetchDescriptor<HabitLog>(predicate: #Predicate { $0.deletedAt == nil }))
+            .filter { $0.wakeDay >= first }.map(\.value)
+        let routines = try context.fetch(FetchDescriptor<Routine>(predicate: #Predicate { $0.deletedAt == nil }))
+            .map(\.value)
         return ThaliaFeed.Input(nights: nights, checks: checks, routines: routines, settings: value)
     }
 
@@ -214,6 +241,11 @@ final class ThaliaDelivery {
         do {
             changed = try ThaliaExchangeWriter.sync(facts, source: ThaliaFeed.source, appFolder: folder, today: today,
                                                     now: now, timeZone: clock.timeZone)
+        } catch let failure as ThaliaExchangeWriter.SyncFailure {
+            // One day file failed; Core still wrote the other days and removed the old ones.
+            changed = failure.changed
+            failed = true
+            AppLog.warning("Thalia: a day file not written: \(logText(failure.error))", category: "thalia")
         } catch {
             failed = true
             AppLog.warning("Thalia: day files not written: \(logText(error))", category: "thalia")
@@ -230,19 +262,34 @@ final class ThaliaDelivery {
                 AppLog.warning("Thalia: source.json not written: \(logText(error))", category: "thalia")
             }
         }
+        // Once per pass, after the last file – also when another file failed.
+        if changed { postChanged() }
         guard changed else { return failed ? .failed : .unchanged }
-        postChanged()
         AppLog.debug(input == nil ? "Thalia: day values emptied" : "Thalia: day values updated", category: "thalia")
         return failed ? .partly : .written
     }
 
-    /// `<group>/Serena` – the same way `WidgetBridge` finds the group; nil without the App Group
-    /// (unsigned builds).
+    /// `<group>/Serena` (`SharedAppGroup` from Info.plist = `group.at.binisoft.shared`) – the same way
+    /// `WidgetBridge` finds the group; nil without the App Group (unsigned builds) and on a Mac whose
+    /// signed app lacks the entitlement. Off the main thread, never during launch (the first pass waits).
     nonisolated static func appFolder() -> URL? {
-        guard let group = AppIdentifiers.main.sharedAppGroup,
-              let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return nil }
+        guard let group = AppIdentifiers.main.sharedAppGroup else { return nil }
+        #if os(macOS)
+        // Without the entitlement macOS would ask for access to other apps' data instead.
+        guard hasAppGroupEntitlement(group) else { return nil }
+        #endif
+        guard let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return nil }
         return root.appendingPathComponent(ThaliaFeed.appName, isDirectory: true)
     }
+
+    #if os(macOS)
+    /// Does the signed app really have the group? (Auftrag §8/§9.)
+    nonisolated static func hasAppGroupEntitlement(_ group: String) -> Bool {
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.application-groups" as CFString, nil)
+        return (value as? [String])?.contains(group) ?? false
+    }
+    #endif
 
     /// Tells Thalia that files changed: the Darwin notification `at.binisoft.exchange.changed`.
     nonisolated static func postChanged() {

@@ -3,15 +3,25 @@ import Foundation
 /// Writes Serena's day files and `source.json` (Binisoft exchange v1) into `appFolder` = `<Group>/Serena`.
 /// Foundation only, so the whole file logic is tested on Linux with a temporary folder.
 public enum ThaliaExchangeWriter {
+    /// A day file could not be written. The other days and the clean-up still ran; the next pass tries again.
+    public struct SyncFailure: Error {
+        /// The first error.
+        public let error: any Error
+        /// Other files on disk changed in the same pass (Thalia should still be told).
+        public let changed: Bool
+    }
+
     /// `facts`: all facts of the last 62 days from Serena's own synced store, by day ("2026-11-22").
     /// Writes only days whose facts changed (compared without `generatedAt`), writes `"facts":[]` for a day
     /// that had a file and now has nothing, never creates a file for a day that never had anything, and
-    /// removes files older than 62 days. Returns true when something on disk changed.
+    /// removes files older than 62 days. Returns true when something on disk changed. A day file that can't
+    /// be written doesn't stop the other days: they and the clean-up run first, then `SyncFailure` is thrown.
     @discardableResult
     public static func sync(_ facts: [String: [ExchangeFact]], source: String, appFolder: URL, today: String,
                             now: Date = Date(), timeZone: TimeZone = .current) throws -> Bool {
         let manager = FileManager.default
         var changed = false
+        var firstError: (any Error)?
         for offset in 0...BinisoftExchange.keepDays {
             guard let day = BinisoftExchange.day(today, adding: -offset) else { continue }
             let url = BinisoftExchange.dayFileURL(appFolder: appFolder, day: day)
@@ -24,15 +34,19 @@ public enum ThaliaExchangeWriter {
                same == old { continue }
             let file = ExchangeDayFile(source: source, day: day, generatedAt: ExchangeDate.string(now, timeZone: timeZone),
                                        facts: sorted)
-            try BinisoftExchange.write(file.encoded(), to: url)
-            changed = true
+            do {
+                try BinisoftExchange.write(file.encoded(), to: url)
+                changed = true
+            } catch {
+                if firstError == nil { firstError = error }
+            }
         }
         let days = BinisoftExchange.daysFolder(appFolder: appFolder)
         let names = (try? manager.contentsOfDirectory(atPath: days.path)) ?? []
         for name in BinisoftExchange.expiredDayFiles(names, today: today) {
-            try? manager.removeItem(at: days.appendingPathComponent(name))
-            changed = true
+            if (try? manager.removeItem(at: days.appendingPathComponent(name))) != nil { changed = true }
         }
+        if let firstError { throw SyncFailure(error: firstError, changed: changed) }
         return changed
     }
 
