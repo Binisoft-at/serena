@@ -48,6 +48,9 @@ struct NightBuilderTests {
         #expect(night.source.id == watch.id)
         #expect(Set(night.otherSources.map(\.id)) == [phone.id, app.id])
         #expect(night.inBedStart == t("2026-11-21T22:50:00+01:00"))
+        // The app only wrote "asleep", so the iPhone's in-bed is the night's window.
+        #expect(night.inBedOrigin == .device)
+        #expect(result.inBedOnly.isEmpty)
 
         let m = NightMetrics(night: night)
         #expect(m.asleepMinutes == 7 * 60 + 30 - 11)

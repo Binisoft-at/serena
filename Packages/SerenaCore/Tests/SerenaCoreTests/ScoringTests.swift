@@ -168,7 +168,7 @@ struct ScoringSleepScoreTests {
         #expect(score.contributor(.depth) == nil)
         #expect(score.contributors.count == 4)
         let weight = try #require(score.contributor(.duration)?.weight)
-        #expect(abs(weight - 40.0 / 90) < 1e-9)
+        #expect(abs(weight - 40.0 / 95) < 1e-9)
         #expect(abs(score.contributors.map(\.weight).reduce(0, +) - 1) < 1e-9)
         #expect(!score.hasStages)
     }

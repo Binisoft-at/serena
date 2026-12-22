@@ -75,7 +75,7 @@ public enum NightFactor: String, Codable, CaseIterable, Sendable {
         case .efficiency: "Mindestens 85 % deiner Zeit im Bett geschlafen."
         case .continuity: "Wenige Wachphasen und unter 20 min wach nach dem Einschlafen."
         case .latency: "Einschlafen innerhalb von 5–20 min."
-        case .timing: "Zu deiner gewohnten Zeit schlafen und zur Ziel-Schlafenszeit im Bett sein."
+        case .timing: "Zur gewohnten Zeit einschlafen und aufwachen, spätestens zur Ziel-Schlafenszeit im Bett – früher ins Bett kostet nie Punkte."
         }
     }
 
@@ -106,17 +106,36 @@ public struct RatedFactor: Codable, Equatable, Sendable, Identifiable {
     public var typicalText: String?
     /// One sentence about this night.
     public var explanation: String
+    /// False when the night's source couldn't measure this aspect (wake-ups in one unbroken asleep block):
+    /// the value reads "nicht gemessen" and the rating only reflects what was measured.
+    public var isMeasured: Bool
 
     public var id: String { factor.rawValue }
 
     public init(factor: NightFactor, rating: Rating, score: Int, valueText: String, typicalText: String? = nil,
-                explanation: String) {
+                explanation: String, isMeasured: Bool = true) {
         self.factor = factor
         self.rating = rating
         self.score = score
         self.valueText = valueText
         self.typicalText = typicalText
         self.explanation = explanation
+        self.isMeasured = isMeasured
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case factor, rating, score, valueText, typicalText, explanation, isMeasured
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        factor = try c.decode(NightFactor.self, forKey: .factor)
+        rating = try c.decode(Rating.self, forKey: .rating)
+        score = try c.decode(Int.self, forKey: .score)
+        valueText = try c.decode(String.self, forKey: .valueText)
+        typicalText = try c.decodeIfPresent(String.self, forKey: .typicalText)
+        explanation = try c.decode(String.self, forKey: .explanation)
+        isMeasured = (try? c.decodeIfPresent(Bool.self, forKey: .isMeasured)) ?? true
     }
 }
 
@@ -187,19 +206,28 @@ public enum NightRatings {
                 ? "Du hast \(SerenaFormat.percent(m.efficiency)) deiner Zeit im Bett geschlafen."
                 : "Du hast \(SerenaFormat.percent(m.efficiency)) deiner Zeit im Bett geschlafen; gesund sind 85 % oder mehr."))
 
-        // Continuity.
-        let continuityScore = SleepScore.continuityScore(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes,
-                                                         awakenings: m.awakenings)
+        // Continuity. Without measured wake-ups (one unbroken asleep block) it says so and rates efficiency
+        // only, like the score; such nights stay out of the typical range.
+        let continuityScore = SleepScore.continuityScore(m)
         let wakeUps = SerenaFormat.plural(m.awakenings, "Wachphase", "Wachphasen")
         let awake = SerenaFormat.duration(m.wasoMinutes)
-        result.append(RatedFactor(
-            factor: .continuity, rating: Rating(score: continuityScore), score: Int(continuityScore.rounded()),
-            valueText: "\(wakeUps) · \(awake) wach",
-            typicalText: typical(earlier.compactMap { $0.metrics?.wasoMinutes }, format: SerenaFormat.duration).map { $0 + " wach" },
-            explanation: m.awakenings <= 1 && m.wasoMinutes <= 20
-                ? "Gut durchgeschlafen: \(m.awakenings == 0 ? "keine Wachphase" : wakeUps), \(awake) wach."
-                : (m.awakenings == 0 ? "Du warst insgesamt \(awake) wach" : "Du warst \(SerenaFormat.times(m.awakenings)) wach, insgesamt \(awake)")
-                    + " – das hat die Nacht unterbrochen."))
+        let measuredWaso = earlier.compactMap(\.metrics).filter(\.interruptionsMeasured).map(\.wasoMinutes)
+        if m.interruptionsMeasured {
+            result.append(RatedFactor(
+                factor: .continuity, rating: Rating(score: continuityScore), score: Int(continuityScore.rounded()),
+                valueText: "\(wakeUps) · \(awake) wach",
+                typicalText: typical(measuredWaso, format: SerenaFormat.duration).map { $0 + " wach" },
+                explanation: m.awakenings <= 1 && m.wasoMinutes <= 20
+                    ? "Gut durchgeschlafen: \(m.awakenings == 0 ? "keine Wachphase" : wakeUps), \(awake) wach."
+                    : (m.awakenings == 0 ? "Du warst insgesamt \(awake) wach" : "Du warst \(SerenaFormat.times(m.awakenings)) wach, insgesamt \(awake)")
+                        + " – das hat die Nacht unterbrochen."))
+        } else {
+            result.append(RatedFactor(
+                factor: .continuity, rating: Rating(score: continuityScore), score: Int(continuityScore.rounded()),
+                valueText: "Wachphasen nicht gemessen",
+                explanation: "Wachphasen hat die Quelle dieser Nacht nicht aufgezeichnet. Bewertet ist darum nur, wie viel deiner Zeit im Bett du geschlafen hast (\(SerenaFormat.percent(m.efficiency))).",
+                isMeasured: false))
+        }
 
         // Falling asleep.
         if let latency = m.latencyMinutes {

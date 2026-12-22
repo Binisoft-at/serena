@@ -78,6 +78,11 @@ public struct NightMetrics: Codable, Equatable, Sendable {
     /// The longest stretch asleep without an awakening (minutes).
     public var longestBoutMinutes: Double
     public var hasStages: Bool
+    /// Serena could see wake-ups in this night: the source wrote awake time or sleep stages, more than one
+    /// asleep stretch, or left a gap between falling asleep and the final wake-up. False for one unbroken
+    /// "asleep" block (what some apps write, and a diary night without awake minutes): then 0 awakenings
+    /// and 0 min awake mean "not measured", not "slept through".
+    public var interruptionsMeasured: Bool
 
     /// Awake stretches shorter than this aren't counted as awakenings (Apple and most trackers ignore brief arousals).
     public static let awakeningMinutes: Double = 2
@@ -152,6 +157,8 @@ public struct NightMetrics: Codable, Equatable, Sendable {
         unstagedMinutes = total(.asleep)
         hasStages = deepMinutes + remMinutes + coreMinutes > 0
         remLatencyMinutes = segments.first { $0.stage == .rem }.map { $0.start.timeIntervalSince(onset) / 60 }
+        interruptionsMeasured = segments.contains { $0.stage == .awake || $0.stage.isStaged }
+            || asleep.count > 1 || awakeTotal > 0
     }
 
     public init(night: HealthNight) {

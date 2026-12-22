@@ -95,22 +95,38 @@ public enum SourceKind: String, Codable, Sendable, CaseIterable {
         self = SourceKind(rawValue: raw) ?? .app
     }
 
+    /// Smart rings Serena recognises by bundle id or name. Known names only: a plain "ring" would also
+    /// match "Morning" or "Monitoring".
+    static let ringNames = ["oura", "ultrahuman", "ringconn"]
+    /// Bands Serena recognises by bundle id or name.
+    static let bandNames = ["whoop", "fitbit", "garmin"]
+
+    /// Apple's own devices write under "com.apple.health.<uuid>" (watch, iPhone).
+    public static func isAppleDevice(bundleID: String) -> Bool {
+        let id = bundleID.lowercased()
+        return id.hasPrefix("com.apple.health") || id == "com.apple.sleep"
+    }
+
     /// A best guess from a Health source's bundle id and name ("com.apple.health.<uuid>" is a watch or iPhone).
+    ///
+    /// The product type (`HKSourceRevision.productType`) names the device that saved a sample, so an app on
+    /// the iPhone carries "iPhone…" too: it only decides between watch and iPhone for Apple's own bundles.
+    /// Every other bundle is an app, ring or band and keeps its own name.
     public static func guess(bundleID: String, name: String, productType: String? = nil) -> SourceKind {
         let id = bundleID.lowercased()
         let n = name.lowercased()
-        if let product = productType?.lowercased() {
-            if product.hasPrefix("watch") { return .appleWatch }
-            if product.hasPrefix("iphone") { return .iPhone }
-        }
-        if id.hasPrefix("com.apple.health") || id == "com.apple.sleep" {
+        if isAppleDevice(bundleID: bundleID) {
+            if let product = productType?.lowercased() {
+                if product.hasPrefix("watch") { return .appleWatch }
+                if product.hasPrefix("iphone") { return .iPhone }
+            }
             if n.contains("watch") { return .appleWatch }
             if n.contains("iphone") { return .iPhone }
             return .appleWatch
         }
         if id.hasPrefix("at.binisoft.serena") { return .serena }
-        if n.contains("oura") || id.contains("oura") || n.contains("ring") { return .ring }
-        if n.contains("whoop") || id.contains("whoop") || n.contains("fitbit") || n.contains("garmin") { return .band }
+        if ringNames.contains(where: { n.contains($0) || id.contains($0) }) { return .ring }
+        if bandNames.contains(where: { n.contains($0) || id.contains($0) }) { return .band }
         return .app
     }
 }
@@ -126,6 +142,22 @@ public struct SleepSource: Codable, Hashable, Sendable, Identifiable {
         self.id = id
         self.name = name
         self.kind = kind
+    }
+
+    /// A source as Apple Health reports it. Apple devices carry their owner's name ("Anna's Apple Watch"),
+    /// so they are shown by device type; apps, rings and bands keep their own name ("Sleep Cycle").
+    public static func health(bundleID: String, name: String, productType: String? = nil) -> SleepSource {
+        let kind = SourceKind.guess(bundleID: bundleID, name: name, productType: productType)
+        let shown = (kind == .appleWatch || kind == .iPhone) ? kind.title : name
+        return SleepSource(id: bundleID, name: shown, kind: kind)
+    }
+
+    /// The name to show: the device type for Apple's devices, else the app's own name.
+    public var displayName: String {
+        switch kind {
+        case .appleWatch, .iPhone: kind.title
+        case .ring, .band, .app, .serena: name.isEmpty ? kind.title : name
+        }
     }
 }
 
@@ -205,24 +237,31 @@ public enum Hypnogram {
         segments.filter { $0.stage.isAsleep }.map(\.minutes).reduce(0, +)
     }
 
-    /// Picks the source a night is read from: the first source in `priority` that has asleep data in the
-    /// night, else the one with real stages and the most sleep, else the one with the most sleep.
+    /// A source only counts for a sleep episode when it recorded at least this share of the asleep minutes
+    /// of the source that recorded the most: a watch that ran out of battery after 3 of 8 hours must not
+    /// hide a full night another app recorded.
+    public static let coverageShare = 0.7
+
+    /// Picks the source an episode is read from. Candidates are the sources with at least `coverageShare`
+    /// of the longest source's asleep minutes; among them the first in `priority`, else by kind (Apple Watch,
+    /// ring, band, app, Serena, iPhone), then real stages, then the most sleep.
     public static func primarySource(_ samples: [SleepSample], sources: [SleepSource], priority: [String],
                                      ignored: Set<String> = []) -> String? {
         let usable = samples.filter { !ignored.contains($0.source) }
         let bySource = Dictionary(grouping: usable, by: \.source)
         let asleep = bySource.mapValues { asleepMinutes(timeline($0)) }.filter { $0.value >= 1 }
-        guard !asleep.isEmpty else { return nil }
-        for id in priority where asleep[id] != nil { return id }
+        guard let longest = asleep.values.max() else { return nil }
+        let candidates = asleep.filter { $0.value >= coverageShare * longest }
+        for id in priority where candidates[id] != nil { return id }
         let kinds = Dictionary(sources.map { ($0.id, $0.kind) }, uniquingKeysWith: { a, _ in a })
         func staged(_ id: String) -> Bool { bySource[id]?.contains { $0.stage.isStaged } ?? false }
-        return asleep.keys.sorted { a, b in
-            let sa = staged(a), sb = staged(b)
-            if sa != sb { return sa }
+        return candidates.keys.sorted { a, b in
             let ra = kinds[a]?.defaultRank ?? SourceKind.app.defaultRank
             let rb = kinds[b]?.defaultRank ?? SourceKind.app.defaultRank
             if ra != rb { return ra < rb }
-            if asleep[a]! != asleep[b]! { return asleep[a]! > asleep[b]! }
+            let sa = staged(a), sb = staged(b)
+            if sa != sb { return sa }
+            if candidates[a]! != candidates[b]! { return candidates[a]! > candidates[b]! }
             return a < b
         }.first
     }
