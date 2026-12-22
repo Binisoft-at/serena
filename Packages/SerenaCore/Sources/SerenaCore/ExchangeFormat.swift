@@ -37,8 +37,11 @@ import Foundation
 // spending (a group's day total, `value` + `currency`). Unknown kinds and metrics are kept but not used.
 // Metrics (`ExchangeMetric.table`): kcal, protein_g, carbs_g, fat_g, water_ml, net_worth, savings_rate, body_weight_kg,
 // account_balance (Thalia 1.10); mindful_min, training_min, cardio_min (Thalia 1.12 – minutes of a day, summed).
+// Money (Thalia 1.17): budget_left (€, what is left of the month's everyday budget).
 // Sleep (Thalia 1.17): sleep_h, bedtime, wake_time (clock times: minutes after midnight, unit "Uhrzeit"), sleep_quality
 // (1–5) – a night counts for the day it ends (the wake-up day), like Thalia's own Apple Health reading.
+// More of a night (Thalia 1.18, all `last`): sleep_latency_min, awake_min (min), morning_energy (1–5), sleep_debt_h (h),
+// bedtime_spread_min (min).
 // A `ref` may name a family: Thalia counts "frei-tennis" and "frei-mobility" for a link to "frei" (Thalia 1.12).
 
 /// Constants and file helpers of the exchange.
@@ -220,6 +223,18 @@ public struct ExchangeMetric: Equatable, Sendable {
         ExchangeMetric(id: "bedtime", agg: .last, unit: "Uhrzeit", title: "Einschlafzeit"),
         ExchangeMetric(id: "wake_time", agg: .last, unit: "Uhrzeit", title: "Aufwachzeit"),
         ExchangeMetric(id: "sleep_quality", agg: .last, unit: "", title: "Schlafqualität"),
+        // Thalia 1.18 (v19): more of a night from Serena's own diary, for the wake-up day like the four above – minutes
+        // from "Ins Bett" to falling asleep, known minutes awake in the night, the morning check-in's energy (1–5), the
+        // sleep debt after this night (h, Serena's own 14-night rule) and the spread of the last 7 bedtimes (min).
+        // Older readers keep them as unknown.
+        ExchangeMetric(id: "sleep_latency_min", agg: .last, unit: "min", title: "Einschlafdauer"),
+        ExchangeMetric(id: "awake_min", agg: .last, unit: "min", title: "Wach in der Nacht"),
+        ExchangeMetric(id: "morning_energy", agg: .last, unit: "", title: "Energie am Morgen"),
+        ExchangeMetric(id: "sleep_debt_h", agg: .last, unit: "h", title: "Schlafschuld"),
+        ExchangeMetric(id: "bedtime_spread_min", agg: .last, unit: "min", title: "Streuung der Einschlafzeit"),
+        // Thalia 1.17 (Kv11): what is left of the month's everyday budget at the end of the day (Finn: the same number
+        // as its own Today tab). Older readers keep it as unknown.
+        ExchangeMetric(id: "budget_left", agg: .last, unit: "€", title: "Budget übrig"),
     ]
 
     public static func named(_ id: String) -> ExchangeMetric? {

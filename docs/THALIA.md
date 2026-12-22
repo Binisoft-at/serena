@@ -30,9 +30,9 @@ nothing is estimated.
 (a fact without `at` first).
 
 The last six rows are Serena's extras (owner's decision, Dec. 2026). Program days use the known kind
-`habit.done`. The five metrics are not yet in Thalia's metric table: a v1 reader keeps them as "nicht
-verwendet" until Thalia adds them and publishes a new `ExchangeFormat.swift`, which Serena then copies
-unchanged (`ThaliaFeed.extraMetrics` holds Serena's side: id, agg, unit, name).
+`habit.done`. Thalia lists the five metrics from Thalia 1.18.0 (build 68) on; Serena's `ExchangeFormat.swift` is
+that reference file, copied unchanged (Thalia commit 088c7a0). An older Thalia keeps them as "nicht verwendet".
+`ThaliaFeed.extraMetrics` holds Serena's side (id, agg, unit, name); a test checks it against Thalia's table.
 
 **Conversions**
 

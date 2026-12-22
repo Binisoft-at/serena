@@ -428,6 +428,8 @@ struct ThaliaExtrasTests {
         let sourceURL = BinisoftExchange.exchangeFolder(appFolder: folder).appendingPathComponent(BinisoftExchange.sourceFileName)
         let own = try ExchangeReader.dayFile(Data(contentsOf: dayURL), folder: "Serena", fileName: "2026-11-28.json").get()
         #expect(own.skipped.isEmpty)
+        // Thalia 1.18 knows every fact of the night, the five extras included.
+        #expect(own.file.facts.allSatisfy { $0.isKnown })
         #expect(own.file == expected)
         #expect(try ExchangeReader.source(Data(contentsOf: sourceURL), folder: "Serena").get() == source)
         #expect(try Data(contentsOf: dayURL) == expected.encoded())
@@ -467,8 +469,8 @@ struct ThaliaExtrasTests {
         #expect(seen == metrics)
     }
 
-    // (j) The extra metrics next to Thalia's table: new ids, `last`, and – once Thalia lists them – the same
-    //     agg and unit (Serena then copies Thalia's new ExchangeFormat.swift unchanged).
+    // (j) The extra metrics next to Thalia's table (ExchangeFormat.swift from Thalia 1.18, copied unchanged): every
+    //     one is listed there with the same agg, unit and title.
     @Test func extraMetricsFitThaliasTable() {
         #expect(ThaliaFeed.extraMetrics.map(\.id) == ["sleep_latency_min", "awake_min", "morning_energy", "sleep_debt_h",
                                                      "bedtime_spread_min"])
@@ -476,7 +478,11 @@ struct ThaliaExtrasTests {
         for mine in ThaliaFeed.extraMetrics {
             #expect(mine.agg == .last)
             #expect(!mine.title.isEmpty)
-            #expect(ExchangeMetric.named(mine.id).map { $0.agg == mine.agg && $0.unit == mine.unit } ?? true)
+            let theirs = ExchangeMetric.named(mine.id)
+            #expect(theirs != nil, "Thalia's table lists \(mine.id)")
+            #expect(theirs?.agg == mine.agg)
+            #expect(theirs?.unit == mine.unit)
+            #expect(theirs?.title == mine.title)
         }
         #expect(ThaliaFeed.Extras.all.rawValue == 0b11_1111)
     }
