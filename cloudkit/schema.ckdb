@@ -1,56 +1,174 @@
 // Serena – CloudKit schema of iCloud.at.binisoft.serena (SwiftData mirroring: CD_ prefix, one
-// record type per @Model, to-one relationships as CD_<name> STRING, to-many sides are not stored).
+// record type per @Model, binary data as BYTES plus a CD_<name>_ckAsset ASSET for large values).
+// HealthDay and NightRecording are device-only (Apple Health data never goes to iCloud) and are not here.
 //
-// Keep it in step with Shared/Item.swift and Shared/Folder.swift. Order on every model change:
+// Keep it in step with Shared/Models.swift. Order on every model change:
 //   1. add the field here   2. Actions → CloudKit schema (imports into Development)
 //   3. CloudKit Console → Deploy Schema Changes to Production   4. then the TestFlight build.
 // Production only accepts additive changes: never rename or remove a field.
 
 DEFINE SCHEMA
 
-    RECORD TYPE CD_Folder (
+    RECORD TYPE CD_CoachNote (
         "___createTime" TIMESTAMP,
         "___createdBy"  REFERENCE,
         "___etag"       STRING,
         "___modTime"    TIMESTAMP,
         "___modifiedBy" REFERENCE,
         "___recordID"   REFERENCE QUERYABLE,
+        CD_body         STRING,
+        CD_category     STRING,
         CD_createdAt    TIMESTAMP,
         CD_deletedAt    TIMESTAMP,
         CD_entityName   STRING,
+        CD_isRead       INT64,
+        CD_key          STRING,
         CD_modifiedAt   TIMESTAMP,
-        CD_name         STRING,
-        CD_sortOrder    DOUBLE,
-        CD_uuid         STRING,
-        GRANT WRITE TO "_creator",
-        GRANT CREATE TO "_icloud",
-        GRANT READ TO "_world"
-    );
-
-    RECORD TYPE CD_Item (
-        "___createTime" TIMESTAMP,
-        "___createdBy"  REFERENCE,
-        "___etag"       STRING,
-        "___modTime"    TIMESTAMP,
-        "___modifiedBy" REFERENCE,
-        "___recordID"   REFERENCE QUERYABLE,
-        CD_completedAt  TIMESTAMP,
-        CD_createdAt    TIMESTAMP,
-        CD_deletedAt    TIMESTAMP,
-        CD_entityName   STRING,
-        CD_folder       STRING,
-        CD_importKey    STRING,
-        CD_isDone       INT64,
-        CD_modifiedAt   TIMESTAMP,
-        CD_notes        STRING,
-        CD_sortOrder    DOUBLE,
         CD_title        STRING,
         CD_uuid         STRING,
+        CD_wakeDay      STRING,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ TO "_world"
     );
 
+    RECORD TYPE CD_Guide (
+        "___createTime"       TIMESTAMP,
+        "___createdBy"        REFERENCE,
+        "___etag"             STRING,
+        "___modTime"          TIMESTAMP,
+        "___modifiedBy"       REFERENCE,
+        "___recordID"         REFERENCE QUERYABLE,
+        CD_ambience           STRING,
+        CD_createdAt          TIMESTAMP,
+        CD_deletedAt          TIMESTAMP,
+        CD_durationMinutes    DOUBLE,
+        CD_entityName         STRING,
+        CD_extrasData         BYTES,
+        CD_extrasData_ckAsset ASSET,
+        CD_isFavorite         INT64,
+        CD_key                STRING,
+        CD_kind               STRING,
+        CD_modifiedAt         TIMESTAMP,
+        CD_script             STRING,
+        CD_sortOrder          DOUBLE,
+        CD_title              STRING,
+        CD_uuid               STRING,
+        CD_voice              STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE CD_HabitLog (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        CD_createdAt    TIMESTAMP,
+        CD_deletedAt    TIMESTAMP,
+        CD_doneAt       TIMESTAMP,
+        CD_entityName   STRING,
+        CD_habit        STRING,
+        CD_modifiedAt   TIMESTAMP,
+        CD_uuid         STRING,
+        CD_wakeDay      STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE CD_Night (
+        "___createTime"       TIMESTAMP,
+        "___createdBy"        REFERENCE,
+        "___etag"             STRING,
+        "___modTime"          TIMESTAMP,
+        "___modifiedBy"       REFERENCE,
+        "___recordID"         REFERENCE QUERYABLE,
+        CD_asleepAt           TIMESTAMP,
+        CD_awakeMinutes       DOUBLE,
+        CD_createdAt          TIMESTAMP,
+        CD_deletedAt          TIMESTAMP,
+        CD_energy             INT64,
+        CD_entityName         STRING,
+        CD_extrasData         BYTES,
+        CD_extrasData_ckAsset ASSET,
+        CD_importKey          STRING,
+        CD_inBedAt            TIMESTAMP,
+        CD_modifiedAt         TIMESTAMP,
+        CD_note               STRING,
+        CD_originRaw          STRING,
+        CD_outOfBedAt         TIMESTAMP,
+        CD_partsData          BYTES,
+        CD_partsData_ckAsset  ASSET,
+        CD_quality            INT64,
+        CD_tagsRaw            STRING,
+        CD_uuid               STRING,
+        CD_wakeDay            STRING,
+        CD_wokeAt             TIMESTAMP,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE CD_Program (
+        "___createTime"         TIMESTAMP,
+        "___createdBy"          REFERENCE,
+        "___etag"               STRING,
+        "___modTime"            TIMESTAMP,
+        "___modifiedBy"         REFERENCE,
+        "___recordID"           REFERENCE QUERYABLE,
+        CD_category             STRING,
+        CD_contentData          BYTES,
+        CD_contentData_ckAsset  ASSET,
+        CD_createdAt            TIMESTAMP,
+        CD_deletedAt            TIMESTAMP,
+        CD_entityName           STRING,
+        CD_extrasData           BYTES,
+        CD_extrasData_ckAsset   ASSET,
+        CD_isActive             INT64,
+        CD_key                  STRING,
+        CD_modifiedAt           TIMESTAMP,
+        CD_progressData         BYTES,
+        CD_progressData_ckAsset ASSET,
+        CD_sortOrder            DOUBLE,
+        CD_startDay             STRING,
+        CD_summary              STRING,
+        CD_title                STRING,
+        CD_uuid                 STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE CD_Routine (
+        "___createTime"       TIMESTAMP,
+        "___createdBy"        REFERENCE,
+        "___etag"             STRING,
+        "___modTime"          TIMESTAMP,
+        "___modifiedBy"       REFERENCE,
+        "___recordID"         REFERENCE QUERYABLE,
+        CD_createdAt          TIMESTAMP,
+        CD_deletedAt          TIMESTAMP,
+        CD_entityName         STRING,
+        CD_extrasData         BYTES,
+        CD_extrasData_ckAsset ASSET,
+        CD_importKey          STRING,
+        CD_isActive           INT64,
+        CD_modifiedAt         TIMESTAMP,
+        CD_sortOrder          DOUBLE,
+        CD_stepsData          BYTES,
+        CD_stepsData_ckAsset  ASSET,
+        CD_symbol             STRING,
+        CD_timingRaw          STRING,
+        CD_title              STRING,
+        CD_uuid               STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
     RECORD TYPE Users (
         "___createTime" TIMESTAMP,
         "___createdBy"  REFERENCE,
