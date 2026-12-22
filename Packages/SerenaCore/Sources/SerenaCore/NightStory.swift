@@ -1,8 +1,8 @@
 import Foundation
 
-/// The written story of a night: a headline ("A standout night", "Short night, broken sleep") and a few
-/// sentences that compare it with the night before and your typical range, name what stood out, and
-/// what it means for tonight.
+/// The written story of a night: a headline ("Eine herausragende Nacht", "Kurze Nacht, unruhiger Schlaf")
+/// and a few sentences that compare it with the night before and your typical range, name what stood
+/// out, and what it means for tonight.
 ///
 /// Written by fixed rules from the analysis, so it works offline, is the same on every device and never
 /// claims more than the numbers show. Only facts Serena has go in: stages only with stages, heart rate
@@ -45,7 +45,7 @@ public struct NightStory: Codable, Equatable, Sendable {
     public static func write(for night: NightAnalysis, history: [NightAnalysis], context: Context = Context(),
                              clock: DayClock) -> NightStory {
         guard let m = night.metrics, let score = night.score else {
-            return NightStory(headline: "Not enough data", body: "Serena couldn't measure this night.", mood: .mixed)
+            return NightStory(headline: "Zu wenige Daten", body: "Serena konnte diese Nacht nicht messen.", mood: .mixed)
         }
         let earlier = history.filter { $0.wakeDay < night.wakeDay }.sorted { $0.wakeDay > $1.wakeDay }
         let recent = Array(earlier.prefix(14))
@@ -67,53 +67,62 @@ public struct NightStory: Codable, Equatable, Sendable {
         let mood: Mood
         switch score.score {
         case 88... where best && scores.count >= 4:
-            headline = "A standout night"; mood = .great
+            headline = "Eine herausragende Nacht"; mood = .great
         case 85...:
-            headline = debt >= 60 ? "One strong night, debt still remains" : "A strong night"; mood = .great
+            headline = debt >= 60 ? "Eine starke Nacht, aber noch Schlafschuld" : "Eine starke Nacht"; mood = .great
         case _ where short && broken:
-            headline = "Short night, broken sleep"; mood = .tough
+            headline = "Kurze Nacht, unruhiger Schlaf"; mood = .tough
         case _ where short && goodStages:
-            headline = "Great stages, short night"; mood = .mixed
+            headline = "Gute Schlafphasen, aber zu kurz"; mood = .mixed
         case _ where broken:
-            headline = "Broken-up night"; mood = score.score >= 60 ? .mixed : .tough
+            headline = "Eine unruhige Nacht"; mood = score.score >= 60 ? .mixed : .tough
         case ..<60 where drop >= 15:
-            headline = "Sleep took a hit"; mood = .tough
+            headline = "Deutlich schlechter geschlafen"; mood = .tough
         case ..<60:
-            headline = "A tough night"; mood = .tough
+            headline = "Eine schwierige Nacht"; mood = .tough
         case 70...:
-            headline = "A good night"; mood = .good
+            headline = "Gut geschlafen"; mood = .good
         default:
-            headline = short ? "A short night" : "A mixed night"; mood = .mixed
+            headline = short ? "Eine kurze Nacht" : "Eine durchwachsene Nacht"; mood = .mixed
         }
 
         // Body.
         var sentences: [String] = []
-        var first = "Your sleep score was \(score.score)"
+        // "Dein Schlafwert lag bei 82, 7 Punkte mehr als in der Nacht davor und über deinem typischen
+        // Bereich von 70–78." – without the night before: "… lag bei 82 und damit über …".
+        var first = "Dein Schlafwert lag bei \(score.score)"
+        var comparedWithPrevious = false
         if let previousScore = previous?.score?.score {
             let change = score.score - previousScore
-            if change >= 5 { first += ", up \(change) from the night before" }
-            else if change <= -5 { first += ", down \(-change) from the night before" }
-            else { first += ", on par with the night before" }
+            if change >= 5 { first += ", \(SerenaFormat.plural(change, "Punkt", "Punkte")) mehr als in der Nacht davor" }
+            else if change <= -5 { first += ", \(SerenaFormat.plural(-change, "Punkt", "Punkte")) weniger als in der Nacht davor" }
+            else { first += ", ähnlich wie in der Nacht davor" }
+            comparedWithPrevious = true
         }
         if let typicalScore {
-            let low = Int(typicalScore.lowerBound.rounded())
-            let high = Int(typicalScore.upperBound.rounded())
-            if Double(score.score) > typicalScore.upperBound { first += " and above your typical \(low)–\(high)" }
-            else if Double(score.score) < typicalScore.lowerBound { first += " and below your typical \(low)–\(high)" }
-            else { first += ", within your typical \(low)–\(high)" }
+            let range = "typischen Bereich von \(Int(typicalScore.lowerBound.rounded()))–\(Int(typicalScore.upperBound.rounded()))"
+            first += comparedWithPrevious ? " und " : " und damit "
+            if Double(score.score) > typicalScore.upperBound { first += "über deinem \(range)" }
+            else if Double(score.score) < typicalScore.lowerBound { first += "unter deinem \(range)" }
+            else { first += "in deinem \(range)" }
         }
         sentences.append(first + ".")
 
         if m.asleepMinutes >= need - 10 {
-            sentences.append("You slept \(SerenaFormat.duration(m.asleepMinutes)), enough for the \(SerenaFormat.duration(need)) you needed.")
+            sentences.append("Du hast \(SerenaFormat.duration(m.asleepMinutes)) geschlafen – genug für die \(SerenaFormat.duration(need)), die du gebraucht hast.")
         } else {
-            sentences.append("You slept \(SerenaFormat.duration(m.asleepMinutes)), \(SerenaFormat.duration(need - m.asleepMinutes)) short of the \(SerenaFormat.duration(need)) you needed.")
+            sentences.append("Du hast \(SerenaFormat.duration(m.asleepMinutes)) geschlafen, \(SerenaFormat.duration(need - m.asleepMinutes)) weniger als die \(SerenaFormat.duration(need)), die du gebraucht hättest.")
         }
 
         if let stage = standoutStage(m, recent: recent) { sentences.append(stage) }
 
         if broken {
-            sentences.append("You woke up \(m.awakenings == 1 ? "once" : "\(m.awakenings) times") and spent \(SerenaFormat.duration(m.wasoMinutes)) awake, which broke the night up.")
+            let awake = SerenaFormat.duration(m.wasoMinutes)
+            switch m.awakenings {
+            case 0: sentences.append("Du warst nach dem Einschlafen insgesamt \(awake) wach – das hat deinen Schlaf unterbrochen.")
+            case 1: sentences.append("Du bist einmal aufgewacht und warst insgesamt \(awake) wach – das hat deinen Schlaf unterbrochen.")
+            default: sentences.append("Du bist \(SerenaFormat.times(m.awakenings)) aufgewacht und warst insgesamt \(awake) wach – das hat deinen Schlaf immer wieder unterbrochen.")
+            }
         }
 
         let onsets = recent.compactMap { $0.metrics.map { clock.minutesAfterMidnight($0.sleepOnset) } }
@@ -121,27 +130,27 @@ public struct NightStory: Codable, Equatable, Sendable {
             let onset = clock.minutesAfterMidnight(m.sleepOnset)
             let late = ClockMinutes.signedDifference(onset, usual)
             if late >= 45 {
-                sentences.append("You fell asleep at \(SerenaFormat.clock(onset)), \(SerenaFormat.duration(Double(late))) later than usual.")
+                sentences.append("Du bist um \(SerenaFormat.clock(onset)) eingeschlafen, \(SerenaFormat.duration(Double(late))) später als sonst.")
             } else if late <= -45 {
-                sentences.append("You fell asleep at \(SerenaFormat.clock(onset)), \(SerenaFormat.duration(Double(-late))) earlier than usual.")
+                sentences.append("Du bist um \(SerenaFormat.clock(onset)) eingeschlafen, \(SerenaFormat.duration(Double(-late))) früher als sonst.")
             }
         }
 
         if let dip = night.vitals?.heartRateDip, dip < 0.08 {
-            sentences.append("Your heart rate barely dropped while you slept (\(SerenaFormat.percent(max(0, dip)))).")
+            sentences.append("Deine Herzfrequenz ist im Schlaf kaum gesunken (\(SerenaFormat.percent(max(0, dip)))).")
         }
 
         let tags = context.log?.tags ?? []
         let notable = tags.compactMap { tagSentence[$0] }
         if let tag = notable.first { sentences.append(tag) }
         if let exercise = context.exerciseMinutes, exercise >= 45, mood != .great {
-            sentences.append("Yesterday's \(SerenaFormat.duration(exercise)) of training may have played a part.")
+            sentences.append("Dein Training gestern (\(SerenaFormat.duration(exercise))) könnte eine Rolle gespielt haben.")
         }
 
         if debt >= 60 {
-            var closing = "Your sleep bank still shows \(SerenaFormat.duration(debt)) of debt"
+            var closing = "Dein Schlafkonto zeigt noch \(SerenaFormat.duration(debt)) Schlafschuld"
             if let lightsOut = context.tonightLightsOut {
-                closing += " – lights out by \(SerenaFormat.clock(lightsOut, clock: clock)) tonight helps pay it back"
+                closing += " – Licht aus spätestens um \(SerenaFormat.clock(lightsOut, clock: clock)) hilft dir heute, sie abzubauen"
             }
             sentences.append(closing + ".")
         }
@@ -153,27 +162,28 @@ public struct NightStory: Codable, Equatable, Sendable {
         guard m.hasStages else { return nil }
         let deepHistory = recent.compactMap { $0.metrics?.hasStages == true ? $0.metrics?.deepMinutes : nil }
         let remHistory = recent.compactMap { $0.metrics?.hasStages == true ? $0.metrics?.remMinutes : nil }
+        // `name` is the stage with its possessive, as the subject ("Dein Tiefschlaf").
         func compare(_ name: String, _ value: Double, _ history: [Double]) -> (String, Double)? {
             guard let range = TypicalRange.of(history, minimum: typicalMinimum) else { return nil }
-            let usual = "\(SerenaFormat.duration(range.lowerBound)) – \(SerenaFormat.duration(range.upperBound))"
+            let usual = "sonst sind es zwischen \(SerenaFormat.duration(range.lowerBound)) und \(SerenaFormat.duration(range.upperBound))"
             if value > range.upperBound * 1.1 {
-                return ("\(name) stood out at \(SerenaFormat.duration(value)), above your usual \(usual).", value / max(1, range.upperBound))
+                return ("\(name) stach mit \(SerenaFormat.duration(value)) heraus – \(usual).", value / max(1, range.upperBound))
             }
             if value < range.lowerBound * 0.9 {
-                return ("\(name) was just \(SerenaFormat.duration(value)), below your usual \(usual).", max(1, range.lowerBound) / max(1, value))
+                return ("\(name) kam nur auf \(SerenaFormat.duration(value)) – \(usual).", max(1, range.lowerBound) / max(1, value))
             }
             return nil
         }
-        let candidates = [compare("Deep sleep", m.deepMinutes, deepHistory), compare("REM sleep", m.remMinutes, remHistory)]
+        let candidates = [compare("Dein Tiefschlaf", m.deepMinutes, deepHistory), compare("Dein REM-Schlaf", m.remMinutes, remHistory)]
             .compactMap { $0 }
         if let strongest = candidates.max(by: { $0.1 < $1.1 }) { return strongest.0 }
         // Without history: name a stage outside the healthy range.
         if deepHistory.count < typicalMinimum, let deep = m.share(of: .deep), let rem = m.share(of: .rem) {
             let ranges = SleepScore.healthyRanges(age: nil)
-            if deep < ranges.deep.lowerBound { return "Deep sleep was only \(SerenaFormat.duration(m.deepMinutes)) (\(SerenaFormat.percent(deep)))." }
-            if rem < ranges.rem.lowerBound { return "REM sleep was only \(SerenaFormat.duration(m.remMinutes)) (\(SerenaFormat.percent(rem)))." }
+            if deep < ranges.deep.lowerBound { return "Dein Tiefschlaf kam nur auf \(SerenaFormat.duration(m.deepMinutes)) (\(SerenaFormat.percent(deep)))." }
+            if rem < ranges.rem.lowerBound { return "Dein REM-Schlaf kam nur auf \(SerenaFormat.duration(m.remMinutes)) (\(SerenaFormat.percent(rem)))." }
             if deep >= ranges.deep.lowerBound && rem >= ranges.rem.lowerBound {
-                return "Deep and REM sleep were both in the healthy range."
+                return "Tiefschlaf und REM-Schlaf lagen beide im gesunden Bereich."
             }
         }
         return nil
@@ -181,19 +191,19 @@ public struct NightStory: Codable, Equatable, Sendable {
 
     /// Tags that usually explain a night, with one careful sentence each.
     static let tagSentence: [String: String] = [
-        "alcohol": "You logged alcohol, which often costs deep and REM sleep later in the night.",
-        "caffeine_late": "You logged late caffeine; it can keep you alert for 6 hours or more.",
-        "late_meal": "You logged a late meal, which can keep your heart rate up at night.",
-        "late_workout": "You logged a late workout, which can delay sleep for some people.",
-        "stress": "You logged stress, which often shows as a slower start and lighter sleep.",
-        "worry": "You logged worries – writing them down before bed can help.",
-        "sick": "You logged being unwell; rest counts more than any score now.",
-        "pain": "You logged pain, which often breaks sleep up.",
-        "screens_late": "You logged late screens; dimmer, calmer evenings help you drift off.",
-        "noise": "You logged noise in the night.",
-        "warm_room": "You logged a warm room; about 17–19 °C is easiest to sleep in.",
-        "travel": "You logged travel – new places and time zones unsettle sleep for a few nights.",
-        "nightmare": "You logged a nightmare.",
-        "meditated": "You meditated before bed.",
+        "alcohol": "Du hast Alkohol eingetragen; er kostet oft Tief- und REM-Schlaf, vor allem in der zweiten Nachthälfte.",
+        "caffeine_late": "Du hast Koffein nach 14 Uhr eingetragen; es kann dich 6 Stunden und länger wach halten.",
+        "late_meal": "Du hast spätes, schweres Essen eingetragen; das kann deine Herzfrequenz in der Nacht erhöht halten.",
+        "late_workout": "Du hast intensives Training am Abend eingetragen; bei manchen Menschen verzögert es das Einschlafen.",
+        "stress": "Du hast Stress eingetragen; er zeigt sich oft in längerem Einschlafen und leichterem Schlaf.",
+        "worry": "Du hast Gedankenkreisen eingetragen – was dich beschäftigt, vor dem Schlafengehen aufzuschreiben, kann helfen.",
+        "sick": "Du hast eingetragen, dass du krank bist; jetzt zählt Ruhe mehr als jeder Wert.",
+        "pain": "Du hast Schmerzen eingetragen; sie unterbrechen den Schlaf oft.",
+        "screens_late": "Du hast eingetragen, dass du im Bett noch am Bildschirm warst; ruhige Abende mit gedämpftem Licht helfen beim Einschlafen.",
+        "noise": "Du hast Lärm in der Nacht eingetragen.",
+        "warm_room": "Du hast ein zu warmes Zimmer eingetragen; am leichtesten schläfst du bei etwa 17–19 °C.",
+        "travel": "Du hast eine Reise oder ein fremdes Bett eingetragen – neue Orte und Zeitzonen bringen den Schlaf ein paar Nächte lang durcheinander.",
+        "nightmare": "Du hast einen Albtraum eingetragen.",
+        "meditated": "Du hast vor dem Schlafengehen meditiert oder eine Atemübung gemacht.",
     ]
 }

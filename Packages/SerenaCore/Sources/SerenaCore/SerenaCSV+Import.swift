@@ -82,13 +82,13 @@ public struct SerenaImport {
 
     public var hasChanges: Bool { creates + updates > 0 || !settingChanges.isEmpty }
 
-    /// "3 new · 1 updated · 5 unchanged · 2 settings changed · 1 skipped"
+    /// "3 neu · 1 geändert · 5 unverändert · 2 Einstellungen geändert · 1 übersprungen"
     public var summary: String {
-        var parts = ["\(creates) new", "\(updates) updated", "\(unchanged) unchanged"]
+        var parts = ["\(creates) neu", "\(updates) geändert", "\(unchanged) unverändert"]
         if !settingChanges.isEmpty {
-            parts.append(settingChanges.count == 1 ? "1 setting changed" : "\(settingChanges.count) settings changed")
+            parts.append(SerenaFormat.plural(settingChanges.count, "Einstellung", "Einstellungen") + " geändert")
         }
-        if skipped > 0 { parts.append("\(skipped) skipped") }
+        if skipped > 0 { parts.append("\(skipped) übersprungen") }
         return parts.joined(separator: " · ")
     }
 
@@ -193,29 +193,29 @@ struct SerenaImportBuilder {
         let read = SerenaCSV.readRows(csv)
         rowCount = read.rows.count
         guard !read.rows.isEmpty else {
-            error(0, nil, "The file has no rows below its header")
+            error(0, nil, "Die Datei hat unter der Kopfzeile keine Zeilen")
             return
         }
         if !read.unknownColumns.isEmpty {
-            warn(1, nil, "Ignored column\(read.unknownColumns.count == 1 ? "" : "s"): \(read.unknownColumns.joined(separator: ", "))")
+            warn(1, nil, "Ignorierte Spalte\(read.unknownColumns.count == 1 ? "" : "n"): \(read.unknownColumns.joined(separator: ", "))")
         }
         if !read.hasTypeColumn {
-            warn(1, nil, "No type column – each row's type is guessed from its columns")
+            warn(1, nil, "Keine Spalte type – die Art jeder Zeile wird aus ihren Spalten erraten")
         }
         var typed: [(type: SerenaRowType, row: SerenaCSVRow)] = []
         for row in read.rows {
             if row.has("type") {
                 guard let type = SerenaRowType.parse(row["type"]) else {
-                    error(row.number, nil, "Unknown type \"\(row["type"])\" – use "
+                    error(row.number, nil, "Unbekannter type „\(row["type"])“ – möglich sind "
                         + SerenaRowType.allCases.map(\.rawValue).joined(separator: ", "))
                     continue
                 }
                 typed.append((type, row))
             } else if let type = Self.guessType(row) {
-                if read.hasTypeColumn { warn(row.number, type, "No type – read as \(type.rawValue)") }
+                if read.hasTypeColumn { warn(row.number, type, "Kein type – gelesen als \(type.rawValue)") }
                 typed.append((type, row))
             } else {
-                error(row.number, nil, "No type – write night, routine, habit_check, program, program_day, guide, setting or note")
+                error(row.number, nil, "Kein type – schreib night, routine, habit_check, program, program_day, guide, setting oder note")
             }
         }
         for type in Self.readOrder {
@@ -294,7 +294,7 @@ struct SerenaImportBuilder {
         if raw.isEmpty, let fallback { raw = row[fallback] }
         guard !raw.isEmpty else { return .success(nil) }
         guard let value = SerenaValue.time(raw, clock: clock) else {
-            error(row.number, type, "\(column) \"\(raw)\" is not a time – write HH:MM or 2026-11-22T06:50:00+01:00")
+            error(row.number, type, "\(column) „\(raw)“ ist keine Uhrzeit – schreib HH:MM oder 2026-11-22T06:50:00+01:00")
             return .failure(ImportCellError())
         }
         return .success(value)

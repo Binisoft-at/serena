@@ -29,14 +29,14 @@ public enum SerenaRowType: String, CaseIterable, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .night: "Nights"
-        case .routine: "Routines"
-        case .habitCheck: "Habit checks"
-        case .program: "Programs"
-        case .programDay: "Program days"
-        case .guide: "Guides"
-        case .setting: "Settings"
-        case .note: "Notes"
+        case .night: "Nächte"
+        case .routine: "Routinen"
+        case .habitCheck: "Abgehakte Gewohnheiten"
+        case .program: "Programme"
+        case .programDay: "Programmtage"
+        case .guide: "Anleitungen"
+        case .setting: "Einstellungen"
+        case .note: "Notizen"
         }
     }
 

@@ -9,20 +9,20 @@ public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
 
     public var title: String {
         switch self {
-        case .sleepScore: "Sleep score"
-        case .timeAsleep: "Time asleep"
-        case .rem: "REM sleep"
-        case .deep: "Deep sleep"
-        case .heartRateDip: "Heart rate dip"
-        case .sleepBank: "Sleep bank"
-        case .bedtime: "Bedtime"
-        case .wakeTime: "Wake time"
-        case .latency: "Time to fall asleep"
-        case .efficiency: "Efficiency"
-        case .sleepingHeartRate: "Sleeping heart rate"
-        case .hrv: "Sleeping HRV"
-        case .respiratoryRate: "Breathing rate"
-        case .recovery: "Recovery"
+        case .sleepScore: "Schlafwert"
+        case .timeAsleep: "Schlafdauer"
+        case .rem: "REM-Schlaf"
+        case .deep: "Tiefschlaf"
+        case .heartRateDip: "Herzfrequenz-Absenkung"
+        case .sleepBank: "Schlafkonto"
+        case .bedtime: "Schlafenszeit"
+        case .wakeTime: "Aufwachzeit"
+        case .latency: "Einschlafzeit"
+        case .efficiency: "Schlafeffizienz"
+        case .sleepingHeartRate: "Schlafpuls"
+        case .hrv: "HRV im Schlaf"
+        case .respiratoryRate: "Atemfrequenz"
+        case .recovery: "Erholung"
         }
     }
 
@@ -46,13 +46,14 @@ public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// The unit shown after the value ("%", "bpm", "ms", "rpm"), empty for durations and times.
+    /// The unit shown after the value ("%", "S/min" – beats per minute, "ms", "Atemzüge/min"), empty for
+    /// durations and times.
     public var unit: String {
         switch self {
         case .sleepScore, .heartRateDip, .efficiency, .recovery: "%"
-        case .sleepingHeartRate: "bpm"
+        case .sleepingHeartRate: "S/min"
         case .hrv: "ms"
-        case .respiratoryRate: "rpm"
+        case .respiratoryRate: "Atemzüge/min"
         default: ""
         }
     }
@@ -91,16 +92,28 @@ public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// "7 h 57 min", "22:54", "58.1 bpm", "−1 h 6 min".
+    /// "7 h 57 min", "22:54", "58,1 S/min", "−1 h 6 min".
     public func text(_ value: Double) -> String {
         switch self {
-        case .sleepScore, .heartRateDip, .efficiency, .recovery: return "\(Int(value.rounded())) %"
         case .timeAsleep, .rem, .deep, .latency: return SerenaFormat.duration(value)
         case .sleepBank: return SerenaFormat.signedDuration(value)
         case .bedtime, .wakeTime: return SerenaFormat.clock(Int(value.rounded()) + 12 * 60)
-        case .sleepingHeartRate: return "\(SerenaFormat.oneDecimal(value)) bpm"
-        case .hrv: return "\(Int(value.rounded())) ms"
-        case .respiratoryRate: return "\(SerenaFormat.oneDecimal(value)) rpm"
+        default: return "\(number(value)) \(unit)"
+        }
+    }
+
+    /// A range of values: "6 h 26 min – 7 h 30 min", "22:52 – 23:43", or with the unit once: "78–88 %",
+    /// "55,0–57,3 S/min".
+    public func rangeText(_ range: ClosedRange<Double>) -> String {
+        guard !unit.isEmpty else { return "\(text(range.lowerBound)) – \(text(range.upperBound))" }
+        return "\(number(range.lowerBound))–\(number(range.upperBound)) \(unit)"
+    }
+
+    /// The bare number of a metric with a unit ("58,1", "92").
+    func number(_ value: Double) -> String {
+        switch self {
+        case .sleepingHeartRate, .respiratoryRate: SerenaFormat.oneDecimal(value)
+        default: "\(Int(value.rounded()))"
         }
     }
 }
@@ -111,16 +124,16 @@ public enum TrendStatus: String, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .aboveNormal: "Above normal"
-        case .normal: "Normal range"
-        case .belowNormal: "Below normal"
-        case .later: "Later than normal"
-        case .earlier: "Earlier than normal"
-        case .debt: "Debt"
-        case .surplus: "Surplus"
-        case .balanced: "Balanced"
-        case .calibrating: "Learning your range"
-        case .noData: "No data"
+        case .aboveNormal: "Über normal"
+        case .normal: "Im Normalbereich"
+        case .belowNormal: "Unter normal"
+        case .later: "Später als üblich"
+        case .earlier: "Früher als üblich"
+        case .debt: "Schlafschuld"
+        case .surplus: "Guthaben"
+        case .balanced: "Ausgeglichen"
+        case .calibrating: "Lernt noch"
+        case .noData: "Keine Daten"
         }
     }
 }
@@ -152,7 +165,7 @@ public struct TrendCard: Codable, Equatable, Sendable, Identifiable {
     public var tone: TrendTone
     /// Your typical range (middle half of the earlier nights), in the metric's own value scale.
     public var band: ClosedRange<Double>?
-    /// "Typical 7 h 05 min – 7 h 50 min".
+    /// "Typisch: 7 h 5 min – 7 h 50 min", "Typisch: 78–88 %".
     public var bandText: String?
     /// The recent nights, oldest first, the card's night last.
     public var samples: [TrendSample]
@@ -219,12 +232,12 @@ public enum SleepTrends {
         let band = metric == .sleepBank ? nil : TypicalRange.of(earlier.map(\.value), minimum: bandMinimum)
         let samples = Array(all.suffix(nights))
         let (status, tone) = classify(metric, value: current?.value, band: band, earlierCount: earlier.count)
-        let bandText = band.map { "Typical \(metric.text($0.lowerBound)) – \(metric.text($0.upperBound))" }
+        let bandText = band.map { "Typisch: \(metric.rangeText($0))" }
         let valueText: String
         if let value = current?.value {
             valueText = metric == .sleepBank && abs(value) < balancedMinutes ? "0 min" : metric.text(value)
         } else {
-            valueText = "No data"
+            valueText = "Keine Daten"
         }
         return TrendCard(metric: metric, day: day, value: current?.value, valueText: valueText, status: status, tone: tone,
                          band: band, bandText: bandText, samples: samples,

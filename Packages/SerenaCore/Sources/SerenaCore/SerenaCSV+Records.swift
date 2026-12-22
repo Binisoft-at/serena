@@ -14,13 +14,13 @@ public enum CoachNoteCategory: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .tip: "Tip"
-        case .science: "Why it works"
-        case .plan: "Your plan"
-        case .habit: "Habit"
-        case .recovery: "Recovery"
-        case .health: "Health"
-        case .encouragement: "Keep going"
+        case .tip: "Tipp"
+        case .science: "Warum es wirkt"
+        case .plan: "Dein Plan"
+        case .habit: "Gewohnheit"
+        case .recovery: "Erholung"
+        case .health: "Gesundheit"
+        case .encouragement: "Weiter so"
         }
     }
 
@@ -143,8 +143,8 @@ public struct SerenaImportIssue: Equatable, Sendable, Identifiable {
     public var id: String { "\(row)-\(severity.rawValue)-\(message)" }
     public var isError: Bool { severity == .error }
 
-    /// "Row 4: quality must be 1–5" (or just the message for the whole file).
-    public var text: String { row > 0 ? "Row \(row): \(message)" : message }
+    /// "Zeile 4: quality 7 liegt außerhalb von 1–5 – auf 5 gesetzt" (or just the message for the whole file).
+    public var text: String { row > 0 ? "Zeile \(row): \(message)" : message }
 }
 
 /// One `setting` row: a key such as `wake.mon` and its value as written.

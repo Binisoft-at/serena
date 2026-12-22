@@ -11,7 +11,7 @@ extension SerenaImportBuilder {
         var wakeDay: String?
         if row.has("wake_day") {
             guard let day = SerenaValue.day(row["wake_day"]) else {
-                error(row.number, type, "wake_day \"\(row["wake_day"])\" is not a date – write YYYY-MM-DD")
+                error(row.number, type, "wake_day „\(row["wake_day"])“ ist kein Datum – schreib JJJJ-MM-TT")
                 return
             }
             wakeDay = day
@@ -25,18 +25,18 @@ extension SerenaImportBuilder {
             let derived = clock.wakeDay(forNightEndingAt: end)
             let written = row.has("woke") ? row["woke"] : row["wake"]
             if let wakeDay, let derived, derived != wakeDay {
-                warn(row.number, type, "woke \(written) ends a night of \(derived), not of wake_day \(wakeDay) – kept \(wakeDay)")
+                warn(row.number, type, "woke \(written) beendet die Nacht auf \(derived), nicht auf wake_day \(wakeDay) – \(wakeDay) behalten")
             }
             if wakeDay == nil {
                 guard let derived else {
-                    error(row.number, type, "woke \(written) is between 12:00 and 18:00 – that is a nap, not a night")
+                    error(row.number, type, "woke \(written) liegt zwischen 12:00 und 18:00 – das ist ein Nickerchen, keine Nacht")
                     return
                 }
                 wakeDay = derived
             }
         }
         guard let wakeDay else {
-            error(row.number, type, "wake_day is missing – the date of the morning the night ended (YYYY-MM-DD)")
+            error(row.number, type, "wake_day fehlt – das Datum des Morgens, an dem die Nacht endete (JJJJ-MM-TT)")
             return
         }
 
@@ -44,14 +44,14 @@ extension SerenaImportBuilder {
         var energy: Int?
         for (column, target) in [("quality", 0), ("energy", 1)] where row.has(column) {
             guard let value = SerenaValue.number(row[column]) else {
-                error(row.number, type, "\(column) \"\(row[column])\" is not a number – use 1 to 5")
+                error(row.number, type, "\(column) „\(row[column])“ ist keine Zahl – erlaubt sind 1 bis 5")
                 return
             }
             // Clamped first: "1e30" is far outside 1–5, not a crash.
             var rating = Int(min(100, max(-100, value)).rounded())
             if !(1...5).contains(rating) {
                 let clamped = min(5, max(1, rating))
-                warn(row.number, type, "\(column) \(row[column]) is outside 1–5 – set to \(clamped)")
+                warn(row.number, type, "\(column) \(row[column]) liegt außerhalb von 1–5 – auf \(clamped) gesetzt")
                 rating = clamped
             }
             if target == 0 { quality = rating } else { energy = rating }
@@ -59,7 +59,7 @@ extension SerenaImportBuilder {
         var awake: Double?
         if row.has("awake_min") {
             guard let value = SerenaValue.number(row["awake_min"]), value >= 0, value < 720 else {
-                error(row.number, type, "awake_min \"\(row["awake_min"])\" is not a number of minutes (0–720)")
+                error(row.number, type, "awake_min „\(row["awake_min"])“ ist keine Minutenzahl (0–720)")
                 return
             }
             awake = value
@@ -87,7 +87,7 @@ extension SerenaImportBuilder {
             return
         }
         guard night.hasContent || night.outOfBedAt != nil || night.awakeMinutes != nil else {
-            error(row.number, type, "night \(wakeDay) has no times, ratings, tags or note")
+            error(row.number, type, "Die Nacht \(wakeDay) hat weder Zeiten noch Bewertungen, Tags oder Notiz")
             return
         }
         nights.set(wakeDay, night)
@@ -96,15 +96,15 @@ extension SerenaImportBuilder {
     /// Why a night's times can't be right (nil when they can).
     static func timeOrderProblem(_ night: NightLog) -> String? {
         if let inBed = night.inBedAt, let asleep = night.asleepAt, asleep < inBed {
-            return "asleep is before in_bed"
+            return "asleep liegt vor in_bed"
         }
         if let start = night.sleepStart, let woke = night.wokeAt {
-            if woke <= start { return "woke is not after the night's start" }
-            if woke.timeIntervalSince(start) > 20 * 3600 { return "the night is longer than 20 hours – check wake_day and the times" }
+            if woke <= start { return "woke liegt nicht nach dem Beginn der Nacht" }
+            if woke.timeIntervalSince(start) > 20 * 3600 { return "Die Nacht ist länger als 20 Stunden – prüf wake_day und die Zeiten" }
         }
-        if let woke = night.wokeAt, let out = night.outOfBedAt, out < woke { return "out_of_bed is before woke" }
+        if let woke = night.wokeAt, let out = night.outOfBedAt, out < woke { return "out_of_bed liegt vor woke" }
         if let start = night.sleepStart, night.wokeAt == nil, let out = night.outOfBedAt, out <= start {
-            return "out_of_bed is not after the night's start"
+            return "out_of_bed liegt nicht nach dem Beginn der Nacht"
         }
         return nil
     }
@@ -115,7 +115,7 @@ extension SerenaImportBuilder {
         let type = SerenaRowType.routine
         let title = row["title"]
         guard row.has("key") || !title.isEmpty else {
-            error(row.number, type, "a routine needs a key or a title")
+            error(row.number, type, "Eine Routine braucht key oder title")
             return
         }
         let id: UUID
@@ -128,7 +128,7 @@ extension SerenaImportBuilder {
         }
         guard var routine = routines.value(id.uuidString) ?? existing.routines.first(where: { $0.id == id })
             ?? (title.isEmpty ? nil : CustomRoutine(id: id, title: title)) else {
-            error(row.number, type, "routine \(row["key"]) is new and needs a title")
+            error(row.number, type, "Die Routine \(row["key"]) ist neu und braucht einen title")
             return
         }
         if !title.isEmpty { routine.title = Self.sameText(routine.title, title) }
@@ -137,7 +137,7 @@ extension SerenaImportBuilder {
             if let timing = Self.timing(row["timing"]) {
                 routine.timing = timing
             } else {
-                warn(row.number, type, "timing \"\(row["timing"])\" – use evening or morning; kept \(routine.timing.rawValue)")
+                warn(row.number, type, "timing „\(row["timing"])“ – erlaubt sind evening oder morning; \(routine.timing.rawValue) behalten")
             }
         }
         if row.has("steps") { routine.steps = SerenaValue.list(row["steps"]) }
@@ -145,7 +145,7 @@ extension SerenaImportBuilder {
             if let active = SerenaValue.bool(row["active"]) {
                 routine.isActive = active
             } else {
-                warn(row.number, type, "active \"\(row["active"])\" – use yes or no; kept \(routine.isActive ? "yes" : "no")")
+                warn(row.number, type, "active „\(row["active"])“ – erlaubt sind yes oder no; \(routine.isActive ? "yes" : "no") behalten")
             }
         }
         if row.has("key") { routineKeys[SerenaCSV.normalizedKey(row["key"])] = id }
@@ -166,18 +166,18 @@ extension SerenaImportBuilder {
     mutating func habitCheck(_ row: SerenaCSVRow) {
         let type = SerenaRowType.habitCheck
         guard row.has("habit") else {
-            error(row.number, type, "habit is missing – a built-in habit id or a routine key")
+            error(row.number, type, "habit fehlt – die ID einer eingebauten Gewohnheit oder der key einer Routine")
             return
         }
         guard let habit = habitID(row["habit"]) else {
-            error(row.number, type, "unknown habit \"\(row["habit"])\" – use a built-in id (\(HabitCatalog.builtIn.map(\.id).joined(separator: ", "))) or the key of a routine")
+            error(row.number, type, "Unbekannte Gewohnheit „\(row["habit"])“ – nimm eine eingebaute ID (\(HabitCatalog.builtIn.map(\.id).joined(separator: ", "))) oder den key einer Routine")
             return
         }
         guard case .success(let timeValue) = timeCell(row, "time", type: type) else { return }
         var wakeDay: String?
         if row.has("wake_day") {
             guard let day = SerenaValue.day(row["wake_day"]) else {
-                error(row.number, type, "wake_day \"\(row["wake_day"])\" is not a date – write YYYY-MM-DD")
+                error(row.number, type, "wake_day „\(row["wake_day"])“ ist kein Datum – schreib JJJJ-MM-TT")
                 return
             }
             wakeDay = day
@@ -190,7 +190,7 @@ extension SerenaImportBuilder {
             wakeDay = clock.minutesAfterMidnight(date) < eveningFrom ? day : clock.day(day, adding: 1)
         }
         guard let wakeDay else {
-            error(row.number, type, "wake_day is missing – the night the habit counts for (YYYY-MM-DD)")
+            error(row.number, type, "wake_day fehlt – die Nacht, für die die Gewohnheit zählt (JJJJ-MM-TT)")
             return
         }
         let doneAt = resolve(timeValue, wakeDay: wakeDay, eveningFrom: eveningFrom)
@@ -209,7 +209,7 @@ extension SerenaImportBuilder {
 
     mutating func setting(_ row: SerenaCSVRow) {
         guard row.has("key") else {
-            error(row.number, .setting, "key is missing – e.g. sleep_goal_min or wake.mon")
+            error(row.number, .setting, "key fehlt – z. B. sleep_goal_min oder wake.mon")
             return
         }
         settingEntries.append((row.number, SettingEntry(key: row["key"], value: row["value"])))
@@ -221,13 +221,13 @@ extension SerenaImportBuilder {
         let type = SerenaRowType.note
         let title = row["title"]
         guard row.has("key") || !title.isEmpty else {
-            error(row.number, type, "a note needs a title")
+            error(row.number, type, "Eine Notiz braucht einen title")
             return
         }
         let key = row.has("key") ? SerenaCSV.normalizedKey(row["key"]) : SerenaCSV.slug(title)
         let current = notes.value(key) ?? existing.notes.first { SerenaCSV.normalizedKey($0.key) == key }
         if current == nil && (title.isEmpty || !row.has("text")) {
-            error(row.number, type, "note \(key) is new and needs a title and a text")
+            error(row.number, type, "Die Notiz \(key) ist neu und braucht title und text")
             return
         }
         var note = current ?? CoachNote(key: key, title: title, body: row["text"])
@@ -237,15 +237,15 @@ extension SerenaImportBuilder {
             if let category = CoachNoteCategory.parse(row["category"]) {
                 note.category = category
             } else {
-                warn(row.number, type, "category \"\(row["category"])\" – use "
-                    + CoachNoteCategory.allCases.map(\.rawValue).joined(separator: ", ") + "; kept \(note.category.rawValue)")
+                warn(row.number, type, "category „\(row["category"])“ – erlaubt sind "
+                    + CoachNoteCategory.allCases.map(\.rawValue).joined(separator: ", ") + "; \(note.category.rawValue) behalten")
             }
         }
         if row.has("wake_day") {
             if let day = SerenaValue.day(row["wake_day"]) {
                 note.wakeDay = day
             } else {
-                warn(row.number, type, "wake_day \"\(row["wake_day"])\" is not a date – left out")
+                warn(row.number, type, "wake_day „\(row["wake_day"])“ ist kein Datum – weggelassen")
             }
         }
         notes.set(key, note)

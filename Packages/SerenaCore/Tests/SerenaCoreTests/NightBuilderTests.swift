@@ -102,4 +102,27 @@ struct NightBuilderTests {
         // Summer time: still the local clock.
         #expect(clock.minutesAfterMidnight(t("2026-07-01T06:50:00+02:00")) == 410)
     }
+
+    @Test func germanDisplayTexts() {
+        #expect(SleepStage.allCases.map(\.title) == ["Wach", "REM-Schlaf", "Kernschlaf", "Tiefschlaf", "Schlaf", "Im Bett"])
+        #expect(ScheduleDay(weekday: 1, wake: 400, bedtime: 1350, alarmOn: true).name == "Montag")
+        #expect(ScheduleDay(weekday: 7, wake: 480, bedtime: 1410, alarmOn: false).shortName == "So")
+        #expect(ScheduleDay.shortNames == ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"])
+        #expect(NightOrigin.alarm.title == "Serena-Wecker")
+        #expect(AlarmDevices.watchWithPhoneBackup.title == "Watch, iPhone als Reserve")
+        #expect(SourceKind.band.title == "Armband")
+        // Tags: the stored id stays English, the title is German; imports find a tag by id, German or old English title.
+        #expect(NightTag.title(of: "caffeine_late") == "Koffein nach 14 Uhr")
+        #expect(NightTag.title(of: "custom:Sauna") == "Sauna")
+        #expect(NightTag.normalized("Gedankenkreisen") == "worry")
+        #expect(NightTag.normalized("alcohol") == "alcohol")
+        #expect(NightTag.normalized("Racing thoughts") == "worry")
+        #expect(NightTag.normalized("Sauna am Abend") == "custom:Sauna am Abend")
+        #expect(Set(NightTag.all.map(\.group)) == ["Konsum", "Körper", "Kopf", "Umgebung", "Nacht"])
+        // Habits: German titles on screen, the exchange titles unchanged.
+        let windDown = HabitCatalog.builtIn(HabitCatalog.windDown)
+        #expect(windDown?.title == "Abendroutine")
+        #expect(windDown?.germanTitle == "Abendroutine erledigt")
+        #expect(CustomRoutine(title: "Lesen").definition.why == "Deine eigene Routine.")
+    }
 }

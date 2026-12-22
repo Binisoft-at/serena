@@ -24,64 +24,74 @@ public struct SerenaTourSnapshot: Equatable, Sendable {
 public enum SerenaTour {
     public static let version = 1
 
-    public static let catalog = TourCatalog<SerenaTourSnapshot>.standard(
-        appName: "Serena",
+    public static let catalog = TourCatalog<SerenaTourSnapshot>(
         version: version,
-        practiceNoun: "nights",
-        replayHint: "Settings → Serena Tour",
+        // The standard welcome / What's new / finish steps (same ids as `TourCatalog.standard`), in German.
+        welcome: TourStep(
+            id: "welcome", symbol: "hand.wave", title: "Willkommen bei Serena",
+            body: "Zwei Minuten zum Ausprobieren. Das ist eine Übungsseite – nichts, was du hier tust, verändert deine echten Nächte. Jeder Schritt hakt sich von selbst ab, sobald du ihn ausprobiert hast."
+        ),
+        whatsNew: TourStep(
+            id: "whats-new", symbol: "sparkles", title: "Neu in Serena",
+            body: "Ein paar neue Dinge zum Ausprobieren, auf einer Übungsseite. Nichts hier verändert deine echten Nächte."
+        ),
+        finish: TourStep(
+            id: "finish", symbol: "checkmark.seal", title: "Alles bereit",
+            body: "Du kannst die Tour jederzeit unter Einstellungen → Serena-Tour wiederholen. Neue Funktionen zeigt dir Serena hier als kurze Tour \u{201E}Neu in Serena\u{201C}."
+        ),
         steps: [
             TourStep(
-                id: "need", symbol: "moon.stars", title: "Tonight's plan",
-                body: "Serena works out how much sleep you need tonight – your base need, plus extra after hard training or short nights, minus naps – and when to turn the lights off for it. Tap \u{201C}Tonight's sleep needed\u{201D} to see how it adds up.",
-                macBody: "Click \u{201C}Tonight's sleep needed\u{201D} to see how tonight's need adds up.",
+                id: "need", symbol: "moon.stars", title: "Dein Plan für heute Nacht",
+                body: "Serena berechnet, wie viel Schlaf du heute Nacht brauchst – deinen Grundbedarf, dazu ein Plus nach hartem Training oder kurzen Nächten, abzüglich Nickerchen – und wann dafür das Licht ausgehen sollte. Tippe auf \u{201E}Schlafbedarf heute Nacht\u{201C}, um zu sehen, wie er sich zusammensetzt.",
+                macBody: "Klicke auf \u{201E}Schlafbedarf heute Nacht\u{201C}, um zu sehen, wie sich dein Bedarf zusammensetzt.",
                 goal: .isTrue(\.isNeedOpen)
             ),
             TourStep(
-                id: "bed", symbol: "bed.double", title: "Going to bed",
-                body: "Tap Going to bed when you turn the lights off. Your watch can't tell lying awake from sleeping – this tap lets Serena measure how long you take to fall asleep. In the morning, tap I'm up (or stop the alarm).",
-                macBody: "Click Going to bed when you turn the lights off – Serena then measures how long you take to fall asleep.",
+                id: "bed", symbol: "bed.double", title: "Ins Bett",
+                body: "Tippe auf \u{201E}Ins Bett\u{201C}, wenn du das Licht ausmachst. Deine Uhr kann nicht unterscheiden, ob du wach liegst oder schläfst – erst durch dieses Tippen misst Serena, wie lange du zum Einschlafen brauchst. Am Morgen tippst du auf \u{201E}Ich bin wach\u{201C} (oder stellst den Wecker ab).",
+                macBody: "Klicke auf \u{201E}Ins Bett\u{201C}, wenn du das Licht ausmachst – dann misst Serena, wie lange du zum Einschlafen brauchst.",
                 goal: .isTrue(\.nightStarted)
             ),
             TourStep(
-                id: "alarm", symbol: "alarm", title: "A gentle, smart alarm",
-                body: "Tap the alarm clock at the top. Serena wakes you in a window before your alarm time, when you sleep lightest, with a slowly rising tap on your wrist – and your iPhone rings as a backup if the watch can't.",
-                macBody: "Open Alarms: Serena wakes you gently in a window before your alarm time.",
+                id: "alarm", symbol: "alarm", title: "Ein sanfter, smarter Wecker",
+                body: "Tippe oben auf den Wecker. Serena weckt dich im Weckfenster vor deiner Weckzeit, wenn du gerade am leichtesten schläfst – mit einem sanften Tippen am Handgelenk, das langsam stärker wird. Kann die Uhr dich nicht wecken, klingelt zur Sicherheit dein iPhone.",
+                macBody: "Öffne \u{201E}Wecker\u{201C}: Serena weckt dich sanft im Weckfenster vor deiner Weckzeit.",
                 goal: .isTrue(\.isAlarmsOpen)
             ),
             TourStep(
-                id: "night", symbol: "chart.bar.xaxis", title: "Your night, explained",
-                body: "Open the Sleep tab and tap the score ring. Every part of the night – time asleep, deep and REM sleep, heart rate dip, awakenings – is rated against your own typical range, with the reason next to it.",
-                macBody: "Open Sleep and click the score ring to see every part of the night rated, with the reason.",
+                id: "night", symbol: "chart.bar.xaxis", title: "Deine Nacht, erklärt",
+                body: "Öffne den Tab \u{201E}Schlaf\u{201C} und tippe auf den Ring mit deinem Schlafwert. Jeder Teil der Nacht – Schlafdauer, Tief- und REM-Schlaf, Herzfrequenz-Absenkung, Wachphasen – wird an deinem eigenen typischen Bereich gemessen, mit der Begründung gleich daneben.",
+                macBody: "Öffne \u{201E}Schlaf\u{201C} und klicke auf den Ring mit deinem Schlafwert – dort siehst du jeden Teil der Nacht bewertet, mit Begründung.",
                 goal: .isTrue(\.isNightOpen)
             ),
             TourStep(
-                id: "check-in", symbol: "sun.max", title: "A 20-second check-in",
-                body: "Rate a night and add tags like late caffeine, alcohol or stress (Sleep tab → a night → Your notes). Serena learns which of them change your sleep – the more you log, the clearer it gets.",
-                macBody: "Rate a night and add tags – Serena learns which of them change your sleep.",
+                id: "check-in", symbol: "sun.max", title: "Ein Check-in in 20 Sekunden",
+                body: "Bewerte eine Nacht und füge Tags wie spätes Koffein, Alkohol oder Stress hinzu (Tab \u{201E}Schlaf\u{201C} → eine Nacht → \u{201E}Deine Notizen\u{201C}). Serena lernt, welche davon deinen Schlaf verändern – je mehr du einträgst, desto klarer wird das Bild.",
+                macBody: "Bewerte eine Nacht und füge Tags hinzu – Serena lernt, welche davon deinen Schlaf verändern.",
                 goal: .increased(\.checkIns)
             ),
             TourStep(
-                id: "insights", symbol: "sparkles", title: "What changes your sleep",
-                body: "On the Sleep tab tap View insights. You see how each habit and tag moves your sleep score – only once there are enough nights with and without it to be sure.",
-                macBody: "Open Insights to see how each habit and tag moves your sleep score.",
+                id: "insights", symbol: "sparkles", title: "Was deinen Schlaf beeinflusst",
+                body: "Tippe im Tab \u{201E}Schlaf\u{201C} auf \u{201E}Was deinen Schlaf beeinflusst\u{201C}. Dort siehst du, wie sich deine Gewohnheiten und Tags auf deinen Schlafwert auswirken – sobald es genug Nächte mit und ohne gibt, um sicher zu sein.",
+                macBody: "Klicke im Tab \u{201E}Schlaf\u{201C} auf \u{201E}Was deinen Schlaf beeinflusst\u{201C}, um zu sehen, wie sich deine Gewohnheiten und Tags auf deinen Schlafwert auswirken.",
                 goal: .isTrue(\.isInsightsOpen)
             ),
             TourStep(
-                id: "recovery", symbol: "bolt.heart", title: "Ready for the day?",
-                body: "The Recovery tab compares last night's heart rate variability, sleeping heart rate and breathing with your own baseline, and shows your energy curve for today – when you'll feel sharp and when the dip comes.",
-                macBody: "Recovery compares last night's vitals with your baseline and shows today's energy curve.",
+                id: "recovery", symbol: "bolt.heart", title: "Bereit für den Tag?",
+                body: "Der Tab \u{201E}Erholung\u{201C} vergleicht deine HRV, deinen Schlafpuls und deine Atmung der letzten Nacht mit deinen eigenen Normalwerten und zeigt deine Energiekurve für heute – wann du fit bist und wann das Tief kommt.",
+                macBody: "\u{201E}Erholung\u{201C} vergleicht die Werte der letzten Nacht mit deinen Normalwerten und zeigt deine Energiekurve für heute.",
                 goal: .isTrue(\.onRecovery)
             ),
             TourStep(
-                id: "library", symbol: "headphones", title: "Wind down",
-                body: "The Library has wind-down guides, calm sounds with a sleep timer, sleep programs and your routines. Ask any AI to write a program for you and import it.",
-                macBody: "The Library has guides, sounds, programs and routines.",
+                id: "library", symbol: "headphones", title: "Zur Ruhe kommen",
+                body: "In der Bibliothek findest du Anleitungen für deine Abendroutine, ruhige Klänge mit Timer, Schlafprogramme und deine Routinen. Lass dir von einer KI deiner Wahl ein Programm schreiben und importiere es.",
+                macBody: "In der Bibliothek findest du Anleitungen, Klänge, Programme und Routinen.",
                 goal: .isTrue(\.onLibrary)
             ),
             TourStep(
-                id: "everywhere", symbol: "applewatch", title: "Everywhere you are",
-                body: "Your diary, routines and programs sync through your iCloud with your Apple Watch and iPad. Everything Serena reads from Apple Health stays on this iPhone. Widgets show tonight's bedtime; the watch rings, ticks habits and takes your check-in.",
-                macBody: "Your diary syncs through iCloud; Health data stays on your iPhone.",
+                id: "everywhere", symbol: "applewatch", title: "Überall dabei",
+                body: "Dein Schlaftagebuch, deine Routinen und Programme werden über deine iCloud mit Apple Watch und iPad synchronisiert. Alles, was Serena aus Apple Health liest, bleibt auf diesem iPhone. Widgets zeigen deine Schlafenszeit für heute Nacht; die Uhr weckt dich, hakt Gewohnheiten ab und nimmt deinen Morgen-Check-in entgegen.",
+                macBody: "Dein Schlaftagebuch wird über iCloud synchronisiert; Health-Daten bleiben auf deinem iPhone.",
                 goal: .none
             ),
         ]

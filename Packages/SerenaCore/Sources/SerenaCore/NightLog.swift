@@ -16,11 +16,11 @@ public enum NightOrigin: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .manual: "Entered by hand"
-        case .tapped: "Bedtime and wake taps"
-        case .alarm: "Serena alarm"
-        case .recording: "Serena night recording"
-        case .imported: "Imported"
+        case .manual: "Von Hand eingetragen"
+        case .tapped: "Mit „Ins Bett“ und „Ich bin wach“"
+        case .alarm: "Serena-Wecker"
+        case .recording: "Serena-Nachtaufnahme"
+        case .imported: "Importiert"
         }
     }
 
@@ -158,28 +158,38 @@ public struct NightTag: Equatable, Hashable, Sendable, Identifiable {
     }
 
     public static let all: [NightTag] = [
-        NightTag("caffeine_late", "Caffeine after 2 pm", "cup.and.saucer.fill", group: "Intake"),
-        NightTag("alcohol", "Alcohol", "wineglass.fill", group: "Intake"),
-        NightTag("late_meal", "Late heavy meal", "fork.knife", group: "Intake"),
-        NightTag("nicotine", "Nicotine", "smoke.fill", group: "Intake"),
-        NightTag("sleep_aid", "Sleep aid / melatonin", "pills.fill", group: "Intake"),
-        NightTag("late_workout", "Hard workout in the evening", "figure.run", group: "Body"),
-        NightTag("sick", "Sick", "thermometer.medium", group: "Body"),
-        NightTag("pain", "Pain", "bandage.fill", group: "Body"),
-        NightTag("nap", "Napped during the day", "powersleep", group: "Body"),
-        NightTag("stress", "Stressed", "brain.head.profile", group: "Mind"),
-        NightTag("screens_late", "Screens in bed", "iphone", group: "Mind"),
-        NightTag("worry", "Racing thoughts", "cloud.bolt.rain.fill", group: "Mind"),
-        NightTag("meditated", "Meditated / breathing", "wind", group: "Mind"),
-        NightTag("reading", "Read before sleep", "book.fill", group: "Mind"),
-        NightTag("noise", "Noisy", "speaker.wave.3.fill", group: "Room"),
-        NightTag("warm_room", "Room too warm", "thermometer.sun.fill", group: "Room"),
-        NightTag("light", "Light in the room", "lightbulb.fill", group: "Room"),
-        NightTag("partner", "Partner / kids woke me", "person.2.fill", group: "Room"),
-        NightTag("travel", "Travel / other bed", "airplane", group: "Room"),
-        NightTag("dreams", "Vivid dreams", "sparkles", group: "Night"),
-        NightTag("nightmare", "Bad dream", "moon.zzz.fill", group: "Night"),
-        NightTag("bathroom", "Up for the bathroom", "drop.fill", group: "Night"),
+        NightTag("caffeine_late", "Koffein nach 14 Uhr", "cup.and.saucer.fill", group: "Konsum"),
+        NightTag("alcohol", "Alkohol", "wineglass.fill", group: "Konsum"),
+        NightTag("late_meal", "Spätes, schweres Essen", "fork.knife", group: "Konsum"),
+        NightTag("nicotine", "Nikotin", "smoke.fill", group: "Konsum"),
+        NightTag("sleep_aid", "Schlafmittel / Melatonin", "pills.fill", group: "Konsum"),
+        NightTag("late_workout", "Intensives Training am Abend", "figure.run", group: "Körper"),
+        NightTag("sick", "Krank", "thermometer.medium", group: "Körper"),
+        NightTag("pain", "Schmerzen", "bandage.fill", group: "Körper"),
+        NightTag("nap", "Nickerchen am Tag", "powersleep", group: "Körper"),
+        NightTag("stress", "Gestresst", "brain.head.profile", group: "Kopf"),
+        NightTag("screens_late", "Bildschirm im Bett", "iphone", group: "Kopf"),
+        NightTag("worry", "Gedankenkreisen", "cloud.bolt.rain.fill", group: "Kopf"),
+        NightTag("meditated", "Meditiert / Atemübung", "wind", group: "Kopf"),
+        NightTag("reading", "Vor dem Schlafen gelesen", "book.fill", group: "Kopf"),
+        NightTag("noise", "Lärm", "speaker.wave.3.fill", group: "Umgebung"),
+        NightTag("warm_room", "Zimmer zu warm", "thermometer.sun.fill", group: "Umgebung"),
+        NightTag("light", "Licht im Zimmer", "lightbulb.fill", group: "Umgebung"),
+        NightTag("partner", "Partner / Kinder haben mich geweckt", "person.2.fill", group: "Umgebung"),
+        NightTag("travel", "Reise / fremdes Bett", "airplane", group: "Umgebung"),
+        NightTag("dreams", "Lebhafte Träume", "sparkles", group: "Nacht"),
+        NightTag("nightmare", "Albtraum", "moon.zzz.fill", group: "Nacht"),
+        NightTag("bathroom", "Zur Toilette aufgestanden", "drop.fill", group: "Nacht"),
+    ]
+
+    /// The English titles of earlier builds, so a file that names a tag by its old title still finds it.
+    static let englishTitles: [String: String] = [
+        "caffeine after 2 pm": "caffeine_late", "late heavy meal": "late_meal", "sleep aid / melatonin": "sleep_aid",
+        "hard workout in the evening": "late_workout", "napped during the day": "nap", "stressed": "stress",
+        "screens in bed": "screens_late", "racing thoughts": "worry", "meditated / breathing": "meditated",
+        "read before sleep": "reading", "noisy": "noise", "room too warm": "warm_room", "light in the room": "light",
+        "partner / kids woke me": "partner", "travel / other bed": "travel", "vivid dreams": "dreams",
+        "bad dream": "nightmare", "up for the bathroom": "bathroom",
     ]
 
     public static func named(_ id: String) -> NightTag? { all.first { $0.id == id } }
@@ -191,6 +201,7 @@ public struct NightTag: Equatable, Hashable, Sendable, Identifiable {
         let key = trimmed.lowercased().replacingOccurrences(of: " ", with: "_")
         if named(key) != nil { return key }
         if let match = all.first(where: { $0.title.lowercased() == trimmed.lowercased() }) { return match.id }
+        if let id = englishTitles[trimmed.lowercased()] { return id }
         return key.hasPrefix("custom:") ? key : "custom:" + trimmed
     }
 

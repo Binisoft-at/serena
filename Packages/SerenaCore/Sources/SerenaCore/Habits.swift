@@ -71,7 +71,7 @@ public struct CustomRoutine: Codable, Equatable, Sendable, Identifiable {
 
     public var definition: HabitDefinition {
         HabitDefinition(id: ref, title: title, germanTitle: title, symbol: symbol, timing: timing, rule: .manual,
-                        why: steps.isEmpty ? "Your own routine." : steps.joined(separator: " · "))
+                        why: steps.isEmpty ? "Deine eigene Routine." : steps.joined(separator: " · "))
     }
 }
 
@@ -99,33 +99,33 @@ public enum HabitCatalog {
 
     /// The built-in habits, in display order.
     public static let builtIn: [HabitDefinition] = [
-        HabitDefinition(id: windDown, title: "Wind-down routine", germanTitle: "Abendroutine erledigt",
+        HabitDefinition(id: windDown, title: "Abendroutine", germanTitle: "Abendroutine erledigt",
                         symbol: "moon.stars.fill", timing: .evening, rule: .manual,
-                        why: "A calm, repeated routine in the last 30–60 minutes tells your brain the day is over; people fall asleep faster with one."),
-        HabitDefinition(id: inBedOnTime, title: "In bed on time", germanTitle: "Rechtzeitig im Bett",
+                        why: "Eine ruhige, immer gleiche Routine in den letzten 30–60 Minuten zeigt deinem Gehirn, dass der Tag vorbei ist. Mit so einer Routine schläft man schneller ein."),
+        HabitDefinition(id: inBedOnTime, title: "Rechtzeitig im Bett", germanTitle: "Rechtzeitig im Bett",
                         symbol: "bed.double.fill", timing: .evening, rule: .inBedOnTime,
-                        why: "Serena ticks it when you fell asleep (or went to bed) before your target bedtime. Regular bedtimes keep your inner clock steady."),
-        HabitDefinition(id: sleepGoal, title: "Sleep goal reached", germanTitle: "Schlafziel erreicht",
+                        why: "Serena hakt das ab, wenn du vor deiner Ziel-Schlafenszeit eingeschlafen (oder ins Bett gegangen) bist. Regelmäßige Schlafenszeiten halten deine innere Uhr stabil."),
+        HabitDefinition(id: sleepGoal, title: "Schlafziel erreicht", germanTitle: "Schlafziel erreicht",
                         symbol: "target", timing: .morning, rule: .sleepGoal,
-                        why: "Serena ticks it when your night's sleep reached your sleep goal."),
-        HabitDefinition(id: consistentWake, title: "Up on time", germanTitle: "Pünktlich aufgestanden",
+                        why: "Serena hakt das ab, wenn du in der Nacht dein Schlafziel erreicht hast."),
+        HabitDefinition(id: consistentWake, title: "Pünktlich aufgestanden", germanTitle: "Pünktlich aufgestanden",
                         symbol: "sunrise.fill", timing: .morning, rule: .consistentWake,
-                        why: "A steady wake-up time, within 30 minutes, every day – also on weekends – is the strongest anchor of your body clock."),
-        HabitDefinition(id: "screens_off", title: "Screens off an hour before bed", germanTitle: "Bildschirmfrei vor dem Schlafen",
+                        why: "Eine feste Aufwachzeit – jeden Tag auf 30 Minuten genau, auch am Wochenende – stabilisiert deine innere Uhr am stärksten."),
+        HabitDefinition(id: "screens_off", title: "Bildschirmfreie Stunde vor dem Schlafen", germanTitle: "Bildschirmfrei vor dem Schlafen",
                         symbol: "iphone.slash", timing: .evening, rule: .manual,
-                        why: "Bright, engaging screens late in the evening delay sleep; the content keeps you awake more than the light."),
-        HabitDefinition(id: "no_late_caffeine", title: "No caffeine after 2 pm", germanTitle: "Kein Koffein am Nachmittag",
+                        why: "Helle, fesselnde Bildschirme spät am Abend verzögern den Schlaf – dabei hält dich der Inhalt mehr wach als das Licht."),
+        HabitDefinition(id: "no_late_caffeine", title: "Kein Koffein nach 14 Uhr", germanTitle: "Kein Koffein am Nachmittag",
                         symbol: "cup.and.saucer", timing: .evening, rule: .manual,
-                        why: "Caffeine has a half-life of about 5 hours; a 3 pm coffee is still a quarter active at midnight and costs deep sleep."),
-        HabitDefinition(id: "no_alcohol", title: "No alcohol", germanTitle: "Kein Alkohol",
+                        why: "Koffein hat eine Halbwertszeit von etwa 5 Stunden. Ein Kaffee um 15 Uhr wirkt um Mitternacht noch zu einem Viertel und kostet Tiefschlaf."),
+        HabitDefinition(id: "no_alcohol", title: "Kein Alkohol", germanTitle: "Kein Alkohol",
                         symbol: "wineglass", timing: .evening, rule: .manual,
-                        why: "Alcohol helps you fall asleep but fragments the second half of the night and suppresses REM sleep."),
-        HabitDefinition(id: "morning_light", title: "Morning daylight", germanTitle: "Morgenlicht getankt",
+                        why: "Alkohol hilft beim Einschlafen, macht die zweite Nachthälfte aber unruhig und unterdrückt den REM-Schlaf."),
+        HabitDefinition(id: "morning_light", title: "Tageslicht am Morgen", germanTitle: "Morgenlicht getankt",
                         symbol: "sun.max.fill", timing: .morning, rule: .manual,
-                        why: "10–30 minutes of outdoor light soon after waking sets your inner clock earlier and makes the evening sleepiness come on time."),
-        HabitDefinition(id: "cool_dark_room", title: "Cool, dark bedroom", germanTitle: "Kühles, dunkles Schlafzimmer",
+                        why: "10–30 Minuten Licht im Freien bald nach dem Aufwachen stellen deine innere Uhr früher. So wirst du am Abend rechtzeitig müde."),
+        HabitDefinition(id: "cool_dark_room", title: "Kühles, dunkles Schlafzimmer", germanTitle: "Kühles, dunkles Schlafzimmer",
                         symbol: "snowflake", timing: .evening, rule: .manual,
-                        why: "Around 17–19 °C and real darkness make deep sleep easier."),
+                        why: "Etwa 17–19 °C und echte Dunkelheit erleichtern den Tiefschlaf."),
     ]
 
     public static func builtIn(_ id: String) -> HabitDefinition? { builtIn.first { $0.id == id } }

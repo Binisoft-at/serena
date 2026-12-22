@@ -53,7 +53,7 @@ struct ImportSampleTests {
         #expect(plan.notes.creates == 1)
         #expect(plan.updates == 0)
         #expect(plan.hasChanges)
-        #expect(plan.summary.hasPrefix("12 new · 0 updated · 0 unchanged"))
+        #expect(plan.summary.hasPrefix("12 neu · 0 geändert · 0 unverändert"))
         #expect(plan.counts.map(\.type) == [.night, .routine, .habitCheck, .program, .guide, .note, .setting])
     }
 
@@ -114,7 +114,7 @@ struct ImportSampleTests {
         #expect(!keys.contains("wake.mon"))
         #expect(!keys.contains("smart_wake"))
         let goal = try #require(plan.settingChanges.first { $0.key == "sleep_goal_min" })
-        #expect(goal.text == "Sleep goal: 480 → 465")
+        #expect(goal.text == "Schlafziel: 480 → 465")
     }
 }
 
@@ -131,7 +131,7 @@ struct ImportRoundTripTests {
         #expect(second.unchanged == 12)
         #expect(second.settingChanges.isEmpty)
         #expect(!second.hasChanges)
-        #expect(second.summary == "0 new · 0 updated · 12 unchanged")
+        #expect(second.summary == "0 neu · 0 geändert · 12 unverändert")
     }
 
     @Test func exportThenImportIsUnchanged() throws {
@@ -218,28 +218,28 @@ struct ImportRowErrorTests {
         """
         let plan = kit.importing(csv)
         let byRow = Dictionary(grouping: plan.issues, by: \.row)
-        #expect(byRow[2]?.first?.message.hasPrefix("Unknown type \"nap\"") == true)
-        #expect(byRow[3]?.first?.message.contains("is not a date") == true)
-        #expect(byRow[4]?.first?.message == "woke is not after the night's start")
+        #expect(byRow[2]?.first?.message.hasPrefix("Unbekannter type „nap“") == true)
+        #expect(byRow[3]?.first?.message.contains("ist kein Datum") == true)
+        #expect(byRow[4]?.first?.message == "woke liegt nicht nach dem Beginn der Nacht")
         #expect(byRow[5]?.first?.severity == .warning)
-        #expect(byRow[5]?.first?.message == "quality 7 is outside 1–5 – set to 5")
-        #expect(byRow[6]?.first?.message.hasPrefix("unknown habit \"yoga_flow\"") == true)
-        #expect(byRow[7]?.first?.message == "day is missing (1 = the start day)")
-        #expect(byRow[8]?.first?.message == "guide silent-guide is new and needs a title and a script (text)")
-        #expect(byRow[9]?.first?.message == "Unknown setting \"bed_time_everyday\"")
-        #expect(byRow[10]?.first?.message == "wake.mon: \"7 o'clock\" is not a time (HH:MM)")
-        #expect(byRow[11]?.first?.message == "night 2026-11-20 has no times, ratings, tags or note")
+        #expect(byRow[5]?.first?.message == "quality 7 liegt außerhalb von 1–5 – auf 5 gesetzt")
+        #expect(byRow[6]?.first?.message.hasPrefix("Unbekannte Gewohnheit „yoga_flow“") == true)
+        #expect(byRow[7]?.first?.message == "day fehlt (1 = der Starttag)")
+        #expect(byRow[8]?.first?.message == "Die Anleitung silent-guide ist neu und braucht title und ein Skript (text)")
+        #expect(byRow[9]?.first?.message == "Unbekannte Einstellung „bed_time_everyday“")
+        #expect(byRow[10]?.first?.message == "wake.mon: „7 o'clock“ ist keine Uhrzeit (HH:MM)")
+        #expect(byRow[11]?.first?.message == "Die Nacht 2026-11-20 hat weder Zeiten noch Bewertungen, Tags oder Notiz")
         #expect(plan.skipped == 9)
         #expect(plan.nights.creates == 1)
         #expect(plan.nights.entries.first?.record.quality == 5)
-        #expect(plan.issues.first?.text.hasPrefix("Row 2: ") == true)
+        #expect(plan.issues.first?.text.hasPrefix("Zeile 2: ") == true)
         #expect(plan.nights.skipped.count == 3)
-        #expect(plan.summary == "1 new · 0 updated · 0 unchanged · 9 skipped")
+        #expect(plan.summary == "1 neu · 0 geändert · 0 unverändert · 9 übersprungen")
     }
 
     @Test func emptyFileIsExplained() {
         let plan = kit.importing("type,wake_day\n")
-        #expect(plan.issues.map(\.text) == ["The file has no rows below its header"])
+        #expect(plan.issues.map(\.text) == ["Die Datei hat unter der Kopfzeile keine Zeilen"])
         #expect(!plan.hasChanges)
     }
 
@@ -254,7 +254,7 @@ struct ImportRowErrorTests {
         """
         let plan = kit.importing(csv)
         #expect(plan.errors.isEmpty, "\(kit.messages(plan))")
-        #expect(plan.warnings.map(\.message) == ["Ignored column: Mood Ring"])
+        #expect(plan.warnings.map(\.message) == ["Ignorierte Spalte: Mood Ring"])
         let night = try #require(plan.nights.entries.first?.record)
         #expect(night.inBedAt == kit.t("2026-11-21T23:10:00+01:00"))
         #expect(night.wokeAt == kit.t("2026-11-22T06:50:00+01:00"))
@@ -266,7 +266,7 @@ struct ImportRowErrorTests {
     @Test func ratingWithSlashIsRejected() throws {
         // "4/5" isn't a number: the night is skipped rather than guessed.
         let plan = kit.importing("type,wake_day,woke,quality\nnight,2026-11-22,06:50,4/5\n")
-        #expect(plan.errors.first?.message == "quality \"4/5\" is not a number – use 1 to 5")
+        #expect(plan.errors.first?.message == "quality „4/5“ ist keine Zahl – erlaubt sind 1 bis 5")
     }
 
     @Test func wakeDayFromAFullTimestamp() throws {
@@ -276,13 +276,13 @@ struct ImportRowErrorTests {
         night,,,2026-11-22T14:10:00+01:00
         """)
         #expect(plan.nights.entries.first?.key == "2026-11-22")
-        #expect(plan.errors.map(\.message) == ["woke 2026-11-22T14:10:00+01:00 is between 12:00 and 18:00 – that is a nap, not a night"])
+        #expect(plan.errors.map(\.message) == ["woke 2026-11-22T14:10:00+01:00 liegt zwischen 12:00 und 18:00 – das ist ein Nickerchen, keine Nacht"])
     }
 
     @Test func noTypeColumnIsGuessed() throws {
         let plan = kit.importing("wake_day,in_bed,woke,tags\n2026-11-22,23:00,07:00,alcohol\n")
         #expect(plan.nights.creates == 1)
-        #expect(plan.warnings.map(\.message) == ["No type column – each row's type is guessed from its columns"])
+        #expect(plan.warnings.map(\.message) == ["Keine Spalte type – die Art jeder Zeile wird aus ihren Spalten erraten"])
     }
 
     @Test func valueReaders() {
@@ -349,12 +349,12 @@ struct ImportSettingsTests {
         #expect(settings.enabledHabits == ["wind_down", "morning_light"])
         #expect(settings.workdays == [1, 2, 3, 4])
         #expect(result.problems.map(\.entry) == [8, 9])
-        #expect(result.problems.first?.message == "habits: unknown habit yoga – use built-in ids")
-        #expect(result.problems.last?.message == "smart_window_min must be 0–45 minutes")
+        #expect(result.problems.first?.message == "habits: unbekannte Gewohnheit yoga – nimm eingebaute IDs")
+        #expect(result.problems.last?.message == "smart_window_min muss zwischen 0 und 45 Minuten liegen")
         let wake = try #require(result.changes.first { $0.key == "wake.mon" })
-        #expect(wake.text == "Wake-up Monday: 06:45 → 06:30")
+        #expect(wake.text == "Aufwachzeit Montag: 06:45 → 06:30")
         let bedtime = try #require(result.changes.first { $0.key == "bedtime.sun" })
-        #expect(bedtime.title == "Bedtime before Sunday")
+        #expect(bedtime.title == "Schlafenszeit vor Sonntag")
     }
 
     @Test func entriesRoundTrip() {

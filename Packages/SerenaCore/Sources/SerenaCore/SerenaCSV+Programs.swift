@@ -9,7 +9,7 @@ extension SerenaImportBuilder {
         let type = SerenaRowType.program
         let title = row["title"]
         guard row.has("key") || !title.isEmpty else {
-            error(row.number, type, "a program needs a key")
+            error(row.number, type, "Ein Programm braucht einen key")
             return
         }
         let key: String
@@ -17,7 +17,7 @@ extension SerenaImportBuilder {
             key = SerenaCSV.normalizedKey(row["key"])
         } else {
             key = SerenaCSV.slug(title)
-            warn(row.number, type, "no key – using \"\(key)\" (program_day rows must use it)")
+            warn(row.number, type, "Kein key – verwendet wird „\(key)“ (program_day-Zeilen brauchen genau diesen)")
         }
         var program = programs.value(key) ?? existing.programs.first { SerenaCSV.normalizedKey($0.key) == key }
             ?? SleepProgram(key: key, title: title.isEmpty ? key : title, category: .custom)
@@ -29,8 +29,8 @@ extension SerenaImportBuilder {
             if let category = ProgramCategory.parse(row["category"]) {
                 program.category = category
             } else {
-                warn(row.number, type, "category \"\(row["category"])\" – use "
-                    + ProgramCategory.allCases.map(\.rawValue).joined(separator: ", ") + "; kept \(program.category.rawValue)")
+                warn(row.number, type, "category „\(row["category"])“ – erlaubt sind "
+                    + ProgramCategory.allCases.map(\.rawValue).joined(separator: ", ") + "; \(program.category.rawValue) behalten")
             }
         }
         if row.has("days") {
@@ -38,14 +38,14 @@ extension SerenaImportBuilder {
                 program.length = days
                 explicitLength.insert(key)
             } else {
-                warn(row.number, type, "days \"\(row["days"])\" is not a number of days (1–365) – ignored")
+                warn(row.number, type, "days „\(row["days"])“ ist keine Anzahl von Tagen (1–365) – ignoriert")
             }
         }
         if row.has("start_day") {
             if let day = SerenaValue.day(row["start_day"]) {
                 program.startDay = day
             } else {
-                warn(row.number, type, "start_day \"\(row["start_day"])\" is not a date – left as it was")
+                warn(row.number, type, "start_day „\(row["start_day"])“ ist kein Datum – unverändert gelassen")
             }
         }
         programs.set(key, program)
@@ -57,11 +57,11 @@ extension SerenaImportBuilder {
         let type = SerenaRowType.programDay
         let rawKey = row.has("program") ? row["program"] : row["key"]
         guard !rawKey.isEmpty else {
-            error(row.number, type, "program is missing – the key of the program this day belongs to")
+            error(row.number, type, "program fehlt – der key des Programms, zu dem dieser Tag gehört")
             return
         }
         guard let number = SerenaValue.int(row["day"]), (1...365).contains(number) else {
-            error(row.number, type, row.has("day") ? "day \"\(row["day"])\" is not a day number (1–365)" : "day is missing (1 = the start day)")
+            error(row.number, type, row.has("day") ? "day „\(row["day"])“ ist keine Tagesnummer (1–365)" : "day fehlt (1 = der Starttag)")
             return
         }
         let key = SerenaCSV.normalizedKey(rawKey)
@@ -69,7 +69,7 @@ extension SerenaImportBuilder {
         if let current = programs.value(key) ?? existing.programs.first(where: { SerenaCSV.normalizedKey($0.key) == key }) {
             program = current
         } else {
-            warn(row.number, type, "no program row for \"\(key)\" – created it with the key as its title")
+            warn(row.number, type, "Keine program-Zeile für „\(key)“ – mit dem key als Titel angelegt")
             program = SleepProgram(key: key, title: key, category: .custom)
         }
         var day = program.programDay(number) ?? ProgramDay(day: number)
@@ -78,7 +78,7 @@ extension SerenaImportBuilder {
         if row.has("steps") { day.tasks = SerenaValue.list(row["steps"]) }
         for column in ["bedtime", "wake"] where row.has(column) {
             guard let minutes = SerenaValue.clock(row[column]) else {
-                warn(row.number, type, "\(column) \"\(row[column])\" is not a time (HH:MM) – ignored")
+                warn(row.number, type, "\(column) „\(row[column])“ ist keine Uhrzeit (HH:MM) – ignoriert")
                 continue
             }
             if column == "bedtime" { day.bedtime = minutes } else { day.wake = minutes }
@@ -87,13 +87,13 @@ extension SerenaImportBuilder {
             if let shift = SerenaValue.int(row["shift_min"]), (-240...240).contains(shift) {
                 day.shiftMinutes = shift
             } else {
-                warn(row.number, type, "shift_min \"\(row["shift_min"])\" must be minutes between -240 and 240 – ignored")
+                warn(row.number, type, "shift_min „\(row["shift_min"])“ muss eine Minutenzahl zwischen -240 und 240 sein – ignoriert")
             }
         }
         if let shift = day.shiftMinutes, abs(shift) > 0, day.bedtime == nil, day.wake == nil {
             let previous = program.programDay(number - 1)?.shiftMinutes ?? 0
             if abs(shift - previous) > 60 {
-                warn(row.number, type, "shift_min moves \(abs(shift - previous)) minutes in one day – the body clock follows about 30–60 minutes a day")
+                warn(row.number, type, "shift_min verschiebt an einem Tag um \(abs(shift - previous)) Minuten – die innere Uhr folgt nur etwa 30–60 Minuten pro Tag")
             }
         }
         if row.has("guide") {
@@ -108,7 +108,7 @@ extension SerenaImportBuilder {
                 if let habit = habitID(raw) {
                     if !habits.contains(habit.id) { habits.append(habit.id) }
                 } else {
-                    warn(row.number, type, "unknown habit \"\(raw)\" – left out")
+                    warn(row.number, type, "Unbekannte Gewohnheit „\(raw)“ – weggelassen")
                 }
             }
             day.habits = habits
@@ -119,7 +119,7 @@ extension SerenaImportBuilder {
         program.days.sort { $0.day < $1.day }
         if number > program.length {
             if explicitLength.contains(key) {
-                warn(row.number, type, "day \(number) is after the program's \(program.length) days – the program now has \(number) days")
+                warn(row.number, type, "Tag \(number) liegt nach dem Ende des Programms (\(SerenaFormat.plural(program.length, "Tag", "Tage"))) – das Programm hat jetzt \(number) Tage")
             }
             program.length = number
         }
@@ -147,11 +147,11 @@ extension SerenaImportBuilder {
             guard let row = dayRows[key + "|" + String(evening.day)] ?? dayRows[key + "|" + String(morning.day)] else { continue }
             // As NightPlan reads a bedtime: from 12:00 on it is the evening before the wake-up.
             let minutes = wake - (bedtime >= 12 * 60 ? bedtime - 1440 : bedtime)
-            let times = "day \(evening.day)'s bedtime \(ClockMinutes.text(bedtime)) and day \(morning.day)'s wake-up \(ClockMinutes.text(wake))"
+            let times = "Schlafenszeit \(ClockMinutes.text(bedtime)) an Tag \(evening.day) und Aufwachzeit \(ClockMinutes.text(wake)) an Tag \(morning.day)"
             if minutes <= 0 {
-                warn(row, .programDay, times + " don't leave any time in bed")
+                warn(row, .programDay, times + " lassen keine Zeit im Bett")
             } else if minutes < 7 * 60 {
-                warn(row, .programDay, times + " leave \(minutes / 60) h \(String(format: "%02d", minutes % 60)) min in bed – plan at least 7 hours")
+                warn(row, .programDay, times + " lassen nur \(SerenaFormat.duration(Double(minutes))) im Bett – plane mindestens 7 Stunden")
             }
         }
     }
@@ -162,7 +162,7 @@ extension SerenaImportBuilder {
         let type = SerenaRowType.guide
         let title = row["title"]
         guard row.has("key") || !title.isEmpty else {
-            error(row.number, type, "a guide needs a key")
+            error(row.number, type, "Eine Anleitung braucht einen key")
             return
         }
         let key: String
@@ -170,11 +170,11 @@ extension SerenaImportBuilder {
             key = SerenaCSV.normalizedKey(row["key"])
         } else {
             key = SerenaCSV.slug(title)
-            warn(row.number, type, "no key – using \"\(key)\"")
+            warn(row.number, type, "Kein key – verwendet wird „\(key)“")
         }
         let current = guides.value(key) ?? existing.guides.first { SerenaCSV.normalizedKey($0.key) == key }
         if current == nil && (title.isEmpty || !row.has("text")) {
-            error(row.number, type, "guide \(key) is new and needs a title and a script (text)")
+            error(row.number, type, "Die Anleitung \(key) ist neu und braucht title und ein Skript (text)")
             return
         }
         var guide = current ?? SleepGuide(key: key, title: title, script: row["text"])
@@ -184,8 +184,8 @@ extension SerenaImportBuilder {
             if let kind = GuideKind.parse(row["kind"]) {
                 guide.kind = kind
             } else {
-                warn(row.number, type, "kind \"\(row["kind"])\" – use "
-                    + GuideKind.allCases.map(\.rawValue).joined(separator: ", ") + "; kept \(guide.kind.rawValue)")
+                warn(row.number, type, "kind „\(row["kind"])“ – erlaubt sind "
+                    + GuideKind.allCases.map(\.rawValue).joined(separator: ", ") + "; \(guide.kind.rawValue) behalten")
             }
         }
         if row.has("voice") { guide.voice = row["voice"] }
@@ -193,26 +193,26 @@ extension SerenaImportBuilder {
             if let ambience = GuideAmbience.parse(row["ambience"]) {
                 guide.ambience = ambience
             } else {
-                warn(row.number, type, "ambience \"\(row["ambience"])\" – use "
-                    + GuideAmbience.allCases.map(\.rawValue).joined(separator: ", ") + "; kept \(guide.ambience.rawValue)")
+                warn(row.number, type, "ambience „\(row["ambience"])“ – erlaubt sind "
+                    + GuideAmbience.allCases.map(\.rawValue).joined(separator: ", ") + "; \(guide.ambience.rawValue) behalten")
             }
         }
         if row.has("duration_min") {
             if let minutes = SerenaValue.int(row["duration_min"]), (1...180).contains(minutes) {
                 guide.durationMinutes = minutes
             } else {
-                warn(row.number, type, "duration_min \"\(row["duration_min"])\" is not 1–180 minutes – ignored")
+                warn(row.number, type, "duration_min „\(row["duration_min"])“ liegt nicht bei 1–180 Minuten – ignoriert")
             }
         }
         let timeline = guide.timeline()
         for warning in timeline.warnings { warn(row.number, type, warning) }
         if timeline.chunks.isEmpty {
-            warn(row.number, type, "the script has nothing to speak")
+            warn(row.number, type, "Das Skript enthält nichts zum Sprechen")
         }
         if let target = guide.durationMinutes, timeline.duration > 0 {
             let estimate = timeline.duration / 60
             if abs(estimate - Double(target)) > max(2, Double(target) * 0.3) {
-                warn(row.number, type, "the script runs about \(timeline.minutes) min, duration_min says \(target) – add pauses or text, or change duration_min")
+                warn(row.number, type, "Das Skript dauert etwa \(timeline.minutes) min, duration_min sagt \(target) – ergänze Pausen oder Text oder ändere duration_min")
             }
         }
         guides.set(key, guide)
@@ -222,7 +222,7 @@ extension SerenaImportBuilder {
     mutating func checkGuideReferences() {
         let known = Set((guides.keys + existing.guides.map(\.key) + BuiltInGuides.all.map(\.key)).map(SerenaCSV.normalizedKey))
         for reference in guideReferences where !known.contains(reference.key) {
-            warn(reference.row, .programDay, "guide \"\(reference.key)\" is not in this file or in Serena")
+            warn(reference.row, .programDay, "Die Anleitung „\(reference.key)“ gibt es weder in dieser Datei noch in Serena")
         }
     }
 }

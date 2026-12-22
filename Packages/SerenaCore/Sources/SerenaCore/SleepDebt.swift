@@ -77,9 +77,9 @@ public struct SleepDebt: Codable, Equatable, Sendable {
 
         public var title: String {
             switch self {
-            case .low: "Low"
-            case .moderate: "Moderate"
-            case .high: "High"
+            case .low: "Gering"
+            case .moderate: "Mittel"
+            case .high: "Hoch"
             }
         }
     }
@@ -132,18 +132,19 @@ public struct SleepDebt: Codable, Equatable, Sendable {
     public var hasData: Bool { !nights.isEmpty }
     public var nightsCounted: Int { nights.count }
 
-    /// "Moderate sleep debt (3 h 20 min): go to bed a little earlier for a few nights."
+    /// "Mittlere Schlafschuld (3 h 20 min): Geh ein paar Abende lang etwas früher ins Bett."
     public var text: String {
-        guard hasData else { return "No nights yet: Serena needs a few nights to measure your sleep debt." }
+        guard hasData else { return "Noch keine Nächte: Serena braucht ein paar Nächte, um deine Schlafschuld zu messen." }
         let amount = ScoringFormat.duration(minutes)
-        if minutes < 15 { return "No sleep debt: you've slept what you need over the last two weeks." }
+        if minutes < 15 { return "Keine Schlafschuld: Du hast in den letzten zwei Wochen so viel geschlafen, wie du brauchst." }
         switch level {
         case .low:
-            return "A little sleep debt (\(amount)): one slightly earlier night pays it back."
+            return "Etwas Schlafschuld (\(amount)): Geh einmal etwas früher ins Bett, dann ist sie abgebaut."
         case .moderate:
-            return "Moderate sleep debt (\(amount)): go to bed a little earlier for a few nights."
+            return "Mittlere Schlafschuld (\(amount)): Geh ein paar Abende lang etwas früher ins Bett."
         case .high:
-            return "High sleep debt (\(amount)): you may feel it in focus and mood; earlier nights this week will help."
+            return "Hohe Schlafschuld (\(amount)): Du merkst sie vielleicht an Konzentration und Stimmung; "
+                + "geh diese Woche öfter früher ins Bett."
         }
     }
 

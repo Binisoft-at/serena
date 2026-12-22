@@ -20,7 +20,7 @@ id,title,notes,done,folder
 - Rows without a title are skipped and listed in the preview.
 - Without an `id` column, title + folder identify a row – importing the same file twice still
   changes nothing.
-- **Preview first**: "3 new · 1 updated · 5 unchanged · 1 skipped"; nothing changes until Import.
+- **Preview first**: "3 neu · 1 geändert · 5 unverändert · 1 übersprungen"; nothing changes until Import.
 - **Export** writes the same format with each item's id, so a file can be edited anywhere and
   imported again.
 - Everything is read on the device.

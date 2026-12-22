@@ -159,11 +159,11 @@ public enum RegularityLabel: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .veryRegular: "Very regular"
-        case .regular: "Regular"
-        case .somewhatIrregular: "Somewhat irregular"
-        case .irregular: "Irregular"
-        case .notEnoughData: "Not enough nights yet"
+        case .veryRegular: "Sehr regelmäßig"
+        case .regular: "Regelmäßig"
+        case .somewhatIrregular: "Etwas unregelmäßig"
+        case .irregular: "Unregelmäßig"
+        case .notEnoughData: "Noch zu wenige Nächte"
         }
     }
 }
@@ -193,7 +193,7 @@ public struct SleepRegularity: Equatable, Sendable {
     /// The window's usual timing.
     public var usual: UsualSleepTiming?
     public var label: RegularityLabel
-    /// What the numbers mean, in plain English.
+    /// What the numbers mean, in plain words (German).
     public var explanation: String
 
     public static let epochMinutes = 5
@@ -295,32 +295,43 @@ public struct SleepRegularity: Equatable, Sendable {
         var parts: [String] = []
         if let sri {
             let percent = Int(((sri + 100) / 2).rounded())
-            parts.append("Your sleep regularity is \(Int(sri.rounded())) out of 100 – \(label.title.lowercased()). "
-                + "You were in the same state – asleep or awake – as 24 hours earlier \(percent) % of the time.")
+            parts.append("Deine Regelmäßigkeit liegt bei \(RhythmText.number(Int(sri.rounded()))) von 100 – "
+                + "\(label.title.lowercased()). In \(percent) % der Zeit warst du im selben Zustand wie genau "
+                + "24 Stunden davor – wach oder schlafend.")
             switch label {
             case .veryRegular:
-                parts.append("That's more regular than about three in four adults in a large UK study (typical: 81).")
+                parts.append("Damit schläfst du regelmäßiger als etwa drei von vier Erwachsenen in einer großen "
+                    + "britischen Studie (typisch: 81).")
             case .regular:
-                parts.append("That's about typical for adults (81 in a large UK study).")
+                parts.append("Das ist ungefähr der typische Wert von Erwachsenen (81 in einer großen britischen Studie).")
             case .somewhatIrregular:
-                parts.append("That's below the typical 81 of adults in a large UK study.")
+                parts.append("Das liegt unter dem typischen Wert von 81, den Erwachsene in einer großen britischen "
+                    + "Studie erreichten.")
             case .irregular:
-                parts.append("That's in the irregular range. In large studies, irregular sleep went with a later body "
-                    + "clock and worse health, independent of how long people slept.")
+                parts.append("Das liegt im unregelmäßigen Bereich. In großen Studien ging unregelmäßiger Schlaf mit "
+                    + "einer späteren inneren Uhr und schlechterer Gesundheit einher – unabhängig davon, wie lange "
+                    + "die Menschen schliefen.")
             case .notEnoughData:
                 break
             }
         } else {
-            parts.append("Serena compares each day with the next one, so it needs at least \(minimumDayPairs) pairs of "
-                + "back-to-back recorded nights to rate your regularity. It has \(dayPairs) so far.")
+            let soFar = switch dayPairs {
+            case ...0: "Bisher ist es noch keines."
+            case 1: "Bisher ist es eines."
+            default: "Bisher sind es \(dayPairs)."
+            }
+            parts.append("Serena vergleicht jeden Tag mit dem folgenden und braucht für eine Bewertung mindestens "
+                + "\(minimumDayPairs) Paare aufeinanderfolgender Nächte. " + soFar)
         }
         if let onsetSpread, let wakeSpread {
-            parts.append("Your bedtime varied by \(RhythmText.about(onsetSpread)), your wake-up by "
+            parts.append("Deine Schlafenszeit schwankte um \(RhythmText.about(onsetSpread)), deine Aufwachzeit um "
                 + "\(RhythmText.about(wakeSpread)).")
             if label != .veryRegular, max(onsetSpread, wakeSpread) >= 20 {
                 parts.append(wakeSpread >= onsetSpread
-                    ? "Your wake-up time moves the most: a steady wake-up, weekends included, anchors your body clock best."
-                    : "Your bedtime moves the most: a steadier lights-out would help your rhythm most.")
+                    ? "Am meisten schwankte deine Aufwachzeit. Eine feste Aufwachzeit, auch am Wochenende, gibt "
+                        + "deiner inneren Uhr den besten Halt."
+                    : "Am meisten schwankte deine Schlafenszeit. Wenn du jeden Abend etwa zur gleichen Zeit das Licht "
+                        + "ausmachst, hilft das deinem Rhythmus am meisten.")
             }
         }
         return parts.joined(separator: " ")
@@ -329,7 +340,7 @@ public struct SleepRegularity: Equatable, Sendable {
 
 // MARK: - Shared texts
 
-/// Short texts the rhythm features share ("7 h 15 min", "about 35 min").
+/// Short German texts the rhythm features share ("7 h 15 min", "etwa 35 min").
 enum RhythmText {
     /// 435 → "7 h 15 min", 480 → "8 h", 45 → "45 min" (sign dropped).
     static func duration(_ minutes: Int) -> String {
@@ -342,9 +353,14 @@ enum RhythmText {
 
     static func duration(_ minutes: Double) -> String { duration(Int(minutes.rounded())) }
 
-    /// Rounded to 5 minutes, with "about": 37.4 → "about 35 min".
+    /// Rounded to 5 minutes, with "etwa": 37.4 → "etwa 35 min", 2 → "weniger als 5 min".
     static func about(_ minutes: Double) -> String {
         let rounded = Int((minutes / 5).rounded()) * 5
-        return rounded == 0 ? "less than 5 min" : "about " + duration(rounded)
+        return rounded == 0 ? "weniger als 5 min" : "etwa " + duration(rounded)
+    }
+
+    /// A whole number with a typographic minus: −40 → "−40".
+    static func number(_ value: Int) -> String {
+        value < 0 ? "−\(-value)" : "\(value)"
     }
 }

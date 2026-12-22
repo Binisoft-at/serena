@@ -11,9 +11,10 @@ column list the prompts are built from).
 
 ## How an import works
 
-1. Serena reads the file and shows a **preview**: "12 new · 2 updated · 30 unchanged · 3 settings
-   changed · 1 skipped", the settings that will change (old → new), and every problem with its row
-   number and reason. Rows are numbered as a spreadsheet shows them: the header is row 1, blank rows
+1. Serena reads the file and shows a **preview**: "12 neu · 2 geändert · 30 unverändert · 3 Einstellungen
+   geändert · 1 übersprungen", the settings that will change (old → new), and every problem with its row
+   number and reason ("Zeile 4: quality 7 liegt außerhalb von 1–5 – auf 5 gesetzt"). Column names, row
+   types and values stay English in these messages, as they are written in the file. Rows are numbered as a spreadsheet shows them: the header is row 1, blank rows
    count, a cell with line breaks stays in one row. Nothing is saved before you tap Import.
 2. Every record has a **stable key**, so importing the same file twice changes nothing, and a
    changed file updates instead of duplicating:

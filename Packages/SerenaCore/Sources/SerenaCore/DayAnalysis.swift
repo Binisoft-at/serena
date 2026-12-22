@@ -27,8 +27,8 @@ public struct NightAnalysis: Codable, Equatable, Sendable, Identifiable {
 
     public var id: String { wakeDay }
     public var asleepMinutes: Double? { metrics?.asleepMinutes }
-    /// Where the night's figures come from, for the UI ("Apple Watch", "Diary").
-    public var sourceName: String { night?.source.name ?? "Diary" }
+    /// Where the night's figures come from, for the UI ("Apple Watch", "Schlaftagebuch").
+    public var sourceName: String { night?.source.name ?? "Schlaftagebuch" }
     public var isDiaryOnly: Bool { night == nil }
 
     public init(wakeDay: String, night: HealthNight? = nil, diaryID: UUID? = nil, metrics: NightMetrics? = nil,

@@ -18,30 +18,30 @@ public extension SerenaSettings {
         Self.csvKeys.compactMap { key in csvValue(key).map { SettingEntry(key: key, value: $0) } }
     }
 
-    /// A readable name for a setting key ("wake.mon" → "Wake-up Monday").
+    /// A readable name for a setting key ("wake.mon" → "Aufwachzeit Montag").
     static func settingTitle(_ key: String) -> String {
         if let split = SettingsDays.split(key), split.days.count == 1 {
             let name = ScheduleDay.weekdayNames[split.days[0] - 1]
             switch split.field {
-            case "wake": return "Wake-up \(name)"
-            case "bedtime": return "Bedtime before \(name)"
-            default: return "Alarm \(name)"
+            case "wake": return "Aufwachzeit \(name)"
+            case "bedtime": return "Schlafenszeit vor \(name)"
+            default: return "Wecker \(name)"
             }
         }
         switch key {
-        case "sleep_goal_min": return "Sleep goal"
-        case "smart_wake": return "Smart wake"
-        case "smart_window_min": return "Smart wake window"
-        case "smart_min_sleep_min": return "Smart wake after at least"
-        case "alarm_devices": return "Alarm rings on"
-        case "backup_delay_min": return "iPhone backup after"
-        case "snooze_min": return "Snooze"
-        case "wind_down_reminder": return "Wind-down reminder"
-        case "wind_down_min": return "Wind-down reminder before bedtime"
-        case "bedtime_grace_min": return "Bedtime grace"
-        case "morning_check_in": return "Morning check-in"
-        case "habits": return "Habits"
-        case "workdays": return "Workdays"
+        case "sleep_goal_min": return "Schlafziel"
+        case "smart_wake": return "Smartes Wecken"
+        case "smart_window_min": return "Weckfenster"
+        case "smart_min_sleep_min": return "Smartes Wecken nach mindestens"
+        case "alarm_devices": return "Wo der Wecker klingelt"
+        case "backup_delay_min": return "iPhone als Reserve nach"
+        case "snooze_min": return "Schlummern"
+        case "wind_down_reminder": return "An die Abendroutine erinnern"
+        case "wind_down_min": return "Abendroutine vor der Schlafenszeit"
+        case "bedtime_grace_min": return "Spielraum beim Zubettgehen"
+        case "morning_check_in": return "Morgen-Check-in"
+        case "habits": return "Gewohnheiten"
+        case "workdays": return "Arbeitstage"
         default: return key
         }
     }
@@ -50,20 +50,20 @@ public extension SerenaSettings {
     mutating func apply(_ entry: SettingEntry) -> String? {
         let key = SettingsDays.normalizedKey(entry.key)
         let raw = entry.value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !raw.isEmpty else { return "\(entry.key) has no value" }
+        guard !raw.isEmpty else { return "\(entry.key) hat keinen Wert" }
 
         if let split = SettingsDays.split(key) {
             let days = split.days
             switch split.field {
             case "wake", "bedtime":
-                guard let minutes = SerenaValue.clock(raw) else { return "\(entry.key): \"\(raw)\" is not a time (HH:MM)" }
+                guard let minutes = SerenaValue.clock(raw) else { return "\(entry.key): „\(raw)“ ist keine Uhrzeit (HH:MM)" }
                 for day in days {
                     var schedule = scheduleDay(weekday: day)
                     if split.field == "wake" { schedule.wake = minutes } else { schedule.bedtime = minutes }
                     setSchedule(schedule)
                 }
             default:
-                guard let on = SerenaValue.bool(raw) else { return "\(entry.key): use yes or no" }
+                guard let on = SerenaValue.bool(raw) else { return "\(entry.key): erlaubt sind yes oder no" }
                 for day in days {
                     var schedule = scheduleDay(weekday: day)
                     schedule.alarmOn = on
@@ -74,22 +74,22 @@ public extension SerenaSettings {
         }
 
         func minutes(_ range: ClosedRange<Int>, _ apply: (inout SerenaSettings, Int) -> Void) -> String? {
-            guard let value = SerenaValue.int(raw) else { return "\(entry.key): \"\(raw)\" is not a number of minutes" }
-            guard range.contains(value) else { return "\(entry.key) must be \(range.lowerBound)–\(range.upperBound) minutes" }
+            guard let value = SerenaValue.int(raw) else { return "\(entry.key): „\(raw)“ ist keine Minutenzahl" }
+            guard range.contains(value) else { return "\(entry.key) muss zwischen \(range.lowerBound) und \(range.upperBound) Minuten liegen" }
             apply(&self, value)
             return nil
         }
 
         func flag(_ apply: (inout SerenaSettings, Bool) -> Void) -> String? {
-            guard let value = SerenaValue.bool(raw) else { return "\(entry.key): use yes or no" }
+            guard let value = SerenaValue.bool(raw) else { return "\(entry.key): erlaubt sind yes oder no" }
             apply(&self, value)
             return nil
         }
 
         switch key {
         case "sleep_goal_min", "sleep_goal":
-            guard let value = Self.goalMinutes(raw) else { return "\(entry.key): \"\(raw)\" is not a duration (minutes, 7.5h or 7:30)" }
-            guard (240...720).contains(value) else { return "\(entry.key) must be between 4 and 12 hours" }
+            guard let value = Self.goalMinutes(raw) else { return "\(entry.key): „\(raw)“ ist keine Dauer (Minuten, 7.5h oder 7:30)" }
+            guard (240...720).contains(value) else { return "\(entry.key) muss zwischen 4 und 12 Stunden liegen" }
             sleepGoalMinutes = value
             return nil
         case "smart_wake": return flag { $0.smartWake = $1 }
@@ -105,7 +105,7 @@ public extension SerenaSettings {
         case "morning_check_in": return flag { $0.morningCheckIn = $1 }
         case "alarm_devices":
             guard let devices = Self.devices(raw) else {
-                return "\(entry.key): use watch, phone, watch_with_phone_backup or both"
+                return "\(entry.key): erlaubt sind watch, phone, watch_with_phone_backup oder both"
             }
             alarmDevices = devices
             return nil
@@ -118,7 +118,7 @@ public extension SerenaSettings {
             let known = ids.filter { HabitCatalog.builtIn($0) != nil }
             guard known.count == ids.count else {
                 let unknown = ids.filter { HabitCatalog.builtIn($0) == nil }
-                return "habits: unknown habit \(unknown.joined(separator: ", ")) – use built-in ids"
+                return "habits: unbekannte Gewohnheit \(unknown.joined(separator: ", ")) – nimm eingebaute IDs"
             }
             var seen = Set<String>()
             enabledHabits = known.filter { seen.insert($0).inserted }
@@ -130,13 +130,13 @@ public extension SerenaSettings {
             }
             var days: [Int] = []
             for part in SerenaValue.list(raw, loose: true) {
-                guard let group = SettingsDays.days(part) else { return "workdays: \"\(part)\" is not a weekday" }
+                guard let group = SettingsDays.days(part) else { return "workdays: „\(part)“ ist kein Wochentag" }
                 days += group
             }
             workdays = Array(Set(days)).sorted()
             return nil
         default:
-            return "Unknown setting \"\(entry.key)\""
+            return "Unbekannte Einstellung „\(entry.key)“"
         }
     }
 

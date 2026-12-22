@@ -144,16 +144,16 @@ public struct EnergyForecast: Equatable, Sendable {
         return a.level + (b.level - a.level) * f
     }
 
-    /// "Groggy until 07:45 · peak 09:00 · dip 13:30 · second wind 18:00 · wind down from 21:45".
+    /// "Morgenmüdigkeit bis 07:45 · Hoch 09:00 · Tief 13:30 · Zweites Hoch 18:00 · Abendroutine ab 21:45".
     public func summary(clock: DayClock) -> String {
         func time(_ date: Date) -> String { ClockMinutes.text(clock.minutesAfterMidnight(date)) }
-        var parts = ["Groggy until " + time(grogginessEnds)]
+        var parts = ["Morgenmüdigkeit bis " + time(grogginessEnds)]
         if let dip, peaks.count == 2 {
-            parts += ["peak " + time(peaks[0].date), "dip " + time(dip.date), "second wind " + time(peaks[1].date)]
+            parts += ["Hoch " + time(peaks[0].date), "Tief " + time(dip.date), "Zweites Hoch " + time(peaks[1].date)]
         } else if let peak = peaks.first {
-            parts.append("peak " + time(peak.date))
+            parts.append("Hoch " + time(peak.date))
         }
-        parts.append("wind down from " + time(windDown.start))
+        parts.append("Abendroutine ab " + time(windDown.start))
         return parts.joined(separator: " · ")
     }
 

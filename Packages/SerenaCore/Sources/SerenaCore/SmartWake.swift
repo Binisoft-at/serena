@@ -76,9 +76,9 @@ public enum SmartWakeReason: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .movement, .heartRate: "Light sleep"
-        case .alreadyAwake: "Already awake"
-        case .latest: "Wake time"
+        case .movement, .heartRate: "Leichter Schlaf"
+        case .alreadyAwake: "Schon wach"
+        case .latest: "Aufwachzeit"
         }
     }
 
@@ -142,23 +142,24 @@ public struct SmartWakeTrigger: Codable, Equatable, Sendable {
         return Int(min(minutes, 1_000_000))
     }
 
-    /// "Light sleep – you moved at 06:38, 12 min before 06:50".
+    /// "Leichter Schlaf – Bewegung um 06:38, 12 min vor 06:50 geweckt"; at the wake time "Um 06:50 geweckt – kein
+    /// leichter Schlaf im Weckfenster".
     public func text(clock: DayClock) -> String {
         func time(_ date: Date) -> String { ClockMinutes.text(clock.minutesAfterMidnight(date)) }
         let target = time(latest)
-        let before = minutesBeforeTarget > 0 ? "\(minutesBeforeTarget) min before \(target)" : "just before \(target)"
+        let woken = minutesBeforeTarget > 0 ? "\(minutesBeforeTarget) min vor \(target) geweckt" : "kurz vor \(target) geweckt"
         switch reason {
         case .movement:
-            return "Light sleep – you moved at \(time(evidenceAt ?? at)), \(before)"
+            return "Leichter Schlaf – Bewegung um \(time(evidenceAt ?? at)), \(woken)"
         case .heartRate:
             let percent = Int(((heartRateRise ?? 0) * 100).rounded())
-            return "Light sleep – your heart rate rose \(percent)% at \(time(evidenceAt ?? at)), \(before)"
+            return "Leichter Schlaf – Herzfrequenz ab \(time(evidenceAt ?? at)) um \(percent) % gestiegen, \(woken)"
         case .alreadyAwake:
-            return "Already awake – moving since \(time(evidenceAt ?? at)), \(before)"
+            return "Schon wach – seit \(time(evidenceAt ?? at)) in Bewegung, \(woken)"
         case .latest:
-            if heldBackByMinimumSleep && !wasSmart { return "Woke at \(time(at)) – short night, no smart wake" }
-            if !wasSmart { return "Woke at \(time(at)) as planned" }
-            return "Woke at \(time(at)) – no light moment in the window"
+            if heldBackByMinimumSleep && !wasSmart { return "Um \(time(at)) geweckt – kurze Nacht, kein Smartes Wecken" }
+            if !wasSmart { return "Wie geplant um \(time(at)) geweckt" }
+            return "Um \(time(at)) geweckt – kein leichter Schlaf im Weckfenster"
         }
     }
 }

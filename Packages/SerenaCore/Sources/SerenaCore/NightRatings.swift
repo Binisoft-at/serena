@@ -16,10 +16,10 @@ public enum Rating: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .excellent: "Excellent"
-        case .good: "Good"
-        case .fair: "Fair"
-        case .poor: "Poor"
+        case .excellent: "Ausgezeichnet"
+        case .good: "Gut"
+        case .fair: "Mittel"
+        case .poor: "Schwach"
         }
     }
 
@@ -40,14 +40,14 @@ public enum NightFactor: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .timeAsleep: "Time asleep"
-        case .heartRateDip: "Heart rate dip"
-        case .rem: "REM sleep"
-        case .deep: "Deep sleep"
-        case .efficiency: "Efficiency"
-        case .continuity: "Continuity"
-        case .latency: "Falling asleep"
-        case .timing: "Timing"
+        case .timeAsleep: "Schlafdauer"
+        case .heartRateDip: "Herzfrequenz-Absenkung"
+        case .rem: "REM-Schlaf"
+        case .deep: "Tiefschlaf"
+        case .efficiency: "Schlafeffizienz"
+        case .continuity: "Durchschlafen"
+        case .latency: "Einschlafzeit"
+        case .timing: "Schlafzeitpunkt"
         }
     }
 
@@ -68,28 +68,28 @@ public enum NightFactor: String, Codable, CaseIterable, Sendable {
     /// The rule behind the rating, in one line.
     public var rule: String {
         switch self {
-        case .timeAsleep: "Enough sleep for your need – most adults need 7–9 h."
-        case .heartRateDip: "Your heart rate asleep 10–25 % below your daytime rate."
-        case .rem: "REM about 20–25 % of your sleep."
-        case .deep: "Deep sleep about 13–23 % of your sleep (less with age)."
-        case .efficiency: "At least 85 % of your time in bed asleep."
-        case .continuity: "Few awakenings and under 20 min awake after falling asleep."
-        case .latency: "Falling asleep within 5–20 min."
-        case .timing: "Sleeping at your usual time and going to bed on target."
+        case .timeAsleep: "Genug Schlaf für deinen Bedarf – die meisten Erwachsenen brauchen 7–9 h."
+        case .heartRateDip: "Herzfrequenz im Schlaf 10–25 % unter deinem Tageswert."
+        case .rem: "REM-Schlaf etwa 20–25 % deines Schlafs."
+        case .deep: "Tiefschlaf etwa 13–23 % deines Schlafs (mit dem Alter weniger)."
+        case .efficiency: "Mindestens 85 % deiner Zeit im Bett geschlafen."
+        case .continuity: "Wenige Wachphasen und unter 20 min wach nach dem Einschlafen."
+        case .latency: "Einschlafen innerhalb von 5–20 min."
+        case .timing: "Zu deiner gewohnten Zeit schlafen und zur Ziel-Schlafenszeit im Bett sein."
         }
     }
 
     /// What helps, in one sentence.
     public var advice: String {
         switch self {
-        case .timeAsleep: "Protect your sleep window: a fixed wake time and lights out early enough for your need."
-        case .heartRateDip: "Finish dinner, alcohol and hard training 3 h before bed so your heart can settle."
-        case .rem: "REM grows late in the night – sleeping in your full window and skipping alcohol keep it."
-        case .deep: "Regular daytime activity, a cool dark room and no alcohol deepen sleep early in the night."
-        case .efficiency: "Go to bed when sleepy, and get up if you lie awake longer than about 20 minutes."
-        case .continuity: "Keep the room dark, quiet and cool; limit fluids and alcohol in the evening."
-        case .latency: "A wind-down routine and dim light in the last hour help you drift off."
-        case .timing: "Go to bed and get up at the same time every day, weekends included."
+        case .timeAsleep: "Schütze dein Schlaffenster: eine feste Aufwachzeit und früh genug Licht aus, damit dein Bedarf gedeckt ist."
+        case .heartRateDip: "Abendessen, Alkohol und hartes Training spätestens 3 h vor dem Schlafengehen – so kommt dein Herz zur Ruhe."
+        case .rem: "REM-Schlaf kommt vor allem gegen Morgen – nutze dein ganzes Schlaffenster und lass Alkohol weg."
+        case .deep: "Bewegung am Tag, ein kühles, dunkles Zimmer und kein Alkohol vertiefen den Schlaf in der ersten Nachthälfte."
+        case .efficiency: "Geh erst ins Bett, wenn du müde bist, und steh auf, wenn du länger als etwa 20 Minuten wach liegst."
+        case .continuity: "Halte das Schlafzimmer dunkel, ruhig und kühl und trink abends wenig – vor allem wenig Alkohol."
+        case .latency: "Eine Abendroutine und gedämpftes Licht in der letzten Stunde helfen dir beim Einschlafen."
+        case .timing: "Geh jeden Tag zur gleichen Zeit ins Bett und steh zur gleichen Zeit auf – auch am Wochenende."
         }
     }
 }
@@ -102,7 +102,7 @@ public struct RatedFactor: Codable, Equatable, Sendable, Identifiable {
     public var score: Int
     /// The night's value ("7 h 57 min", "18 %", "92 %").
     public var valueText: String
-    /// Your typical range for it, when there is enough history ("usually 7 h 05 min – 7 h 50 min").
+    /// Your typical range for it, when there is enough history ("Sonst 7 h 5 min – 7 h 50 min").
     public var typicalText: String?
     /// One sentence about this night.
     public var explanation: String
@@ -141,8 +141,8 @@ public enum NightRatings {
             valueText: SerenaFormat.duration(m.asleepMinutes),
             typicalText: typical(earlier.compactMap { $0.metrics?.asleepMinutes }, format: SerenaFormat.duration),
             explanation: gap >= -10
-                ? "You slept \(SerenaFormat.duration(m.asleepMinutes)) and covered your need of \(SerenaFormat.duration(need))."
-                : "You slept \(SerenaFormat.duration(m.asleepMinutes)), \(SerenaFormat.duration(-gap)) short of your need of \(SerenaFormat.duration(need))."))
+                ? "Du hast \(SerenaFormat.duration(m.asleepMinutes)) geschlafen und deinen Schlafbedarf von \(SerenaFormat.duration(need)) gedeckt."
+                : "Du hast \(SerenaFormat.duration(m.asleepMinutes)) geschlafen, \(SerenaFormat.duration(-gap)) weniger als dein Schlafbedarf von \(SerenaFormat.duration(need))."))
 
         // Heart rate dip.
         if let dip = night.vitals?.heartRateDip {
@@ -150,10 +150,10 @@ public enum NightRatings {
             result.append(RatedFactor(
                 factor: .heartRateDip, rating: Rating(score: score), score: Int(score.rounded()),
                 valueText: SerenaFormat.percent(dip),
-                typicalText: typical(earlier.compactMap { $0.vitals?.heartRateDip }, format: SerenaFormat.percent),
+                typicalText: typicalPercent(earlier.compactMap { $0.vitals?.heartRateDip }),
                 explanation: dip >= 0.10
-                    ? "Your heart rate asleep was \(SerenaFormat.percent(dip)) below your daytime rate – a well-settled night."
-                    : "Your heart rate only dropped \(SerenaFormat.percent(max(0, dip))) asleep; late meals, alcohol, late training or a cold can keep it up."))
+                    ? "Deine Herzfrequenz lag im Schlaf \(SerenaFormat.percent(dip)) unter deinem Tageswert – dein Körper ist gut zur Ruhe gekommen."
+                    : "Deine Herzfrequenz ist im Schlaf nur um \(SerenaFormat.percent(max(0, dip))) gesunken; spätes Essen, Alkohol, spätes Training oder eine Erkältung können sie hochhalten."))
         }
 
         // Stages.
@@ -165,7 +165,7 @@ public enum NightRatings {
                     factor: .rem, rating: Rating(score: score), score: Int(score.rounded()),
                     valueText: "\(SerenaFormat.duration(m.remMinutes)) · \(SerenaFormat.percent(rem))",
                     typicalText: typical(earlier.compactMap { $0.metrics?.remMinutes }, format: SerenaFormat.duration),
-                    explanation: stageText("REM", share: rem, range: ranges.rem)))
+                    explanation: stageText("Dein REM-Schlaf", share: rem, range: ranges.rem)))
             }
             if let deep = m.share(of: .deep) {
                 let score = SleepScore.shareScore(deep, range: ranges.deep)
@@ -173,7 +173,7 @@ public enum NightRatings {
                     factor: .deep, rating: Rating(score: score), score: Int(score.rounded()),
                     valueText: "\(SerenaFormat.duration(m.deepMinutes)) · \(SerenaFormat.percent(deep))",
                     typicalText: typical(earlier.compactMap { $0.metrics?.deepMinutes }, format: SerenaFormat.duration),
-                    explanation: stageText("Deep sleep", share: deep, range: ranges.deep)))
+                    explanation: stageText("Dein Tiefschlaf", share: deep, range: ranges.deep)))
             }
         }
 
@@ -182,22 +182,24 @@ public enum NightRatings {
         result.append(RatedFactor(
             factor: .efficiency, rating: Rating(score: efficiencyScore), score: Int(efficiencyScore.rounded()),
             valueText: SerenaFormat.percent(m.efficiency),
-            typicalText: typical(earlier.compactMap { $0.metrics?.efficiency }, format: SerenaFormat.percent),
+            typicalText: typicalPercent(earlier.compactMap { $0.metrics?.efficiency }),
             explanation: m.efficiency >= 0.85
-                ? "You were asleep \(SerenaFormat.percent(m.efficiency)) of your time in bed."
-                : "You were asleep \(SerenaFormat.percent(m.efficiency)) of your time in bed; 85 % or more is the healthy mark."))
+                ? "Du hast \(SerenaFormat.percent(m.efficiency)) deiner Zeit im Bett geschlafen."
+                : "Du hast \(SerenaFormat.percent(m.efficiency)) deiner Zeit im Bett geschlafen; gesund sind 85 % oder mehr."))
 
         // Continuity.
         let continuityScore = SleepScore.continuityScore(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes,
                                                          awakenings: m.awakenings)
-        let wakeUps = m.awakenings == 1 ? "1 awakening" : "\(m.awakenings) awakenings"
+        let wakeUps = SerenaFormat.plural(m.awakenings, "Wachphase", "Wachphasen")
+        let awake = SerenaFormat.duration(m.wasoMinutes)
         result.append(RatedFactor(
             factor: .continuity, rating: Rating(score: continuityScore), score: Int(continuityScore.rounded()),
-            valueText: "\(wakeUps) · \(SerenaFormat.duration(m.wasoMinutes)) awake",
-            typicalText: typical(earlier.compactMap { $0.metrics?.wasoMinutes }, format: { SerenaFormat.duration($0) + " awake" }),
+            valueText: "\(wakeUps) · \(awake) wach",
+            typicalText: typical(earlier.compactMap { $0.metrics?.wasoMinutes }, format: SerenaFormat.duration).map { $0 + " wach" },
             explanation: m.awakenings <= 1 && m.wasoMinutes <= 20
-                ? "An unbroken night: \(wakeUps), \(SerenaFormat.duration(m.wasoMinutes)) awake."
-                : "\(wakeUps.prefix(1).uppercased() + wakeUps.dropFirst()) and \(SerenaFormat.duration(m.wasoMinutes)) awake broke the night up."))
+                ? "Gut durchgeschlafen: \(m.awakenings == 0 ? "keine Wachphase" : wakeUps), \(awake) wach."
+                : (m.awakenings == 0 ? "Du warst insgesamt \(awake) wach" : "Du warst \(SerenaFormat.times(m.awakenings)) wach, insgesamt \(awake)")
+                    + " – das hat die Nacht unterbrochen."))
 
         // Falling asleep.
         if let latency = m.latencyMinutes {
@@ -207,9 +209,9 @@ public enum NightRatings {
                 valueText: SerenaFormat.duration(latency),
                 typicalText: typical(earlier.compactMap { $0.metrics?.latencyMinutes }, format: SerenaFormat.duration),
                 explanation: latency < 5
-                    ? "You fell asleep in under 5 minutes – that fast usually means you were short on sleep."
-                    : latency <= 20 ? "You fell asleep in \(SerenaFormat.duration(latency)), right in the ideal 5–20 minutes."
-                    : "It took you \(SerenaFormat.duration(latency)) to fall asleep."))
+                    ? "Du bist in weniger als 5 Minuten eingeschlafen; so schnell geht das meist nur, wenn dir Schlaf fehlt."
+                    : latency <= 20 ? "Du bist in \(SerenaFormat.duration(latency)) eingeschlafen, genau im idealen Bereich von 5 bis 20 Minuten."
+                    : "Du hast \(SerenaFormat.duration(latency)) zum Einschlafen gebraucht."))
         }
 
         // Timing (from the score, which knows your usual midpoint and the target bedtime).
@@ -225,17 +227,28 @@ public enum NightRatings {
         ScoringCurves.curve(dip * 100, [(0, 20), (7, 55), (12, 80), (18, 100)])
     }
 
-    /// "usually 7 h 05 min – 7 h 50 min": the middle half of earlier nights.
+    /// "Sonst 7 h 5 min – 7 h 50 min" (usually …): the middle half of earlier nights.
     static func typical(_ values: [Double], format: (Double) -> String) -> String? {
         guard let range = TypicalRange.of(values, minimum: typicalMinimum) else { return nil }
-        return "usually \(format(range.lowerBound)) – \(format(range.upperBound))"
+        return "Sonst \(format(range.lowerBound)) – \(format(range.upperBound))"
     }
 
+    /// "Sonst 91–94 %" for fractions.
+    static func typicalPercent(_ values: [Double]) -> String? {
+        guard let range = TypicalRange.of(values, minimum: typicalMinimum) else { return nil }
+        let low = SerenaFormat.percent(range.lowerBound).replacingOccurrences(of: " %", with: "")
+        return "Sonst \(low)–\(SerenaFormat.percent(range.upperBound))"
+    }
+
+    /// `name` is the stage with its possessive, as the subject ("Dein Tiefschlaf").
     private static func stageText(_ name: String, share: Double, range: ClosedRange<Double>) -> String {
         let span = "\(Int((range.lowerBound * 100).rounded()))–\(Int((range.upperBound * 100).rounded())) %"
-        if share < range.lowerBound { return "\(name) was \(SerenaFormat.percent(share)) of your sleep, below the healthy \(span)." }
-        if share > range.upperBound { return "\(name) was \(SerenaFormat.percent(share)) of your sleep, above the usual \(span) – often a rebound after short nights." }
-        return "\(name) was \(SerenaFormat.percent(share)) of your sleep, in the healthy \(span)."
+        let part = "\(name) machte \(SerenaFormat.percent(share)) deines Schlafs aus"
+        // Compare the rounded percentages the sentence shows, so "23 %" is never "über … 13–23 %".
+        let shown = Int((share * 100).rounded())
+        if shown < Int((range.lowerBound * 100).rounded()) { return "\(part), unter den gesunden \(span)." }
+        if shown > Int((range.upperBound * 100).rounded()) { return "\(part), über den üblichen \(span) – oft ein Nachholeffekt nach kurzen Nächten." }
+        return "\(part), im gesunden Bereich von \(span)."
     }
 }
 

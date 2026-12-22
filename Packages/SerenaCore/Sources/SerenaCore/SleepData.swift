@@ -23,12 +23,12 @@ public enum SleepStage: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .awake: "Awake"
-        case .rem: "REM"
-        case .core: "Core"
-        case .deep: "Deep"
-        case .asleep: "Asleep"
-        case .inBed: "In bed"
+        case .awake: "Wach"
+        case .rem: "REM-Schlaf"
+        case .core: "Kernschlaf"
+        case .deep: "Tiefschlaf"
+        case .asleep: "Schlaf"
+        case .inBed: "Im Bett"
         }
     }
 
@@ -72,7 +72,7 @@ public enum SourceKind: String, Codable, Sendable, CaseIterable {
         case .appleWatch: "Apple Watch"
         case .iPhone: "iPhone"
         case .ring: "Ring"
-        case .band: "Band"
+        case .band: "Armband"
         case .app: "App"
         case .serena: "Serena"
         }

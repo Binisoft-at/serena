@@ -223,7 +223,7 @@ struct InsightsTests {
         let hrv = try #require(alcohol.effects.first { $0.metric == .hrv })
         #expect(abs((hrv.relativeDifference ?? 0) + 0.2) < 0.05)
         #expect(alcohol.sentence.contains(
-            #/^On days with alcohol, you sleep (3[3-9]|4[0-7]) min less and your HRV is (1[6-9]|2[0-4])% lower \(18 vs 72 nights\)\.$/#))
+            #/^An Tagen mit Alkohol schläfst du (3[3-9]|4[0-7]) min kürzer und deine HRV ist (1[6-9]|2[0-4]) % niedriger \(18 gegen 72 Nächte\)\.$/#))
 
         #expect(alcohol.effects.contains { $0.metric == .sleepingHR && $0.difference > 0 && !$0.isImprovement })
 
@@ -231,7 +231,7 @@ struct InsightsTests {
         #expect(daylight.isHelpful)
         #expect(daylight.lead?.metric == .sleepScore)
         #expect(abs((daylight.lead?.difference ?? 0) - 6) < 2.5)
-        #expect(daylight.sentence.hasPrefix("On days with at least 30 min in daylight, your sleep score is "))
+        #expect(daylight.sentence.hasPrefix("An Tagen mit mindestens 30 min Tageslicht ist dein Schlafwert "))
         #expect(daylight.effect(on: .sleepScore) == daylight.lead)
         #expect(alcohol.effect(on: .asleepMinutes)?.id == "asleepMinutes")
         #expect(alcohol.effect(on: .energy) == nil)
@@ -249,16 +249,26 @@ struct InsightsTests {
         #expect(effect.pValue < 0.001)
         #expect(insightsClose(effect.qValue, effect.pValue))
         #expect(effect.confidence == nil)
-        #expect(effect.phrase.hasPrefix("your sleep score is "))
-        #expect(effect.phrase.hasSuffix(" points higher"))
+        #expect(effect.phrase.hasPrefix("ist dein Schlafwert "))
+        #expect(effect.phrase.hasSuffix(" Punkte höher"))
     }
 
     @Test func factorWordingAndUnknownDays() {
-        #expect(InsightFactor.above(.caffeineMg, 100).title == "More than 100 mg of caffeine")
-        #expect(InsightFactor.above(.steps, 10_000).phrase == "On days with more than 10,000 steps")
-        #expect(InsightFactor.atLeast(.daylightMinutes, 30).label == "at least 30 min in daylight")
-        #expect(InsightFactor.tag("stress").phrase == "When you tag “Stressed”")
-        #expect(InsightFactor.tag("custom:Sauna").label == "“Sauna”")
+        #expect(InsightFactor.above(.caffeineMg, 100).title == "Mehr als 100 mg Koffein")
+        #expect(InsightFactor.above(.steps, 10_000).phrase == "An Tagen mit mehr als 10.000 Schritten")
+        #expect(InsightFactor.above(.steps, 10_000).title == "Mehr als 10.000 Schritte")
+        #expect(InsightFactor.above(.steps, 10_000).id == "quantity.steps.above.10000")
+        #expect(InsightFactor.atLeast(.daylightMinutes, 30).label == "mindestens 30 min Tageslicht")
+        #expect(InsightFactor.above(.activeEnergyKcal, 500).label == "mehr als 500 kcal aktiver Energie")
+        #expect(InsightFactor.above(.activeEnergyKcal, 500).title == "Mehr als 500 kcal aktive Energie")
+        #expect(InsightFactor.above(.alcoholDrinks, 1.5).phrase == "An Tagen mit mehr als 1,5 Getränken")
+        #expect(InsightFactor.above(.alcoholDrinks, 1.5).id == "quantity.alcoholDrinks.above.1.5")
+        #expect(InsightFactor.atLeast(.alcoholDrinks, 1).title == "Mindestens 1 Getränk")
+        #expect(InsightFactor.flag(.lateWorkout).phrase == "Nach spätem Training")
+        #expect(InsightFactor.flag(.lateCaffeine).title == "Koffein am Nachmittag")
+        #expect(InsightFactor.tag("stress").phrase == "In Nächten mit „\(NightTag.title(of: "stress"))“")
+        #expect(InsightFactor.tag("custom:Sauna").label == "„Sauna“")
+        #expect(InsightFactor.tag("custom:Sauna").phrase == "In Nächten mit „Sauna“")
 
         // Nothing measured: quantities are unknown (left out), flags fall back to the night's tags.
         let pair = InsightPair(factors: DayFactors(day: "2026-11-21"),
@@ -274,6 +284,52 @@ struct InsightsTests {
         #expect(ids.contains("tag.stress"))
         #expect(!ids.contains("tag.alcohol"))
         #expect(ids.contains("flag.alcohol"))
+    }
+
+    @Test func germanSentencesKeepTheirWordOrder() {
+        func effect(_ metric: OutcomeMetric, _ difference: Double, relative: Double? = nil, with: Double = 0,
+                    without: Double = 0) -> InsightEffect {
+            InsightEffect(metric: metric, withMean: with, withoutMean: without, withCount: 8, withoutCount: 21,
+                          difference: difference, relativeDifference: relative, effectSize: 1, pValue: 0.01, qValue: 0.01,
+                          confidence: .moderate, isImprovement: false, importance: 1)
+        }
+        func sentence(_ factor: InsightFactor, _ effects: [InsightEffect]) -> String {
+            FactorInsight(factor: factor, effects: effects, importance: 1).sentence
+        }
+        // Same subject twice: the second "du" is left out.
+        #expect(sentence(.flag(.alcohol), [effect(.asleepMinutes, -34), effect(.latency, 9)])
+            == "An Tagen mit Alkohol schläfst du 34 min kürzer und brauchst 9 min länger zum Einschlafen (8 gegen 21 Nächte).")
+        // A new subject after "und" takes normal word order.
+        #expect(sentence(.flag(.lateWorkout), [effect(.hrv, -6, relative: -0.12), effect(.asleepMinutes, -65)])
+            == "Nach spätem Training ist deine HRV 12 % niedriger und du schläfst 1 h 5 min kürzer (8 gegen 21 Nächte).")
+        #expect(sentence(.tag("custom:Sauna"), [effect(.sleepScore, 6), effect(.recovery, 1)])
+            == "In Nächten mit „Sauna“ ist dein Schlafwert 6 Punkte höher und dein Erholungswert ist 1 Punkt höher (8 gegen 21 Nächte).")
+        #expect(sentence(.above(.steps, 10_000), [effect(.latency, -9)])
+            == "An Tagen mit mehr als 10.000 Schritten schläfst du 9 min schneller ein (8 gegen 21 Nächte).")
+        #expect(sentence(.flag(.meditation), [effect(.quality, 0.6), effect(.energy, -0.4)])
+            == "An Tagen mit Meditation bewertest du deinen Schlaf 0,6 Punkte besser und deine Energie am Morgen ist 0,4 Punkte niedriger (8 gegen 21 Nächte).")
+        #expect(sentence(.flag(.nap), [effect(.deepShare, -0.03, with: 0.12, without: 0.15), effect(.remShare, 0.02, with: 0.24, without: 0.22)])
+            == "An Tagen mit Nickerchen bekommst du weniger Tiefschlaf (12 % gegen 15 %) und bekommst mehr REM-Schlaf (24 % gegen 22 %) (8 gegen 21 Nächte).")
+        #expect(sentence(.flag(.lateCaffeine), [effect(.sleepingHR, 1.5), effect(.efficiency, -0.03)])
+            == "An Tagen mit Koffein am Nachmittag ist dein Schlafpuls 1,5 S/min höher und deine Schlafeffizienz ist 3 Prozentpunkte niedriger (8 gegen 21 Nächte).")
+        #expect(sentence(.flag(.workout), [effect(.restingHR, -2)])
+            == "An Tagen mit Training ist dein Ruhepuls 2 S/min niedriger (8 gegen 21 Nächte).")
+        #expect(sentence(.flag(.alcohol), []) == "")
+        #expect(effect(.asleepMinutes, 20).phrase == "schläfst du 20 min länger")
+        #expect(InsightConfidence.allCases.map(\.title) == ["Erster Hinweis", "Wahrscheinlich", "Klares Muster"])
+
+        // Weekday sentences: a semicolon where the value itself has a decimal comma; latency runs short to long.
+        let rating = InsightWeekdayPattern(metric: .quality, averages: [1: 3.2, 2: 3.6, 3: 3.5, 6: 4.1], counts: [:],
+                                           overall: 3.6, lowest: 1, highest: 6, pValue: 0.01)
+        #expect(rating.sentence == "Deine Schlafbewertung ist in Sonntagnächten am niedrigsten (3,2; 0,4 Punkte unter deinem "
+            + "Durchschnitt) und in Freitagnächten am höchsten (4,1).")
+        let latency = InsightWeekdayPattern(metric: .latency, averages: [1: 20, 2: 15, 3: 15, 6: 10], counts: [:],
+                                            overall: 15, lowest: 6, highest: 1, pValue: 0.01)
+        #expect(latency.sentence == "Deine Einschlafzeit ist in Freitagnächten am kürzesten (10 min, 5 min unter deinem "
+            + "Durchschnitt) und in Sonntagnächten am längsten (20 min).")
+        let flat = InsightWeekdayPattern(metric: .asleepMinutes, averages: [1: 440, 2: 445], counts: [:], overall: 442,
+                                         lowest: 1, highest: 2, pValue: 0.5)
+        #expect(flat.sentence == "Deine Nächte sind an allen Wochentagen etwa gleich lang.")
     }
 
     @Test func tooFewNightsShowNothing() {
@@ -314,10 +370,10 @@ struct InsightsTests {
         #expect(pattern.lowest == 1)
         #expect(pattern.highest == 6)
         #expect(pattern.counts[1] == 8)
-        #expect(InsightWeekdayPattern.nightName(wakeWeekday: 1) == "Sunday night")
-        #expect(InsightWeekdayPattern.nightName(wakeWeekday: 7) == "Saturday night")
+        #expect(InsightWeekdayPattern.nightName(wakeWeekday: 1) == "Sonntagnacht")
+        #expect(InsightWeekdayPattern.nightName(wakeWeekday: 7) == "Samstagnacht")
         #expect(pattern.sentence.contains(
-            #/^Your shortest nights are Sunday nights \(6 h [34]\d min, (4[5-9]|5[0-5]) min below your average\); your longest are Friday nights \(8 h \d+ min\)\.$/#))
+            #/^Am kürzesten schläfst du in Sonntagnächten \(6 h [34]\d min, (4[5-9]|5[0-5]) min unter deinem Durchschnitt\), am längsten in Freitagnächten \(8 h \d+ min\)\.$/#))
         #expect(Insights.weekdayPattern(Array(outcomes.prefix(5)), clock: clock) == nil)
     }
 
@@ -330,14 +386,14 @@ struct InsightsTests {
         let pattern = try #require(Insights.weekdayPattern(outcomes, metric: .hrv, clock: clock))
         #expect(pattern.highest == 6)
         #expect(pattern.isNoticeable)
-        #expect(pattern.sentence == "Your HRV is lowest on Sunday nights (50 ms, 3% below your average) and highest on "
-            + "Friday nights (60 ms).")
+        #expect(pattern.sentence == "Deine HRV ist in Sonntagnächten am niedrigsten (50 ms, 3 % unter deinem Durchschnitt) "
+            + "und in Freitagnächten am höchsten (60 ms).")
 
         // 50.0 … 51.2 ms: 2.4 % apart, below the 5 % that matter.
         let flat = (0..<28).map { DayOutcome(wakeDay: clock.day("2026-09-07", adding: $0), hrv: 50 + Double($0 % 7) * 0.2) }
         let calm = try #require(Insights.weekdayPattern(flat, metric: .hrv, clock: clock))
         #expect(!calm.isNoticeable)
-        #expect(calm.sentence == "Your HRV hardly changes with the day of the week.")
+        #expect(calm.sentence == "Deine HRV hängt kaum vom Wochentag ab.")
     }
 
     @Test func bestAndWorstNightsWithTheirTags() throws {
@@ -354,8 +410,8 @@ struct InsightsTests {
         #expect(extremes.worst.map(\.outcome.wakeDay) == ["2026-11-12", "2026-11-15"])
         let worst = try #require(extremes.worst.first)
         #expect(worst.tags == ["noise", "stress"])
-        #expect(worst.highlights == ["Alcohol"])
-        #expect(extremes.best.first?.highlights == ["More than 10,000 steps"])
+        #expect(worst.highlights == ["Alkohol"])
+        #expect(extremes.best.first?.highlights == ["Mehr als 10.000 Schritte"])
         #expect(Insights.rankingMetric([DayOutcome(wakeDay: "2026-11-10", asleepMinutes: 400)]) == .asleepMinutes)
         #expect(Insights.rankingMetric([DayOutcome(wakeDay: "2026-11-10", quality: 4)]) == .quality)
     }
@@ -370,15 +426,19 @@ struct InsightsTests {
         #expect(streaks.current == InsightStreak(start: "2026-11-10", end: "2026-11-10", length: 1))
         #expect(streaks.metNights == 8)
         #expect(streaks.nights == 9)
-        #expect(streaks.sentence == "You reached your goal last night.")
+        #expect(streaks.sentence == "Letzte Nacht hast du dein Ziel erreicht.")
 
         let old = Insights.streaks(outcomes, goal: goal, today: "2026-11-14", clock: clock)
         #expect(old.current == nil)
-        #expect(old.sentence == "Your longest streak so far: 4 nights in a row.")
+        #expect(old.sentence == "Deine längste Serie bisher: 4 Nächte in Folge.")
 
         let running = Insights.streaks(outcomes.filter { $0.wakeDay <= "2026-11-08" }, goal: goal, clock: clock)
         #expect(running.current?.length == 4)
-        #expect(running.sentence == "You reached your goal 4 nights in a row.")
+        #expect(running.sentence == "Du hast dein Ziel 4 Nächte in Folge erreicht.")
+        let afterRecord = InsightStreaks(current: InsightStreak(start: "2026-11-20", end: "2026-11-21", length: 2),
+                                         longest: InsightStreak(start: "2026-11-05", end: "2026-11-08", length: 4),
+                                         metNights: 6, nights: 9)
+        #expect(afterRecord.sentence == "Du hast dein Ziel 2 Nächte in Folge erreicht. Dein Rekord liegt bei 4 Nächten.")
     }
 
     @Test func whatTheBestNightsHaveInCommon() throws {
@@ -390,8 +450,10 @@ struct InsightsTests {
         #expect(!profile.common.contains { $0.factor.id == "tag.reading" || $0.factor.id == "quantity.steps.above.10000" })
         let daylight = try #require(profile.quantities.first { $0.quantity == .daylightMinutes })
         #expect(daylight.best > daylight.rest)
-        #expect(profile.sentences.contains { $0.hasPrefix("Your best nights often came after days with at least 30 min in daylight (") })
-        #expect(profile.sentences.contains { $0.hasPrefix("Your best nights rarely came after days with alcohol (") })
+        #expect(profile.sentences.contains { $0.hasPrefix("Deine besten Nächte folgten oft auf Tage mit mindestens 30 min Tageslicht (") })
+        #expect(profile.sentences.contains { $0.hasPrefix("Deine besten Nächte folgten selten auf Tage mit Alkohol (") })
+        #expect(profile.sentences.contains { $0.contains(#/^Deine besten Nächte folgten selten auf Tage mit Alkohol \(\d+ % gegen \d+ % der anderen Nächte\)\.$/#) })
+        #expect(profile.sentences.contains { $0.contains(#/^Vor deinen besten Nächten hattest du im Durchschnitt .*\d+ min Tageslicht.* \(sonst: .*\)\.$/#) })
         #expect(Insights.bestNightsInCommon(Array(InsightsTestData.pairs().prefix(6)), context: InsightContext(clock: clock)) == nil)
     }
 
@@ -427,10 +489,21 @@ struct InsightsTests {
         #expect(zip(q, [0.02, 0.04, 0.04, 0.02]).allSatisfy { abs($0 - $1) < 1e-12 })
         #expect(abs(InsightMath.simes([0.04, 0.01, 0.5]) - 0.03) < 1e-12)
         #expect(abs(InsightMath.hedgesG([1, 2, 3, 4, 5], [3, 4, 5, 6, 7]) + 1.1425) < 0.0005)
-        #expect(InsightText.number(10_000) == "10,000")
-        #expect(InsightText.number(1_234_567.24, decimals: 1) == "1,234,567.2")
-        #expect(InsightText.number(-1_500) == "-1,500")
+        #expect(InsightText.number(10_000) == "10.000")
+        #expect(InsightText.number(1_234_567.24, decimals: 1) == "1.234.567,2")
+        #expect(InsightText.number(-1_500) == "−1.500")
         #expect(InsightText.number(3.0, decimals: 1) == "3")
+        #expect(InsightText.number(0.55, decimals: 1) == "0,6")
+        #expect(InsightText.number(12_345, grouped: false) == "12345")
+        #expect(InsightText.plainNumber(12_345.5, decimals: 1) == "12345.5")
+        #expect(InsightText.plainNumber(-0.01, decimals: 1) == "0")
+        #expect(InsightText.points(1) == "1 Punkt")
+        #expect(InsightText.points(0.6, decimals: 1) == "0,6 Punkte")
+        #expect(InsightText.amount(.efficiency, 0.01) == "1 Prozentpunkt")
+        #expect(InsightText.amount(.deepShare, 0.04) == "4 Prozentpunkte")
+        #expect(InsightText.amount(.restingHR, 1.5) == "1,5 S/min")
+        #expect(InsightText.list(["a", "b", "c"]) == "a, b und c")
+        #expect(InsightText.percent(0.142) == "14 %")
         #expect(InsightText.duration(432) == "7 h 12 min")
         #expect(InsightText.duration(60) == "1 h")
         #expect(InsightText.duration(34.4) == "34 min")
@@ -488,7 +561,7 @@ struct InsightsTrendsTests {
         let weeks = Trends.grouped(nights, by: .week, clock: clock)
         #expect(weeks.map(\.id) == ["2026-W49", "2026-W48", "2026-W47"])
         let w47 = try #require(weeks.last)
-        #expect(w47.title == "Week 47, 2026")
+        #expect(w47.title == "KW 47, 2026")
         #expect(w47.start == "2026-11-16")
         #expect(w47.end == "2026-11-22")
         #expect(w47.nights == 2)
@@ -500,20 +573,22 @@ struct InsightsTrendsTests {
         #expect(Trends.grouped(nights, by: .week, sort: .oldest, clock: clock).first?.id == "2026-W47")
 
         let months = Trends.grouped(nights, by: .month, sort: .bestScore, clock: clock)
-        #expect(months.map(\.title) == ["December 2026", "November 2026"])
+        #expect(months.map(\.title) == ["Dezember 2026", "November 2026"])
+        #expect(Trends.grouped([night("2027-01-04", score: 70)], by: .month, clock: clock).first?.title == "Jänner 2027")
         #expect(months.first?.end == "2026-12-31")
         #expect(months.last?.end == "2026-11-30")
         #expect(months.last?.outcomes.map(\.wakeDay) == ["2026-11-23", "2026-11-18", "2026-11-16", "2026-11-30"])
         #expect(months.last?.counts[.sleepScore] == 4)
 
         // Nights of the week are named after their evening, Monday night first: the three nights that end
-        // on a Monday are "Sunday night", last.
+        // on a Monday are "Sonntagnacht", last.
         let weekdays = Trends.grouped(nights, by: .weekday, clock: clock)
-        #expect(weekdays.map(\.title) == ["Monday night", "Tuesday night", "Sunday night"])
+        #expect(weekdays.map(\.title) == ["Montagnacht", "Dienstagnacht", "Sonntagnacht"])
         #expect(weekdays.map(\.id) == ["weekday-2", "weekday-3", "weekday-1"])
         #expect(weekdays.last?.nights == 3)
 
         let all = Trends.overall(nights, sort: .oldest)
+        #expect(all.title == "Alle Nächte")
         #expect(all.nights == 5)
         #expect(all.start == "2026-11-16")
         #expect(all.end == "2026-12-01")
@@ -579,13 +654,17 @@ struct InsightsTrendsTests {
         #expect(change.previous.from == "2026-10-19")
         #expect(insightsClose(change.difference, 30))
         #expect(change.isImprovement == true)
-        #expect(change.sentence == "Time asleep the last 30 days: 8 h on average, 30 min more than the 30 days before.")
+        #expect(change.sentence == "Schlafdauer in den letzten 30 Tagen: 8 h im Durchschnitt, 30 min mehr als in den 30 Tagen davor.")
 
         let hrv = Trends.change(nights, metric: .hrv, period: .last30Days, today: "2026-12-17", clock: clock)
-        #expect(hrv.sentence == "HRV the last 30 days: 55 ms on average, 10% higher than the 30 days before.")
+        #expect(hrv.sentence == "HRV in den letzten 30 Tagen: 55 ms im Durchschnitt, 10 % höher als in den 30 Tagen davor.")
         let score = Trends.change(nights, metric: .sleepScore, period: .last7Days, today: "2026-12-17", clock: clock)
         #expect(score.isImprovement == nil)
-        #expect(score.sentence == "Sleep score the last 7 days: 75 on average, about the same as the 7 days before.")
+        #expect(score.sentence == "Schlafwert in den letzten 7 Tagen: 75 im Durchschnitt, ähnlich wie in den 7 Tagen davor.")
+        let weekly = Trends.change(nights, metric: .asleepMinutes, period: .thisWeekVsLastWeek, today: "2026-12-17", clock: clock)
+        #expect(weekly.sentence == "Schlafdauer in dieser Woche: 8 h im Durchschnitt, ähnlich wie in der Vorwoche.")
+        #expect(TrendPeriod.thisMonthVsLastMonth.names == ("in diesem Monat", "im Vormonat"))
+        #expect(TrendPeriod.lastDays(1).names == ("heute", "gestern"))
         #expect(Trends.changes(nights, period: .thisWeekVsLastWeek, today: "2026-12-17", clock: clock).map(\.metric)
             == [.sleepScore, .asleepMinutes, .hrv])
 
@@ -609,7 +688,8 @@ struct InsightsTrendsTests {
         let records = Dictionary(uniqueKeysWithValues: Trends.personalRecords(nights).map { ($0.kind, $0) })
         #expect(records[.longestSleep]?.wakeDay == "2026-11-04")
         #expect(insightsClose(records[.longestSleep]?.previous, 510))
-        #expect(records[.longestSleep]?.text == "Longest sleep: 9 h")
+        #expect(records[.longestSleep]?.text == "Längster Schlaf: 9 h")
+        #expect(records[.highestHRV]?.text == "Höchste HRV: 61 ms")
         #expect(records[.bestScore]?.wakeDay == "2026-11-02")
         #expect(insightsClose(records[.highestHRV]?.value, 61))
         #expect(records[.bestRecovery] == nil)
@@ -625,8 +705,9 @@ struct InsightsTrendsTests {
         #expect(Trends.sorted(nights, by: .bestScore).map(\.wakeDay) == ["2026-11-03", "2026-11-04", "2026-11-01", "2026-11-02"])
         #expect(Trends.sorted(nights, by: .worstScore).map(\.wakeDay) == ["2026-11-04", "2026-11-01", "2026-11-03", "2026-11-02"])
         #expect(Trends.sorted(nights, by: .longest).map(\.wakeDay) == ["2026-11-02", "2026-11-01", "2026-11-03", "2026-11-04"])
-        #expect(TrendSort.presets.map(\.title) == ["Newest first", "Oldest first", "Highest score", "Lowest score",
-                                                   "Longest sleep", "Shortest sleep"])
+        #expect(TrendSort.presets.map(\.title) == ["Neueste zuerst", "Älteste zuerst", "Höchster Schlafwert",
+                                                   "Niedrigster Schlafwert", "Längster Schlaf", "Kürzester Schlaf"])
+        #expect(TrendSort.metric(.hrv, ascending: true).title == "HRV: niedrigste zuerst")
     }
 }
 
@@ -668,10 +749,12 @@ struct InsightsInputTests {
         #expect(!day.workedOut)
         let pair = InsightPair(factors: day, outcome: DayOutcome(wakeDay: "2026-11-22"))
         #expect(InsightFactor.above(.steps, 10_000).applies(to: pair, context: InsightContext(clock: clock)) == nil)
-        #expect(FactorQuantity.alcoholDrinks.formatted(1) == "1 drink")
-        #expect(FactorQuantity.alcoholDrinks.formatted(1.04) == "1 drink")
-        #expect(FactorQuantity.alcoholDrinks.formatted(1.5) == "1.5 drinks")
-        #expect(FactorQuantity.alcoholDrinks.formatted(2) == "2 drinks")
+        #expect(FactorQuantity.alcoholDrinks.formatted(1) == "1 Getränk")
+        #expect(FactorQuantity.alcoholDrinks.formatted(1.04) == "1 Getränk")
+        #expect(FactorQuantity.alcoholDrinks.formatted(1.5) == "1,5 Getränke")
+        #expect(FactorQuantity.alcoholDrinks.formatted(2) == "2 Getränke")
+        #expect(FactorQuantity.steps.formatted(11_200) == "11.200 Schritte")
+        #expect(FactorQuantity.daylightMinutes.described(52) == "52 min Tageslicht")
     }
 
     @Test func hugeAndOutOfRangeOutcomeNumbersDecodeWithoutTrapping() throws {
@@ -694,7 +777,9 @@ struct InsightsInputTests {
         #expect(OutcomeMetric.efficiency.formatted(.infinity) == "–")
         #expect(OutcomeMetric.asleepMinutes.formatted(1e300) == "\(Int(1e12) / 60) h \(Int(1e12) % 60) min")
         #expect(InsightText.duration(.nan) == "0 min")
-        #expect(InsightText.percent(.infinity) == "0%")
+        #expect(InsightText.percent(.infinity) == "0 %")
+        #expect(OutcomeMetric.efficiency.formatted(0.917) == "92 %")
+        #expect(OutcomeMetric.quality.formatted(3.84) == "3,8")
         #expect(InsightText.whole(-1e300) == -Int(1e12))
     }
 
@@ -781,10 +866,10 @@ struct InsightsHonestyTests {
         #expect(pattern.isLargeEnough)
         #expect(try #require(pattern.pValue) > 0.5)
         #expect(!pattern.isNoticeable)
-        #expect(pattern.sentence == "No clear weekday pattern in your sleep yet.")
+        #expect(pattern.sentence == "Dein Schlaf zeigt noch kein klares Wochenmuster.")
         let hrv = InsightWeekdayPattern(metric: .hrv, averages: [1: 40, 2: 60, 3: 50, 4: 50], counts: [:], overall: 50,
                                         lowest: 1, highest: 2, pValue: 0.3)
-        #expect(hrv.sentence == "No clear weekday pattern in your HRV yet.")
+        #expect(hrv.sentence == "Deine HRV zeigt noch kein klares Wochenmuster.")
         // Without a test result only the size counts.
         #expect(InsightWeekdayPattern(metric: .hrv, averages: [1: 40, 2: 60], counts: [:], overall: 50, lowest: 1,
                                       highest: 2).isNoticeable)
@@ -839,7 +924,7 @@ struct InsightsHonestyTests {
         #expect(alcohol.withCount == 2)
         #expect(alcohol.withoutCount == 8)
         #expect(!alcohol.isUnlocked)
-        #expect(alcohol.text == "Needs 3 more nights with it.")
+        #expect(alcohol.text == "Braucht noch 3 Nächte mit.")
         #expect(insightsClose(alcohol.fraction, 0.7))
         // Factors never seen aren't listed; the list runs from most to fewest nights with the factor.
         #expect(!early.locked.contains { $0.factor.id == "flag.lateWorkout" })
@@ -849,13 +934,15 @@ struct InsightsHonestyTests {
         #expect(full.locked.isEmpty)
         let progress = Insights.progress(InsightsTestData.pairs(), factors: [.flag(.alcohol)], context: context)
         #expect(progress.map(\.withCount) == [18])
-        #expect(progress.first?.text == "Ready to compare.")
+        #expect(progress.first?.text == "Bereit zum Vergleich.")
 
         let stress = InsightFactor.tag("stress")
         #expect(InsightFactorProgress(factor: stress, withCount: 3, withoutCount: 4, minimumNights: 5).text
-            == "Needs 2 more nights with it and 1 without.")
+            == "Braucht noch 2 Nächte mit und 1 ohne.")
         #expect(InsightFactorProgress(factor: stress, withCount: 9, withoutCount: 4, minimumNights: 5).text
-            == "Needs 1 more night without it.")
+            == "Braucht noch 1 Nacht ohne.")
+        #expect(InsightFactorProgress(factor: stress, withCount: 4, withoutCount: 9, minimumNights: 5).text
+            == "Braucht noch 1 Nacht mit.")
     }
 }
 
@@ -912,9 +999,9 @@ struct InsightsTrendEdgeTests {
 
     @Test func extremeWeekdaysAndWeeksDoNotTrap() {
         #expect(InsightWeekdayPattern.nightName(wakeWeekday: Int.max) == InsightWeekdayPattern.nightName(wakeWeekday: Int.max % 7))
-        #expect(InsightWeekdayPattern.nightName(wakeWeekday: Int.min).hasSuffix(" night"))
-        #expect(InsightWeekdayPattern.nightName(wakeWeekday: 0) == "Saturday night")
-        #expect(InsightWeekdayPattern.nightName(wakeWeekday: 8) == "Sunday night")
+        #expect(InsightWeekdayPattern.nightName(wakeWeekday: Int.min).hasSuffix("nacht"))
+        #expect(InsightWeekdayPattern.nightName(wakeWeekday: 0) == "Samstagnacht")
+        #expect(InsightWeekdayPattern.nightName(wakeWeekday: 8) == "Sonntagnacht")
         #expect(TrendWeek(year: 2026, week: Int.max).monday(clock: clock) == TrendWeek(year: 2026, week: 53).monday(clock: clock))
         #expect(TrendWeek(year: 2026, week: Int.min).monday(clock: clock) == "2025-12-29")
     }

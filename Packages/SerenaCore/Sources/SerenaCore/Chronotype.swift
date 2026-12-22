@@ -28,27 +28,29 @@ public enum ChronotypeCategory: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .early: "Early type"
-        case .intermediate: "Intermediate type"
-        case .late: "Late type"
+        case .early: "Frühtyp"
+        case .intermediate: "Mischtyp"
+        case .late: "Spättyp"
         }
     }
 
-    /// "an early type", "a late type".
+    /// "ein Frühtyp", "ein Spättyp" (all three are masculine).
     public var withArticle: String {
         switch self {
-        case .early: "an early type"
-        case .intermediate: "an intermediate type"
-        case .late: "a late type"
+        case .early: "ein Frühtyp"
+        case .intermediate: "ein Mischtyp"
+        case .late: "ein Spättyp"
         }
     }
 
     /// One friendly sentence about the type.
     public var summary: String {
         switch self {
-        case .early: "Your body clock runs early – a \"lark\": sleepy early in the evening, fresh early in the morning."
-        case .intermediate: "Your body clock runs in the middle of the range, like most adults."
-        case .late: "Your body clock runs late – an \"owl\": alert late in the evening, slow to get going in the morning."
+        case .early: "Deine innere Uhr tickt früh, wie bei einer „Lerche“: abends früh müde, morgens früh munter."
+        case .intermediate: "Deine innere Uhr tickt im Mittelfeld, wie bei den meisten Erwachsenen: weder "
+            + "ausgesprochene Lerche noch Eule."
+        case .late: "Deine innere Uhr tickt spät, wie bei einer „Eule“: abends lange munter, morgens nur langsam "
+            + "in Schwung."
         }
     }
 }
@@ -73,9 +75,9 @@ public enum SocialJetLagLevel: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .low: "Low"
-        case .moderate: "Moderate"
-        case .high: "High"
+        case .low: "Gering"
+        case .moderate: "Mittel"
+        case .high: "Hoch"
         }
     }
 }
@@ -115,7 +117,7 @@ public struct Chronotype: Equatable, Sendable {
     public var freeDaysUsedAlarm: Bool
     public var category: ChronotypeCategory
     public var jetLag: SocialJetLagLevel
-    /// What it means, in plain English.
+    /// What it means, in plain words (German).
     public var explanation: String
 
     public static let minimumFreeNights = 2
@@ -213,27 +215,34 @@ public struct Chronotype: Equatable, Sendable {
     static func explain(msf: Int, msw: Int, msfsc: Int, relative: Int, category: ChronotypeCategory,
                         level: SocialJetLagLevel, usedAlarm: Bool) -> String {
         var parts: [String] = []
-        var first = "On free days the middle of your sleep falls at \(ClockMinutes.text(msf))"
+        var first = "An freien Tagen liegt deine Schlafmitte bei \(ClockMinutes.text(msf))"
         if msfsc != msf {
-            first += " (\(ClockMinutes.text(msfsc)) once catch-up sleep is taken out)"
+            first += " (\(ClockMinutes.text(msfsc)), wenn man den nachgeholten Schlaf abzieht)"
         }
-        parts.append(first + " – that makes you \(category.withArticle). " + category.summary)
+        parts.append(first + " – damit bist du \(category.withArticle). " + category.summary)
         let gap = RhythmText.duration(abs(relative))
+        let workday = ClockMinutes.text(msw)
         switch level {
         case .low:
-            parts.append("On workdays it's \(ClockMinutes.text(msw)), only \(gap) apart: your workdays and free days "
-                + "agree, so there is little social jet lag.")
+            parts.append((relative == 0
+                ? "An Arbeitstagen liegt deine Schlafmitte ebenfalls bei \(workday). "
+                : "An Arbeitstagen liegt deine Schlafmitte bei \(workday) – nur \(gap) Unterschied. ")
+                + "Arbeitstage und freie Tage passen gut zusammen, du hast kaum sozialen Jetlag.")
         case .moderate, .high:
-            let direction = relative >= 0 ? "later" : "earlier"
-            parts.append("On workdays it's \(ClockMinutes.text(msw)), so your free days run \(gap) \(direction). "
-                + "That social jet lag is like changing time zones every weekend and back on Monday.")
+            let direction = relative >= 0 ? "später" : "früher"
+            parts.append("An Arbeitstagen liegt deine Schlafmitte bei \(workday) – an freien Tagen schläfst du also "
+                + "\(gap) \(direction). Dieser soziale Jetlag ist, als würdest du jedes Wochenende in eine andere "
+                + "Zeitzone fliegen und am Montag wieder zurück.")
             parts.append(level == .high
-                ? "Two hours or more is linked to more tiredness and poorer health; keeping free-day wake-ups within an "
-                    + "hour of workdays and getting morning daylight helps most."
-                : "Keeping free-day wake-ups within an hour of workdays keeps it small.")
+                ? "Zwei Stunden und mehr gehen mit mehr Müdigkeit und schlechterer Gesundheit einher. Am meisten hilft "
+                    + "es, an freien Tagen höchstens eine Stunde \(direction) aufzustehen als an Arbeitstagen und "
+                    + "morgens bald ins Tageslicht zu gehen."
+                : "Wenn du an freien Tagen höchstens eine Stunde \(direction) aufstehst als an Arbeitstagen, "
+                    + "bleibt er klein.")
         }
         if usedAlarm {
-            parts.append("Some free mornings ended with an alarm, so your true type may be a little later.")
+            parts.append("An einigen freien Tagen hat ein Wecker deinen Schlaf beendet – dein tatsächlicher Chronotyp "
+                + "liegt daher wohl etwas später.")
         }
         return parts.joined(separator: " ")
     }

@@ -108,7 +108,7 @@ struct DayAnalysisTests {
         let analysis = DayAnalysis.run(AnalysisInput(logs: [log], clock: daClock, now: now))
         let night = try #require(analysis.nights["2026-11-22"])
         #expect(night.isDiaryOnly)
-        #expect(night.sourceName == "Diary")
+        #expect(night.sourceName == "Schlaftagebuch")
         #expect(night.score != nil)
         #expect(analysis.tonight.wakeDay == "2026-11-23")
     }

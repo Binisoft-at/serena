@@ -20,17 +20,17 @@ public enum AIPromptKind: String, CaseIterable, Sendable, Identifiable {
 
     public var title: String {
         switch self {
-        case .importData: "Import my data"
-        case .buildProgram: "Build me a program"
-        case .writeGuide: "Write me a guide"
+        case .importData: "Meine Daten importieren"
+        case .buildProgram: "Ein Programm erstellen"
+        case .writeGuide: "Eine Anleitung schreiben"
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .importData: "Notes, a spreadsheet or an export from Sleep Cycle, Pillow, AutoSleep, Bevel and others"
-        case .buildProgram: "A day-by-day plan from your goals, with guides, routines and schedule"
-        case .writeGuide: "A wind-down, body scan, breathing exercise or sleep story for Serena's voice"
+        case .importData: "Notizen, eine Tabelle oder ein Export aus Sleep Cycle, Pillow, AutoSleep, Bevel und anderen Apps"
+        case .buildProgram: "Ein Plan Tag für Tag nach deinen Zielen, mit Anleitungen, Routinen und Zeitplan"
+        case .writeGuide: "Eine Abendroutine, ein Body-Scan, eine Atemübung oder eine Einschlafgeschichte für Serenas Stimme"
         }
     }
 
@@ -45,9 +45,9 @@ public enum AIPromptKind: String, CaseIterable, Sendable, Identifiable {
     /// What the person pastes after the prompt.
     public var pasteHint: String {
         switch self {
-        case .importData: "Paste your notes or attach the export after the prompt."
-        case .buildProgram: "Describe your goals, usual times, work or travel plans after the prompt."
-        case .writeGuide: "Describe the guide you want – topic, length, voice, background sound – after the prompt."
+        case .importData: "Füg nach dem Prompt deine Notizen ein oder häng den Export an."
+        case .buildProgram: "Beschreib nach dem Prompt deine Ziele, deine üblichen Zeiten und Arbeits- oder Reisepläne."
+        case .writeGuide: "Beschreib nach dem Prompt die Anleitung, die du möchtest – Thema, Länge, Stimme, Hintergrundgeräusch."
         }
     }
 
@@ -390,8 +390,10 @@ public enum AIPrompts {
                 lines.append("- My routines (habit keys): " + context.routines.map { "\($0.ref) (\($0.title))" }.joined(separator: ", "))
             }
             if let settings = context.settings {
+                // The CSV's own day keys ("mon"), not the German display names: the prompt is English and
+                // the AI writes "wake.mon".
                 let days = settings.schedule.sorted { $0.weekday < $1.weekday }.map { day in
-                    "\(day.shortName) up \(ClockMinutes.text(day.wake)), bed \(ClockMinutes.text(day.bedtime))\(day.alarmOn ? "" : " (no alarm)")"
+                    "\(SettingsDays.names[max(0, min(6, day.weekday - 1))]) up \(ClockMinutes.text(day.wake)), bed \(ClockMinutes.text(day.bedtime))\(day.alarmOn ? "" : " (no alarm)")"
                 }
                 lines.append("- My schedule (weekday = the morning): " + days.joined(separator: "; "))
                 let hours = Double(settings.sleepGoalMinutes) / 60

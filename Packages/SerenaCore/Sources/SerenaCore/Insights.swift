@@ -16,7 +16,7 @@ public struct InsightContext: Sendable {
     public var minimumEffectSize: Double
     /// Largest false-discovery rate (Benjamini & Hochberg 1995 q-value) shown. Many factors × many
     /// metrics means many tests; 0.25 is the usual cut-off for exploratory screens (the weakest of these
-    /// show as "Early hint").
+    /// show as "Erster Hinweis").
     public var maximumFalseDiscovery: Double
 
     public init(clock: DayClock, settings: SerenaSettings = SerenaSettings(), usualBedtime: Int? = nil,
@@ -75,11 +75,13 @@ public struct InsightFactor: Hashable, Sendable, Identifiable {
     }
 
     public var id: String
-    /// "Alcohol", "More than 10,000 steps", "Stressed".
+    /// "Alkohol", "Mehr als 10.000 Schritte", "Gestresst".
     public var title: String
-    /// Opens an insight sentence (a comma follows): "On days with alcohol", "When you tag “Stressed”".
+    /// Opens an insight sentence; the verb follows directly, without a comma (German word order: "An Tagen
+    /// mit Alkohol schläfst du …"): "An Tagen mit Alkohol", "Nach spätem Training", "In Nächten mit „Gestresst“".
     public var phrase: String
-    /// Inside a sentence: "alcohol", "at least 10,000 steps", "“Stressed”".
+    /// Inside a sentence, in the dative after "mit": "Alkohol", "spätem Training", "mehr als 10.000 Schritten",
+    /// "„Gestresst“" (tags in German quotes).
     public var label: String
     public var rule: Rule
 
@@ -93,18 +95,19 @@ public struct InsightFactor: Hashable, Sendable, Identifiable {
 
     public static func tag(_ id: String) -> InsightFactor {
         let title = NightTag.title(of: id)
-        return InsightFactor(id: "tag." + id, title: title, phrase: "When you tag “\(title)”", label: "“\(title)”",
+        let quoted = "„\(title)“"
+        return InsightFactor(id: "tag." + id, title: title, phrase: "In Nächten mit \(quoted)", label: quoted,
                              rule: .tag(id))
     }
 
     public static func flag(_ flag: FactorFlag) -> InsightFactor {
         let (title, phrase, label): (String, String, String) = switch flag {
-        case .lateWorkout: ("Late workout", "After a late workout", "a late workout")
-        case .lateCaffeine: ("Late caffeine", "On days with late caffeine", "late caffeine")
-        case .alcohol: ("Alcohol", "On days with alcohol", "alcohol")
-        case .nap: ("Daytime nap", "On days you nap", "a nap")
-        case .meditation: ("Meditation", "On days you meditate", "meditation")
-        case .workout: ("Workout", "On days you work out", "a workout")
+        case .lateWorkout: ("Spätes Training", "Nach spätem Training", "spätem Training")
+        case .lateCaffeine: ("Koffein am Nachmittag", "An Tagen mit Koffein am Nachmittag", "Koffein am Nachmittag")
+        case .alcohol: ("Alkohol", "An Tagen mit Alkohol", "Alkohol")
+        case .nap: ("Nickerchen am Tag", "An Tagen mit Nickerchen", "Nickerchen")
+        case .meditation: ("Meditation", "An Tagen mit Meditation", "Meditation")
+        case .workout: ("Training", "An Tagen mit Training", "Training")
         }
         return InsightFactor(id: "flag." + flag.rawValue, title: title, phrase: phrase, label: label, rule: .flag(flag))
     }
@@ -119,10 +122,14 @@ public struct InsightFactor: Hashable, Sendable, Identifiable {
         split(quantity, threshold, strict: true)
     }
 
+    /// Title "Mehr als 10.000 Schritte", phrase "An Tagen mit mehr als 10.000 Schritten", label "mehr als
+    /// 10.000 Schritten". The id keeps the plain number ("quantity.steps.above.10000"): it is stored.
     private static func split(_ quantity: FactorQuantity, _ threshold: Double, strict: Bool) -> InsightFactor {
-        let label = (strict ? "more than " : "at least ") + quantity.described(threshold)
-        let id = "quantity.\(quantity.rawValue).\(strict ? "above" : "atLeast").\(InsightText.number(threshold, decimals: 1, grouped: false))"
-        return InsightFactor(id: id, title: label.prefix(1).uppercased() + label.dropFirst(), phrase: "On days with " + label,
+        let bound = strict ? "mehr als " : "mindestens "
+        let label = bound + quantity.described(threshold, dative: true)
+        let title = InsightText.capitalized(bound + quantity.described(threshold))
+        let id = "quantity.\(quantity.rawValue).\(strict ? "above" : "atLeast").\(InsightText.plainNumber(threshold, decimals: 1))"
+        return InsightFactor(id: id, title: title, phrase: "An Tagen mit " + label,
                              label: label, rule: strict ? .above(quantity, threshold) : .atLeast(quantity, threshold))
     }
 
@@ -171,9 +178,9 @@ public enum InsightConfidence: Int, Codable, Comparable, CaseIterable, Sendable 
 
     public var title: String {
         switch self {
-        case .low: "Early hint"
-        case .moderate: "Likely"
-        case .high: "Clear pattern"
+        case .low: "Erster Hinweis"
+        case .moderate: "Wahrscheinlich"
+        case .high: "Klares Muster"
         }
     }
 
@@ -190,7 +197,7 @@ public struct InsightEffect: Equatable, Sendable, Identifiable {
     public var withoutCount: Int
     /// with − without, in the metric's unit (minutes, points, 0…1 shares, bpm).
     public var difference: Double
-    /// with / without − 1 (0.12 = 12% higher); nil when "without" is 0.
+    /// with / without − 1 (0.12 = 12 % higher); nil when "without" is 0.
     public var relativeDifference: Double?
     /// Hedges' g: Cohen's d with the small-sample correction (Hedges 1981), same sign as `difference`.
     public var effectSize: Double
@@ -233,8 +240,10 @@ public struct InsightEffect: Equatable, Sendable, Identifiable {
         self.differenceInterval = differenceInterval
     }
 
-    /// "you sleep 34 min less", "your HRV is 12% lower".
-    public var phrase: String { InsightText.effectPhrase(self) }
+    /// The effect in the word order that follows `InsightFactor.phrase` directly (verb first): "schläfst du
+    /// 34 min kürzer", "ist deine HRV 12 % niedriger", "schläfst du 9 min schneller ein" – so
+    /// "\(factor.phrase) \(effect.phrase)" reads "An Tagen mit Alkohol schläfst du 34 min kürzer".
+    public var phrase: String { InsightText.effectClause(self).inverted }
 }
 
 /// A factor with the differences worth showing, most important first.
@@ -255,16 +264,24 @@ public struct FactorInsight: Equatable, Sendable, Identifiable {
     /// The shown effect on one metric ("impact on the sleep score": `effect(on: .sleepScore)?.relativeDifference`).
     public func effect(on metric: OutcomeMetric) -> InsightEffect? { effects.first { $0.metric == metric } }
     public var confidence: InsightConfidence { lead?.confidence ?? .low }
-    /// The leading difference is an improvement ("On days with daylight you sleep better").
+    /// The leading difference is an improvement ("An Tagen mit Tageslicht schläfst du besser").
     public var isHelpful: Bool { lead?.isImprovement ?? false }
     public var withCount: Int { lead?.withCount ?? 0 }
     public var withoutCount: Int { lead?.withoutCount ?? 0 }
 
-    /// "On days with alcohol, you sleep 34 min less and your HRV is 12% lower (8 vs 21 nights)."
+    /// "An Tagen mit Alkohol schläfst du 34 min kürzer und deine HRV ist 12 % niedriger (8 gegen 21 Nächte)."
+    /// The first effect follows the factor's phrase (verb first), the second is a clause of its own after
+    /// "und" – or, with the same subject, just its verb: "… schläfst du 34 min kürzer und brauchst 9 min
+    /// länger zum Einschlafen …".
     public var sentence: String {
-        let phrases = effects.prefix(2).map(\.phrase)
-        guard !phrases.isEmpty else { return "" }
-        return "\(factor.phrase), \(phrases.joined(separator: " and ")) (\(withCount) vs \(withoutCount) nights)."
+        let clauses = effects.prefix(2).map(InsightText.effectClause)
+        guard let first = clauses.first else { return "" }
+        var text = "\(factor.phrase) \(first.inverted)"
+        if clauses.count > 1 {
+            let second = clauses[1]
+            text += " und " + (second.subject == first.subject ? second.continued : second.normal)
+        }
+        return text + " (\(withCount) gegen \(InsightText.plural(withoutCount, "Nacht", "Nächte")))."
     }
 }
 
@@ -303,14 +320,14 @@ public struct InsightFactorProgress: Equatable, Sendable, Identifiable {
         count >= needed ? 0 : needed - max(0, count)
     }
 
-    /// "Needs 2 more nights with it and 1 without.", "Needs 1 more night with it.", "Ready to compare."
+    /// "Braucht noch 2 Nächte mit und 1 ohne.", "Braucht noch 1 Nacht mit.", "Bereit zum Vergleich."
     public var text: String {
-        func nights(_ n: Int) -> String { n == 1 ? "1 more night" : "\(n) more nights" }
+        func nights(_ n: Int) -> String { InsightText.plural(n, "Nacht", "Nächte") }
         switch (missingWith, missingWithout) {
-        case (0, 0): return "Ready to compare."
-        case (let a, 0): return "Needs \(nights(a)) with it."
-        case (0, let b): return "Needs \(nights(b)) without it."
-        case (let a, let b): return "Needs \(nights(a)) with it and \(b) without."
+        case (0, 0): return "Bereit zum Vergleich."
+        case (let a, 0): return "Braucht noch \(nights(a)) mit."
+        case (0, let b): return "Braucht noch \(nights(b)) ohne."
+        case (let a, let b): return "Braucht noch \(nights(a)) mit und \(b) ohne."
         }
     }
 }

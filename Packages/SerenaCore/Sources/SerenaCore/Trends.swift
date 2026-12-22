@@ -2,7 +2,7 @@ import Foundation
 
 /// Which nights a history or trend view shows. Every condition that is set must hold; weekdays are those
 /// of the wake day (the night that ends on Monday morning has weekday 1 – label it with
-/// `InsightWeekdayPattern.nightName`, "Sunday night"). An empty set is no condition, like nil. Codable,
+/// `InsightWeekdayPattern.nightName`, "Sonntagnacht"). An empty set is no condition, like nil. Codable,
 /// so the app can keep a saved filter; decoding is lenient (a missing or broken field means "no condition").
 public struct TrendFilter: Codable, Equatable, Sendable {
     /// First and last wake day, inclusive.
@@ -149,10 +149,10 @@ public enum TrendSort: Hashable, Sendable, Identifiable, Codable {
 
     public var title: String {
         switch self {
-        case .date(let ascending): ascending ? "Oldest first" : "Newest first"
-        case .metric(.sleepScore, let ascending): ascending ? "Lowest score" : "Highest score"
-        case .metric(.asleepMinutes, let ascending): ascending ? "Shortest sleep" : "Longest sleep"
-        case .metric(let metric, let ascending): "\(metric.title): \(ascending ? "lowest" : "highest") first"
+        case .date(let ascending): ascending ? "Älteste zuerst" : "Neueste zuerst"
+        case .metric(.sleepScore, let ascending): ascending ? "Niedrigster Schlafwert" : "Höchster Schlafwert"
+        case .metric(.asleepMinutes, let ascending): ascending ? "Kürzester Schlaf" : "Längster Schlaf"
+        case .metric(let metric, let ascending): "\(metric.title): \(ascending ? "niedrigste" : "höchste") zuerst"
         }
     }
 }
@@ -162,7 +162,7 @@ public enum TrendGrouping: String, Codable, CaseIterable, Sendable, Identifiable
     /// ISO 8601 weeks (Monday to Sunday; week 1 holds the year's first Thursday).
     case week
     case month
-    /// The night of the week ("Sunday night" = wake day Monday).
+    /// The night of the week ("Sonntagnacht" = wake day Monday).
     case weekday
 
     public var id: String { rawValue }
@@ -175,9 +175,9 @@ public enum TrendGrouping: String, Codable, CaseIterable, Sendable, Identifiable
 
     public var title: String {
         switch self {
-        case .week: "Week"
-        case .month: "Month"
-        case .weekday: "Weekday"
+        case .week: "Woche"
+        case .month: "Monat"
+        case .weekday: "Wochentag"
         }
     }
 }
@@ -218,7 +218,7 @@ public struct TrendWeek: Hashable, Comparable, Sendable {
 public struct TrendGroup: Equatable, Sendable, Identifiable {
     /// "2026-W47", "2026-11", "weekday-1" (ISO weekday of the wake day).
     public var id: String
-    /// "Week 47, 2026", "November 2026", "Sunday night" (nights are named after their evening, as in
+    /// "KW 47, 2026", "November 2026", "Sonntagnacht" (nights are named after their evening, as in
     /// `InsightWeekdayPattern`).
     public var title: String
     /// First and last day of the period (nil for weekdays).
@@ -283,12 +283,17 @@ public enum TrendPeriod: Hashable, Sendable {
     public static let last7Days = TrendPeriod.lastDays(7)
     public static let last30Days = TrendPeriod.lastDays(30)
 
-    /// "this week" / "last week", "the last 30 days" / "the 30 days before".
+    /// The periods inside a sentence, as time phrases: "in dieser Woche" / "in der Vorwoche", "in diesem
+    /// Monat" / "im Vormonat", "in den letzten 30 Tagen" / "in den 30 Tagen davor" ("heute" / "gestern"
+    /// for a single day). `TrendChange.sentence`: "Schlafdauer in dieser Woche: …, 22 min mehr als in der
+    /// Vorwoche."
     public var names: (current: String, previous: String) {
         switch self {
-        case .thisWeekVsLastWeek: ("this week", "last week")
-        case .thisMonthVsLastMonth: ("this month", "last month")
-        case .lastDays(let n): ("the last \(n) days", "the \(n) days before")
+        case .thisWeekVsLastWeek: ("in dieser Woche", "in der Vorwoche")
+        case .thisMonthVsLastMonth: ("in diesem Monat", "im Vormonat")
+        case .lastDays(let n):
+            Trends.clampedDays(n) == 1 ? ("heute", "gestern")
+                : ("in den letzten \(Trends.clampedDays(n)) Tagen", "in den \(Trends.clampedDays(n)) Tagen davor")
         }
     }
 
@@ -325,7 +330,7 @@ public struct TrendWindow: Equatable, Sendable {
     }
 }
 
-/// Period over period: "this week 7 h 5 min, 22 min more than last week".
+/// Period over period: "Schlafdauer in dieser Woche: 7 h 5 min im Durchschnitt, 22 min mehr als in der Vorwoche."
 public struct TrendChange: Equatable, Sendable, Identifiable {
     public var metric: OutcomeMetric
     public var period: TrendPeriod
@@ -365,16 +370,17 @@ public struct TrendChange: Equatable, Sendable, Identifiable {
         return metric.higherIsBetter ? difference > 0 : difference < 0
     }
 
-    /// "Time asleep this week: 7 h 5 min on average, 22 min more than last week."
+    /// "Schlafdauer in dieser Woche: 7 h 5 min im Durchschnitt, 22 min mehr als in der Vorwoche.",
+    /// "Schlafwert in den letzten 7 Tagen: 75 im Durchschnitt, ähnlich wie in den 7 Tagen davor."
     public var sentence: String {
         guard let mean = current.mean, let difference else { return "" }
         let names = period.names
-        let head = "\(metric.title) \(names.current): \(metric.formatted(mean)) on average"
-        guard isNoticeable else { return head + ", about the same as \(names.previous)." }
+        let head = "\(metric.title) \(names.current): \(metric.formatted(mean)) im Durchschnitt"
+        guard isNoticeable else { return head + ", ähnlich wie \(names.previous)." }
         let direction = metric == .asleepMinutes || metric == .latency
-            ? (difference > 0 ? "more" : "less") : (difference > 0 ? "higher" : "lower")
+            ? (difference > 0 ? "mehr" : "weniger") : (difference > 0 ? "höher" : "niedriger")
         let amount = metric.comparesLogs ? InsightText.percent(abs(relativeChange ?? 0)) : InsightText.amount(metric, difference)
-        return head + ", \(amount) \(direction) than \(names.previous)."
+        return head + ", \(amount) \(direction) als \(names.previous)."
     }
 }
 
@@ -395,12 +401,12 @@ public enum TrendRecordKind: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .longestSleep: "Longest sleep"
-        case .bestScore: "Best sleep score"
-        case .highestHRV: "Highest HRV"
-        case .bestRecovery: "Best recovery"
-        case .lowestRestingHR: "Lowest resting heart rate"
-        case .bestEfficiency: "Best sleep efficiency"
+        case .longestSleep: "Längster Schlaf"
+        case .bestScore: "Bester Schlafwert"
+        case .highestHRV: "Höchste HRV"
+        case .bestRecovery: "Beste Erholung"
+        case .lowestRestingHR: "Niedrigster Ruhepuls"
+        case .bestEfficiency: "Beste Schlafeffizienz"
         }
     }
 
@@ -426,7 +432,7 @@ public struct TrendRecord: Equatable, Sendable, Identifiable {
         self.previous = previous
     }
 
-    /// "Longest sleep: 9 h 12 min"
+    /// "Längster Schlaf: 9 h 12 min"
     public var text: String { "\(kind.title): \(kind.metric.formatted(value))" }
 }
 
@@ -441,7 +447,7 @@ public enum Trends {
     public static func overall(_ outcomes: [DayOutcome], sort: TrendSort = .newest) -> TrendGroup {
         let stats = summary(outcomes)
         let days = outcomes.map(\.wakeDay).filter(BinisoftExchange.isDay)
-        return TrendGroup(id: "all", title: "All nights", start: days.min(), end: days.max(),
+        return TrendGroup(id: "all", title: "Alle Nächte", start: days.min(), end: days.max(),
                           outcomes: sorted(outcomes, by: sort), averages: stats.averages, counts: stats.counts,
                           averageBedtime: stats.bedtime, averageWakeTime: stats.wake)
     }
@@ -562,7 +568,7 @@ public enum Trends {
         }
     }
 
-    /// Records the night of `wakeDay` set against every night before it – for "New record!" in the
+    /// Records the night of `wakeDay` set against every night before it – for "Neuer Rekord!" in the
     /// morning. Needs `minimumHistory` earlier nights with the metric, so the first week isn't all records.
     public static func newRecords(_ outcomes: [DayOutcome], on wakeDay: String, minimumHistory: Int = 7) -> [TrendRecord] {
         guard let night = outcomes.first(where: { $0.wakeDay == wakeDay }) else { return [] }
@@ -584,8 +590,9 @@ public enum Trends {
     /// A day count clamped to 1…`maximumDays`.
     static func clampedDays(_ days: Int) -> Int { max(1, min(maximumDays, days)) }
 
-    static let monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
-                             "October", "November", "December"]
+    /// Austrian German, as de_AT writes them ("Jänner").
+    static let monthNames = ["Jänner", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September",
+                             "Oktober", "November", "Dezember"]
 
     static func summary(_ outcomes: [DayOutcome]) -> (averages: [OutcomeMetric: Double], counts: [OutcomeMetric: Int],
                                                       bedtime: Int?, wake: Int?) {
@@ -607,7 +614,7 @@ public enum Trends {
         case .week:
             let week = TrendWeek(day: sample, clock: clock)
             let monday = week.monday(clock: clock)
-            return ("Week \(week.week), \(week.year)", monday, clock.day(monday, adding: 6))
+            return ("KW \(week.week), \(week.year)", monday, clock.day(monday, adding: 6))
         case .month:
             let month = Int(key.suffix(2)) ?? 1
             let first = key + "-01"

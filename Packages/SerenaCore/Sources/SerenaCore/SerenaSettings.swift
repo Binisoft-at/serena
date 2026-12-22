@@ -15,8 +15,8 @@ public enum AlarmDevices: String, Codable, CaseIterable, Sendable {
         switch self {
         case .watch: "Apple Watch"
         case .phone: "iPhone"
-        case .watchWithPhoneBackup: "Watch, iPhone as backup"
-        case .both: "Watch and iPhone"
+        case .watchWithPhoneBackup: "Watch, iPhone als Reserve"
+        case .both: "Watch und iPhone"
         }
     }
 
@@ -50,8 +50,8 @@ public struct ScheduleDay: Codable, Equatable, Sendable, Identifiable {
         self.alarmOn = alarmOn
     }
 
-    public static let weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-    public static let shortNames = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+    public static let weekdayNames = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+    public static let shortNames = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
     public var name: String { Self.weekdayNames[max(0, min(6, weekday - 1))] }
     public var shortName: String { Self.shortNames[max(0, min(6, weekday - 1))] }

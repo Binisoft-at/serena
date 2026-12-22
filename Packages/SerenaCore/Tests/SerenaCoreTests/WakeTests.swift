@@ -183,7 +183,7 @@ struct WakeSmartWakeTests {
         #expect(trigger.at == wakeTime("06:38:30"))
         #expect(trigger.minutesBeforeTarget == 12)
         #expect(trigger.wasSmart)
-        #expect(trigger.text(clock: clock) == "Light sleep – you moved at 06:38, 12 min before 06:50")
+        #expect(trigger.text(clock: clock) == "Leichter Schlaf – Bewegung um 06:38, 12 min vor 06:50 geweckt")
     }
 
     @Test func liveEngineWaitsThenWakesAndLatches() {
@@ -218,7 +218,7 @@ struct WakeSmartWakeTests {
         let summary = try #require(engine.summary(wakeDay: "2026-11-22"))
         let copy = try wakeJSONRoundTrip(summary)
         #expect(copy == summary)
-        #expect(copy.text(clock: clock) == "Light sleep – you moved at 06:38, 11 min before 06:50")
+        #expect(copy.text(clock: clock) == "Leichter Schlaf – Bewegung um 06:38, 11 min vor 06:50 geweckt")
 
         // An older or newer build's record: unknown reason, missing fields.
         let json = Data(#"{"wakeDay": "2026-11-22", "trigger": {"reason": "sunrise", "at": 1795327800, "latest": 1795327800}}"#.utf8)
@@ -236,7 +236,7 @@ struct WakeSmartWakeTests {
         #expect(trigger.reason == .latest)
         #expect(trigger.at == latest)
         #expect(trigger.minutesBeforeTarget == 0)
-        #expect(trigger.text(clock: clock) == "Woke at 06:50 – no light moment in the window")
+        #expect(trigger.text(clock: clock) == "Um 06:50 geweckt – kein leichter Schlaf im Weckfenster")
     }
 
     @Test func twitchesBelowTheThresholdDontWake() {
@@ -286,14 +286,14 @@ struct WakeSmartWakeTests {
         let trigger = SmartWakeEngine.replay(plan: short, epochs: epochs { i, t in t == wakeTime("06:38") ? 45 : quiet(i) })
         #expect(trigger.reason == .latest)
         #expect(!trigger.wasSmart)
-        #expect(trigger.text(clock: clock) == "Woke at 06:50 – short night, no smart wake")
+        #expect(trigger.text(clock: clock) == "Um 06:50 geweckt – kurze Nacht, kein Smartes Wecken")
     }
 
     @Test func noWindowRingsAsPlanned() {
         let plain = SmartWakePlan(windowStart: latest, latest: latest)
         #expect(!plain.isSmart)
         let trigger = SmartWakeEngine.replay(plan: plain, epochs: epochs { i, t in t == wakeTime("06:38") ? 45 : quiet(i) })
-        #expect(trigger.text(clock: clock) == "Woke at 06:50 as planned")
+        #expect(trigger.text(clock: clock) == "Wie geplant um 06:50 geweckt")
     }
 
     @Test func nothingBeforeTheWindow() {
@@ -312,7 +312,7 @@ struct WakeSmartWakeTests {
         #expect(trigger.reason == .alreadyAwake)
         #expect(trigger.at == wakeTime("06:20:30"))
         #expect(trigger.evidenceAt == wakeTime("06:10"))
-        #expect(trigger.text(clock: clock) == "Already awake – moving since 06:10, 30 min before 06:50")
+        #expect(trigger.text(clock: clock) == "Schon wach – seit 06:10 in Bewegung, 30 min vor 06:50 geweckt")
     }
 
     @Test func alreadyAwakeWithoutContext() {
@@ -355,7 +355,7 @@ struct WakeSmartWakeTests {
         #expect(trigger.evidenceAt == wakeTime("06:31"))
         #expect(trigger.at == wakeTime("06:32"))
         #expect(abs((trigger.heartRateRise ?? 0) - 0.111) < 1e-9)
-        #expect(trigger.text(clock: clock) == "Light sleep – your heart rate rose 11% at 06:31, 18 min before 06:50")
+        #expect(trigger.text(clock: clock) == "Leichter Schlaf – Herzfrequenz ab 06:31 um 11 % gestiegen, 18 min vor 06:50 geweckt")
     }
 
     @Test func briefHeartRateSpikeOrSmallRiseDoesNotWake() {
@@ -491,6 +491,16 @@ struct WakeSmartWakeTests {
         #expect(fromRing.windowStart == ExchangeDate.parse("2026-11-23T06:20:00+01:00")!)
         #expect(fromRing.latest == smart.latest)
     }
+    @Test func reasonTitlesAndRingAtTheWakeTime() {
+        #expect(SmartWakeReason.movement.title == "Leichter Schlaf")
+        #expect(SmartWakeReason.heartRate.title == "Leichter Schlaf")
+        #expect(SmartWakeReason.alreadyAwake.title == "Schon wach")
+        #expect(SmartWakeReason.latest.title == "Aufwachzeit")
+        // Evidence seen but the ring came at the wake time itself (a record from another build).
+        let late = SmartWakeTrigger(reason: .movement, at: latest, evidenceAt: wakeTime("06:49:30"),
+                                    windowStart: wakeTime("06:20"), latest: latest)
+        #expect(late.text(clock: clock) == "Leichter Schlaf – Bewegung um 06:49, kurz vor 06:50 geweckt")
+    }
 }
 
 @Suite("Alarm planner")
@@ -517,8 +527,8 @@ struct WakeAlarmPlannerTests {
         #expect(backup.id == "serena.alarm.2026-11-23.phone-backup")
         #expect(backup.at == at("2026-11-23T06:50"))
         #expect(next.backupAt == at("2026-11-23T06:50"))
-        #expect(next.text(now: sundayEvening, clock: clock) == "Tomorrow 06:45 · smart from 06:20")
-        #expect(AlarmPlanner.comingText(settings: settings, now: sundayEvening, clock: clock) == "Tomorrow 06:45 · smart from 06:20")
+        #expect(next.text(now: sundayEvening, clock: clock) == "Morgen um 06:45 · Weckfenster ab 06:20")
+        #expect(AlarmPlanner.comingText(settings: settings, now: sundayEvening, clock: clock) == "Morgen um 06:45 · Weckfenster ab 06:20")
     }
 
     @Test func devicesDecideTheRings() throws {
@@ -526,7 +536,7 @@ struct WakeAlarmPlannerTests {
         settings.alarmDevices = .phone
         let phone = try #require(AlarmPlanner.occurrence("2026-11-23", settings: settings, clock: clock))
         #expect(phone.rings.map(\.id) == ["serena.alarm.2026-11-23.phone"])
-        #expect(phone.text(now: sundayEvening, clock: clock) == "Tomorrow 06:45 · smart from 06:15")
+        #expect(phone.text(now: sundayEvening, clock: clock) == "Morgen um 06:45 · Weckfenster ab 06:15")
         #expect(phone.ring(on: .watch) == nil)
 
         settings.alarmDevices = .both
@@ -541,7 +551,7 @@ struct WakeAlarmPlannerTests {
         let plain = try #require(AlarmPlanner.occurrence("2026-11-23", settings: settings, clock: clock))
         #expect(plain.smartWindowStart == nil)
         #expect(plain.rings.count == 1)
-        #expect(plain.text(now: sundayEvening, clock: clock) == "Tomorrow 06:45")
+        #expect(plain.text(now: sundayEvening, clock: clock) == "Morgen um 06:45")
     }
 
     @Test func backupDelayFollowsTheSettings() throws {
@@ -559,8 +569,8 @@ struct WakeAlarmPlannerTests {
         let settings = SerenaSettings()
         let friday = at("2026-11-27T20:00")
         #expect(AlarmPlanner.comingWakeDay(settings: settings, now: friday, clock: clock) == "2026-11-28")
-        #expect(AlarmPlanner.comingText(settings: settings, now: friday, clock: clock) == "No alarm tomorrow")
-        #expect(AlarmPlanner.nextAlarmText(settings: settings, now: friday, clock: clock) == "Monday 06:45 · smart from 06:20")
+        #expect(AlarmPlanner.comingText(settings: settings, now: friday, clock: clock) == "Morgen kein Wecker")
+        #expect(AlarmPlanner.nextAlarmText(settings: settings, now: friday, clock: clock) == "Montag um 06:45 · Weckfenster ab 06:20")
     }
 
     @Test func weekAndUpcoming() {
@@ -570,9 +580,9 @@ struct WakeAlarmPlannerTests {
                                         "2026-11-28", "2026-11-29"])
         #expect(week.map { $0.occurrence != nil } == [true, true, true, true, true, false, false])
         let texts = week.map { AlarmPlanner.text($0, now: sundayEvening, clock: clock) }
-        #expect(texts[1] == "Tuesday 06:45 · smart from 06:20")
-        #expect(texts[5] == "No alarm on Saturday")
-        #expect(texts[6] == "No alarm on Sun 29 Nov")
+        #expect(texts[1] == "Dienstag um 06:45 · Weckfenster ab 06:20")
+        #expect(texts[5] == "Am Samstag kein Wecker")
+        #expect(texts[6] == "Am So., 29. Nov. kein Wecker")
         let upcoming = AlarmPlanner.upcoming(settings: settings, now: sundayEvening, clock: clock)
         #expect(upcoming.count == 5)
         let phoneRings = AlarmPlanner.rings(on: .phone, settings: settings, now: sundayEvening, clock: clock)
@@ -587,7 +597,7 @@ struct WakeAlarmPlannerTests {
         let night = at("2026-11-23T01:00")
         let next = try #require(AlarmPlanner.nextAlarm(settings: settings, now: night, clock: clock))
         #expect(next.wakeDay == "2026-11-23")
-        #expect(next.text(now: night, clock: clock) == "Today 06:45 · smart from 06:20")
+        #expect(next.text(now: night, clock: clock) == "Heute um 06:45 · Weckfenster ab 06:20")
         // After the wake time it's Tuesday's.
         let morning = at("2026-11-23T07:30")
         #expect(AlarmPlanner.nextAlarm(settings: settings, now: morning, clock: clock)?.wakeDay == "2026-11-24")
@@ -601,7 +611,7 @@ struct WakeAlarmPlannerTests {
             return d
         }
         #expect(AlarmPlanner.nextAlarm(settings: settings, now: sundayEvening, clock: clock) == nil)
-        #expect(AlarmPlanner.nextAlarmText(settings: settings, now: sundayEvening, clock: clock) == "No alarm in the next 7 days")
+        #expect(AlarmPlanner.nextAlarmText(settings: settings, now: sundayEvening, clock: clock) == "In den nächsten 7 Tagen kein Wecker")
         #expect(AlarmPlanner.skipNext(in: settings, now: sundayEvening, clock: clock) == settings)
     }
 
@@ -610,7 +620,7 @@ struct WakeAlarmPlannerTests {
         let skipped = AlarmPlanner.skipNext(in: settings, now: sundayEvening, clock: clock)
         #expect(skipped.overrides == [AlarmOverride(wakeDay: "2026-11-23", skip: true)])
         #expect(skipped.modifiedAt == sundayEvening)
-        #expect(AlarmPlanner.comingText(settings: skipped, now: sundayEvening, clock: clock) == "No alarm tomorrow – skipped")
+        #expect(AlarmPlanner.comingText(settings: skipped, now: sundayEvening, clock: clock) == "Morgen kein Wecker – übersprungen")
         #expect(AlarmPlanner.day("2026-11-23", settings: skipped, clock: clock).isSkipped)
         #expect(AlarmPlanner.nextAlarm(settings: skipped, now: sundayEvening, clock: clock)?.wakeDay == "2026-11-24")
 
@@ -641,7 +651,7 @@ struct WakeAlarmPlannerTests {
         let first = AlarmPlanner.snooze(monday, at: at("2026-11-23T06:41"), clock: clock)
         #expect(first.until == at("2026-11-23T06:50"))
         #expect(first.count == 1)
-        #expect(first.text == "Snoozed until 06:50")
+        #expect(first.text == "Schlummern bis 06:50")
         #expect(first.rings.map(\.id) == ["serena.alarm.2026-11-23.snooze1.watch", "serena.alarm.2026-11-23.snooze1.phone-backup"])
         #expect(first.rings.map(\.at) == [at("2026-11-23T06:50"), at("2026-11-23T06:55")])
         let second = AlarmPlanner.snooze(monday, at: at("2026-11-23T06:50"), count: 2, clock: clock)
@@ -720,7 +730,13 @@ struct WakeAlarmPlannerTests {
 
     @Test func oddDaysAndMinutes() {
         #expect(AlarmPlanner.relativeDay("garbage", now: sundayEvening, clock: clock) == "garbage")
-        #expect(AlarmPlanner.relativeDay("2026-11-21", now: sundayEvening, clock: clock) == "Sat 21 Nov")
+        #expect(AlarmPlanner.relativeDay("2026-11-21", now: sundayEvening, clock: clock) == "Sa., 21. Nov.")
+        // Austrian month names, no dot where the name is short anyway.
+        #expect(AlarmPlanner.relativeDay("2027-01-04", now: sundayEvening, clock: clock) == "Mo., 4. Jän.")
+        #expect(AlarmPlanner.relativeDay("2027-03-03", now: sundayEvening, clock: clock) == "Mi., 3. März")
+        #expect(AlarmPlanner.relativeDay("2027-05-01", now: sundayEvening, clock: clock) == "Sa., 1. Mai")
+        #expect(AlarmPlanner.relativeDay("2026-11-22", now: sundayEvening, clock: clock) == "Heute")
+        #expect(AlarmPlanner.relativeDay("2026-11-27", now: sundayEvening, clock: clock) == "Freitag")
         #expect(AlarmPlanner.wakeDate(day: "2026-11-23", minutes: .max, clock: clock) == nil)
         #expect(AlarmPlanner.wakeDate(day: "2026-11-23", minutes: .min, clock: clock) == nil)
         var settings = SerenaSettings()

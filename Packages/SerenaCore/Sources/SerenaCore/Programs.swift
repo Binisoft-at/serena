@@ -18,13 +18,13 @@ public enum ProgramCategory: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .sleep: "Sleep"
-        case .recovery: "Recovery"
-        case .jetLag: "Jet lag"
-        case .shiftWork: "Shift work"
-        case .performance: "Performance"
-        case .windDown: "Wind-down"
-        case .custom: "Your own"
+        case .sleep: "Schlaf"
+        case .recovery: "Erholung"
+        case .jetLag: "Jetlag"
+        case .shiftWork: "Schichtarbeit"
+        case .performance: "Leistung"
+        case .windDown: "Abendroutine"
+        case .custom: "Eigenes"
         }
     }
 

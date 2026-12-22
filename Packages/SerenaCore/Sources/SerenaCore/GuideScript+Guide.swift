@@ -14,12 +14,12 @@ public enum GuideKind: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .windDown: "Wind-down"
-        case .sleepStory: "Sleep story"
-        case .breathing: "Breathing"
-        case .bodyScan: "Body scan"
-        case .morning: "Morning"
-        case .nap: "Nap"
+        case .windDown: "Abendroutine"
+        case .sleepStory: "Einschlafgeschichte"
+        case .breathing: "Atemübung"
+        case .bodyScan: "Body-Scan"
+        case .morning: "Morgen"
+        case .nap: "Nickerchen"
         }
     }
 
@@ -67,13 +67,13 @@ public enum GuideAmbience: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .rain: "Rain"
-        case .ocean: "Ocean"
-        case .brownNoise: "Brown noise"
-        case .pinkNoise: "Pink noise"
-        case .forest: "Forest"
-        case .fire: "Fireplace"
-        case .none: "None"
+        case .rain: "Regen"
+        case .ocean: "Meer"
+        case .brownNoise: "Braunes Rauschen"
+        case .pinkNoise: "Rosa Rauschen"
+        case .forest: "Wald"
+        case .fire: "Kaminfeuer"
+        case .none: "Ohne"
         }
     }
 

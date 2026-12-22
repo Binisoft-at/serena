@@ -131,11 +131,11 @@ public struct AlarmOccurrence: Codable, Equatable, Sendable, Identifiable {
         rings.first { $0.device == device && $0.role != .backup } ?? rings.first { $0.device == device }
     }
 
-    /// "Tomorrow 06:45 · smart from 06:20".
+    /// "Morgen um 06:45 · Weckfenster ab 06:20".
     public func text(now: Date, clock: DayClock) -> String {
-        var text = AlarmPlanner.relativeDay(wakeDay, now: now, clock: clock) + " " + ClockMinutes.text(wakeMinutes)
+        var text = AlarmPlanner.relativeDay(wakeDay, now: now, clock: clock) + " um " + ClockMinutes.text(wakeMinutes)
         if let smart = smartWindowStart {
-            text += " · smart from " + ClockMinutes.text(clock.minutesAfterMidnight(smart))
+            text += " · Weckfenster ab " + ClockMinutes.text(clock.minutesAfterMidnight(smart))
         }
         return text
     }
@@ -169,7 +169,7 @@ public struct AlarmSnooze: Codable, Equatable, Sendable {
     public var count: Int
     /// The rings that replace the stopped ones (new ids per snooze, so a late cancel can't hit the next one).
     public var rings: [AlarmRing]
-    /// "Snoozed until 06:59".
+    /// "Schlummern bis 06:59".
     public var text: String
 
     public init(until: Date, count: Int, rings: [AlarmRing], text: String) {
@@ -363,7 +363,7 @@ public enum AlarmPlanner {
             break
         }
         return AlarmSnooze(until: until, count: max(1, count), rings: rings,
-                           text: "Snoozed until " + ClockMinutes.text(clock.minutesAfterMidnight(until)))
+                           text: "Schlummern bis " + ClockMinutes.text(clock.minutesAfterMidnight(until)))
     }
 
     // MARK: One-off changes (each returns new settings)
@@ -416,32 +416,29 @@ public enum AlarmPlanner {
 
     // MARK: Texts
 
-    /// "Today", "Tomorrow", "Saturday" (within the coming 6 days), else "Mon 30 Nov"; a text that isn't a day
-    /// comes back unchanged.
+    /// "Heute", "Morgen", "Samstag" (within the coming 6 days), else "Mo., 30. Nov." (`SerenaFormat.dayTitle`,
+    /// Austrian month abbreviations: "Jän.", "März", "Mai", "Juni", "Juli"); a text that isn't a day comes back unchanged.
     public static func relativeDay(_ wakeDay: String, now: Date, clock: DayClock) -> String {
         guard BinisoftExchange.isDay(wakeDay) else { return wakeDay }
         let offset = clock.daysBetween(clock.day(now), wakeDay)
         let weekday = clock.weekday(wakeDay)
         switch offset {
-        case 0: return "Today"
-        case 1: return "Tomorrow"
+        case 0: return "Heute"
+        case 1: return "Morgen"
         case 2...6: return ScheduleDay.weekdayNames[weekday - 1]
-        default:
-            let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-            let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-            let parts = wakeDay.split(separator: "-").compactMap { Int($0) }
-            guard parts.count == 3, (1...12).contains(parts[1]) else { return wakeDay }
-            return "\(days[weekday - 1]) \(parts[2]) \(months[parts[1] - 1])"
+        default: return SerenaFormat.dayTitle(wakeDay, clock: clock)
         }
     }
 
-    /// One morning: "Tomorrow 06:45 · smart from 06:20", "No alarm tomorrow", "No alarm on Saturday – skipped".
+    /// One morning: "Morgen um 06:45 · Weckfenster ab 06:20", "Morgen kein Wecker", "Am Samstag kein Wecker –
+    /// übersprungen", "Am So., 29. Nov. kein Wecker".
     public static func text(_ day: AlarmDay, now: Date, clock: DayClock) -> String {
         if let occurrence = day.occurrence { return occurrence.text(now: now, clock: clock) }
         let offset = clock.daysBetween(clock.day(now), day.wakeDay)
         let relative = relativeDay(day.wakeDay, now: now, clock: clock)
-        let phrase = offset == 0 || offset == 1 ? relative.lowercased() : "on " + relative
-        return "No alarm " + phrase + (day.isSkipped ? " – skipped" : "")
+        // "Heute" / "Morgen" stand alone; weekdays and dates take "Am".
+        let when = offset == 0 || offset == 1 ? relative : "Am " + relative
+        return when + " kein Wecker" + (day.isSkipped ? " – übersprungen" : "")
     }
 
     /// The coming morning, for the home screen and widgets.
@@ -450,11 +447,12 @@ public enum AlarmPlanner {
         return text(day(wakeDay, settings: settings, clock: clock), now: now, clock: clock)
     }
 
-    /// The next alarm, whenever it is: "Monday 06:45 · smart from 06:20", or "No alarm in the next 7 days".
+    /// The next alarm, whenever it is: "Montag um 06:45 · Weckfenster ab 06:20", or "In den nächsten 7 Tagen kein
+    /// Wecker".
     public static func nextAlarmText(settings: SerenaSettings, now: Date, clock: DayClock) -> String {
         guard let next = nextAlarm(settings: settings, now: now, clock: clock),
               clock.daysBetween(clock.day(now), next.wakeDay) <= horizonDays else {
-            return "No alarm in the next \(horizonDays) days"
+            return "In den nächsten \(horizonDays) Tagen kein Wecker"
         }
         return next.text(now: now, clock: clock)
     }

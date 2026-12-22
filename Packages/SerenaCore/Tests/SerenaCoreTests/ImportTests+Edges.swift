@@ -24,14 +24,14 @@ struct ImportEdgeValueTests {
         """
         let plan = kit.importing(csv)
         let byRow = Dictionary(grouping: plan.issues, by: \.row).mapValues { $0.map(\.message) }
-        #expect(byRow[2] == ["quality 1e30 is outside 1–5 – set to 5", "energy -1e30 is outside 1–5 – set to 1"])
-        #expect(byRow[3] == ["awake_min \"1e30\" is not a number of minutes (0–720)"])
-        #expect(byRow[4] == ["snooze_min: \"1e30\" is not a number of minutes"])
-        #expect(byRow[5] == ["sleep_goal_min: \"1e300h\" is not a duration (minutes, 7.5h or 7:30)"])
-        #expect(byRow[6] == ["days \"1e30\" is not a number of days (1–365) – ignored"])
-        #expect(byRow[7] == ["day \"1e30\" is not a day number (1–365)"])
-        #expect(byRow[8] == ["shift_min \"1e30\" must be minutes between -240 and 240 – ignored"])
-        #expect(byRow[9] == ["duration_min \"1e30\" is not 1–180 minutes – ignored"])
+        #expect(byRow[2] == ["quality 1e30 liegt außerhalb von 1–5 – auf 5 gesetzt", "energy -1e30 liegt außerhalb von 1–5 – auf 1 gesetzt"])
+        #expect(byRow[3] == ["awake_min „1e30“ ist keine Minutenzahl (0–720)"])
+        #expect(byRow[4] == ["snooze_min: „1e30“ ist keine Minutenzahl"])
+        #expect(byRow[5] == ["sleep_goal_min: „1e300h“ ist keine Dauer (Minuten, 7.5h oder 7:30)"])
+        #expect(byRow[6] == ["days „1e30“ ist keine Anzahl von Tagen (1–365) – ignoriert"])
+        #expect(byRow[7] == ["day „1e30“ ist keine Tagesnummer (1–365)"])
+        #expect(byRow[8] == ["shift_min „1e30“ muss eine Minutenzahl zwischen -240 und 240 sein – ignoriert"])
+        #expect(byRow[9] == ["duration_min „1e30“ liegt nicht bei 1–180 Minuten – ignoriert"])
         #expect(plan.nights.entries.first?.record.quality == 5)
         #expect(plan.nights.entries.first?.record.energy == 1)
         #expect(SerenaValue.int("1e30") == nil)
@@ -123,8 +123,8 @@ struct ImportEdgeValueTests {
         """
         let plan = kit.importing(csv)
         #expect(plan.issues.map(\.text) == [
-            "Row 4: quality 9 is outside 1–5 – set to 5",
-            "Row 5: wake_day \"bad-date\" is not a date – write YYYY-MM-DD",
+            "Zeile 4: quality 9 liegt außerhalb von 1–5 – auf 5 gesetzt",
+            "Zeile 5: wake_day „bad-date“ ist kein Datum – schreib JJJJ-MM-TT",
         ])
         #expect(plan.nights.entries.first?.record.note == "Line one\nline two")
         #expect(plan.rowCount == 3)
@@ -206,7 +206,7 @@ struct ImportEdgeValueTests {
         var settings = SerenaSettings()
         #expect(settings.apply(SettingEntry(key: "smart_window_min", value: "45")) == nil)
         #expect(settings.smartWindowMinutes == 45)
-        #expect(settings.apply(SettingEntry(key: "smart_window_min", value: "60")) == "smart_window_min must be 0–45 minutes")
+        #expect(settings.apply(SettingEntry(key: "smart_window_min", value: "60")) == "smart_window_min muss zwischen 0 und 45 Minuten liegen")
         #expect(settings.smartWindowMinutes == 45)
     }
 }
@@ -232,7 +232,7 @@ struct ImportEdgeKeyTests {
 
     @Test func theSameProblemTwiceInOneRowIsListedOnce() {
         let plan = kit.importing("type,key,title,text\nguide,odd,Odd,Hello. [laugh] There. [laugh] [sigh]\n")
-        #expect(plan.warnings.map(\.message) == ["Unknown marker [laugh] – left out", "Unknown marker [sigh] – left out"])
+        #expect(plan.warnings.map(\.message) == ["Unbekannte Markierung [laugh] – weggelassen", "Unbekannte Markierung [sigh] – weggelassen"])
         #expect(Set(plan.issues.map(\.id)).count == plan.issues.count)
         // The preview may be built in the background and handed to the UI.
         let sendable: any Sendable = plan
@@ -268,8 +268,8 @@ struct ImportEdgeKeyTests {
         let plan = kit.importing(csv)
         #expect(plan.errors.isEmpty)
         #expect(plan.warnings.map(\.text) == [
-            "Row 3: day 1's bedtime 00:30 and day 2's wake-up 06:00 leave 5 h 30 min in bed – plan at least 7 hours",
-            "Row 6: day 4's bedtime 08:00 and day 5's wake-up 07:30 don't leave any time in bed",
+            "Zeile 3: Schlafenszeit 00:30 an Tag 1 und Aufwachzeit 06:00 an Tag 2 lassen nur 5 h 30 min im Bett – plane mindestens 7 Stunden",
+            "Zeile 6: Schlafenszeit 08:00 an Tag 4 und Aufwachzeit 07:30 an Tag 5 lassen keine Zeit im Bett",
         ])
         #expect(plan.programs.creates == 1)
     }

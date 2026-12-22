@@ -204,8 +204,8 @@ Setting keys (weekday keys name the MORNING of waking up: wake.mon is Monday's w
 - Nothing else goes in square brackets: no stage directions, no emojis, no markdown, no headings.
 
 ## What Serena already has (reuse these keys exactly)
-- Built-in habits: wind_down (Wind-down routine), in_bed_on_time (In bed on time), sleep_goal (Sleep goal reached), consistent_wake (Up on time), screens_off (Screens off an hour before bed), no_late_caffeine (No caffeine after 2 pm), no_alcohol (No alcohol), morning_light (Morning daylight), cool_dark_room (Cool, dark bedroom)
-- Built-in guides: body-scan-sleep (Body scan for sleep), breathing-478 (4-7-8 breathing), morning-wake-up (Morning wake-up), gentle-wind-down (Gentle wind-down)
+- Built-in habits: wind_down (Abendroutine), in_bed_on_time (Rechtzeitig im Bett), sleep_goal (Schlafziel erreicht), consistent_wake (Pünktlich aufgestanden), screens_off (Bildschirmfreie Stunde vor dem Schlafen), no_late_caffeine (Kein Koffein nach 14 Uhr), no_alcohol (Kein Alkohol), morning_light (Tageslicht am Morgen), cool_dark_room (Kühles, dunkles Schlafzimmer)
+- Built-in guides: body-scan-sleep (Body-Scan zum Einschlafen), breathing-478 (4-7-8-Atmung), morning-wake-up (Sanft in den Morgen), gentle-wind-down (Sanfte Abendroutine)
 - Built-in programs (don't copy their keys): reset-rhythm, wind-down-better, jet-lag-east
 
 ## Example (shortened – a real program has a program_day row for every day)
@@ -275,8 +275,8 @@ type,key,title,kind,voice,ambience,duration_min,text
 9. One guide per row; for several guides write several rows with different keys. voice: leave empty for my default voice, apple for an Apple voice, or the ElevenLabs voice id I give you.
 
 ## What Serena already has (reuse these keys exactly)
-- Built-in habits: wind_down (Wind-down routine), in_bed_on_time (In bed on time), sleep_goal (Sleep goal reached), consistent_wake (Up on time), screens_off (Screens off an hour before bed), no_late_caffeine (No caffeine after 2 pm), no_alcohol (No alcohol), morning_light (Morning daylight), cool_dark_room (Cool, dark bedroom)
-- Built-in guides: body-scan-sleep (Body scan for sleep), breathing-478 (4-7-8 breathing), morning-wake-up (Morning wake-up), gentle-wind-down (Gentle wind-down)
+- Built-in habits: wind_down (Abendroutine), in_bed_on_time (Rechtzeitig im Bett), sleep_goal (Schlafziel erreicht), consistent_wake (Pünktlich aufgestanden), screens_off (Bildschirmfreie Stunde vor dem Schlafen), no_late_caffeine (Kein Koffein nach 14 Uhr), no_alcohol (Kein Alkohol), morning_light (Tageslicht am Morgen), cool_dark_room (Kühles, dunkles Schlafzimmer)
+- Built-in guides: body-scan-sleep (Body-Scan zum Einschlafen), breathing-478 (4-7-8-Atmung), morning-wake-up (Sanft in den Morgen), gentle-wind-down (Sanfte Abendroutine)
 
 ## Example
 ```csv

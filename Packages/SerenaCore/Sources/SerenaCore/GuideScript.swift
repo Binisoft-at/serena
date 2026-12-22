@@ -18,9 +18,9 @@ public enum BreathPhase: String, Codable, Sendable, CaseIterable {
     /// What a voice or caption says at the start of the phase.
     public var cue: String {
         switch self {
-        case .inhale: "Breathe in"
-        case .holdIn, .holdOut: "Hold"
-        case .exhale: "Breathe out"
+        case .inhale: "Einatmen"
+        case .holdIn, .holdOut: "Halten"
+        case .exhale: "Ausatmen"
         }
     }
 }
@@ -198,13 +198,13 @@ public enum GuideScript {
                 speak(text)
             case .marker(let inner):
                 guard let marker = marker(inner) else {
-                    warnings.append("Unknown marker [\(inner)] – left out")
+                    warnings.append("Unbekannte Markierung [\(inner)] – weggelassen")
                     continue
                 }
                 switch marker {
                 case .pause(let seconds):
                     if seconds > maxPauseSeconds {
-                        warnings.append("[\(inner)] is longer than 10 minutes – shortened")
+                        warnings.append("[\(inner)] ist länger als 10 Minuten – gekürzt")
                     }
                     let length = min(seconds, maxPauseSeconds)
                     if case .pause? = steps.last?.action {
@@ -215,7 +215,7 @@ public enum GuideScript {
                     }
                 case .breathe(var pattern):
                     if pattern.totalSeconds > maxBreathingSeconds {
-                        warnings.append("[\(inner)] is longer than 30 minutes – fewer rounds")
+                        warnings.append("[\(inner)] dauert länger als 30 Minuten – weniger Runden")
                         pattern.cycles = max(1, Int(maxBreathingSeconds / max(1, pattern.cycleSeconds)))
                     }
                     for cycle in 1...max(1, pattern.cycles) {

@@ -52,7 +52,7 @@ struct ImportGuideScriptTests {
         #expect(GuideScript.breathPattern("in 4 hold 7 out 8 4 times")?.cycles == 4)
         #expect(GuideScript.breathPattern("slowly please") == nil)
         let odd = GuideScript.timeline("[pause] Hello [laugh] there. [ambience jungle]")
-        #expect(odd.warnings == ["Unknown marker [laugh] – left out", "Unknown marker [ambience jungle] – left out"])
+        #expect(odd.warnings == ["Unbekannte Markierung [laugh] – weggelassen", "Unbekannte Markierung [ambience jungle] – weggelassen"])
         #expect(odd.steps.first?.action == .pause)
         #expect(abs((odd.steps.first?.duration ?? 0) - GuideScript.defaultPauseSeconds) < 0.001)
         let long = GuideScript.timeline("[pause 20m]")
@@ -265,8 +265,8 @@ struct ImportProgramTests {
         let short = try #require(plan.programs.entries.first { $0.key == "short-one" }?.record)
         #expect(short.length == 3)
         #expect(plan.warnings.map(\.message) == [
-            "day 3 is after the program's 2 days – the program now has 3 days",
-            "no program row for \"brand-new\" – created it with the key as its title",
+            "Tag 3 liegt nach dem Ende des Programms (2 Tage) – das Programm hat jetzt 3 Tage",
+            "Keine program-Zeile für „brand-new“ – mit dem key als Titel angelegt",
         ])
     }
 
@@ -317,7 +317,7 @@ struct ImportPromptTests {
         #expect(programText.contains("at most 15–30 minutes per day"))
         #expect(programText.contains("category health"))
         #expect(programText.contains("### program_day"))
-        #expect(programText.contains("body-scan-sleep (Body scan for sleep)"))
+        #expect(programText.contains("body-scan-sleep (Body-Scan zum Einschlafen)"))
         #expect(programText.hasSuffix("how many days the program should have:)\n"))
 
         let guideText = AIPrompts.text(.writeGuide, context: AIPromptContext(language: "German"))
@@ -332,8 +332,8 @@ struct ImportPromptTests {
         let records = SerenaRecords(routines: [routine], programs: [BuiltInPrograms.windDownBetter])
         let context = AIPromptContext(records: records, today: "2026-11-22")
         let text = AIPrompts.buildProgram(context: context)
-        #expect(text.contains("My schedule (weekday = the morning): Mo up 06:45, bed 22:30;"))
-        #expect(text.contains("Sa up 08:00, bed 23:30 (no alarm)"))
+        #expect(text.contains("My schedule (weekday = the morning): mon up 06:45, bed 22:30;"))
+        #expect(text.contains("sat up 08:00, bed 23:30 (no alarm)"))
         #expect(text.contains("My sleep goal: 8 hours"))
         #expect(text.contains("\(routine.ref) (Evening journal)"))
         #expect(text.contains("- Today: 2026-11-22"))

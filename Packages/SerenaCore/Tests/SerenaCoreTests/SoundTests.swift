@@ -114,7 +114,24 @@ struct SoundNightTests {
         #expect(report.snoreScore == 23)
         #expect(report.snoreLevel == .mild)
         #expect(report.mainSnoreIntensity == .loud)
-        #expect(report.summaryText == "Snoring 5 min (8%), mostly loud · 1× talking · 1× coughing · 2 loud noises")
+        #expect(report.summaryText == "Schnarchen 5 min (8 %), meist laut · 1× Sprechen · 1× Husten · 2 laute Geräusche")
+    }
+
+    @Test func titlesAndSummaryInGerman() {
+        #expect(NightSoundKind.allCases.map(\.title) == ["Schnarchen", "Husten", "Sprechen", "Lautes Geräusch",
+                                                          "Andere Geräusche"])
+        #expect(SnoreIntensity.allCases.map(\.title) == ["Leicht", "Laut", "Sehr laut"])
+        #expect([0, 5, 20, 40, 80].map { SnoreLevel(score: $0).title }
+            == ["Kein Schnarchen", "Kaum Schnarchen", "Etwas Schnarchen", "Mäßiges Schnarchen", "Starkes Schnarchen"])
+        // One loud noise is singular.
+        let start = SoundNightFixture.start
+        let door = NightSoundEvent(kind: .loudNoise, label: "", start: start.addingTimeInterval(60),
+                                   end: start.addingTimeInterval(61))
+        let night = NightSoundReport(start: start, end: SoundNightFixture.end, recordedMinutes: 60, events: [door],
+                                     snoreMinutes: 0, snorePercent: 0, lightSnoreMinutes: 0, loudSnoreMinutes: 0,
+                                     epicSnoreMinutes: 0, snoreScore: 0, noiseFloorDBFS: nil, leqDBFS: nil, loudest: [],
+                                     bins: [], clipEventIDs: [])
+        #expect(night.summaryText == "1 lautes Geräusch")
     }
 
     @Test func snoreScoreScale() {
@@ -242,6 +259,7 @@ struct SoundNightTests {
         #expect(night.snorePercent > 99)
         #expect(night.snoreScore > 95)
         #expect(night.snoreLevel == .heavy)
+        #expect(night.summaryText == "Schnarchen 2 h (100 %), meist sehr laut")
         #expect(night.bins.count == 24)
         #expect(night.loudest.count == 1)
     }
@@ -372,7 +390,7 @@ struct SoundNightTests {
         #expect(empty.loudest.isEmpty)
         #expect(empty.bins.count == 12)
         #expect(empty.bins.allSatisfy { $0.leqDBFS == nil })
-        #expect(empty.summaryText == "A quiet night")
+        #expect(empty.summaryText == "Eine ruhige Nacht")
     }
 
     @Test func reportIsCodableAndLenient() throws {

@@ -64,7 +64,13 @@ struct NightStoryTests {
         let factors = Set(ratings.map(\.factor))
         #expect(factors.isSuperset(of: [.timeAsleep, .heartRateDip, .rem, .deep, .efficiency, .continuity]))
         #expect(ratings.first { $0.factor == .heartRateDip }?.rating == .excellent)
-        #expect(ratings.first { $0.factor == .timeAsleep }?.typicalText != nil)
+        #expect(ratings.first { $0.factor == .timeAsleep }?.typicalText?.hasPrefix("Sonst 7 h 30 min") == true)
+        let continuity = try #require(ratings.first { $0.factor == .continuity })
+        #expect(continuity.valueText == "1 Wachphase · 6 min wach")
+        #expect(continuity.explanation == "Gut durchgeschlafen: 1 Wachphase, 6 min wach.")
+        #expect(continuity.typicalText == "Sonst 6 min – 6 min wach")
+        #expect(NightFactor.latency.title == "Einschlafzeit")
+        #expect(Rating.fair.title == "Mittel")
         #expect(Rating(score: 86) == .excellent)
         #expect(Rating(score: 50) == .fair)
         #expect(Rating(score: 49.9) == .poor)
@@ -79,9 +85,9 @@ struct NightStoryTests {
         let night = try #require(analysis.nights["2026-11-21"])
         let story = NightStory.write(for: night, history: Array(analysis.nights.values), clock: nsClock)
         #expect(story.mood == .great)
-        #expect(story.headline == "A standout night" || story.headline.contains("strong"))
-        #expect(story.body.contains("up"))
-        #expect(story.body.contains("Deep sleep stood out"))
+        #expect(story.headline == "Eine herausragende Nacht" || story.headline.contains("starke"))
+        #expect(story.body.contains("mehr als in der Nacht davor"))
+        #expect(story.body.contains("Dein Tiefschlaf stach mit"))
     }
 
     @Test func shortBrokenNightIsCalledThat() throws {
@@ -93,12 +99,12 @@ struct NightStoryTests {
         let night = try #require(analysis.nights["2026-11-21"])
         let story = NightStory.write(for: night, history: Array(analysis.nights.values),
                                      context: NightStory.Context(log: log, exerciseMinutes: 60), clock: nsClock)
-        #expect(story.headline == "Short night, broken sleep")
+        #expect(story.headline == "Kurze Nacht, unruhiger Schlaf")
         #expect(story.mood == .tough)
-        #expect(story.body.contains("short of"))
-        #expect(story.body.contains("7 times"))
-        #expect(story.body.contains("alcohol"))
-        #expect(story.body.contains("training"))
+        #expect(story.body.contains("weniger als die"))
+        #expect(story.body.contains("7-mal aufgewacht"))
+        #expect(story.body.contains("Alkohol"))
+        #expect(story.body.contains("Training gestern (1 h)"))
     }
 
     @Test func debtClosesTheStoryWithTonightsLightsOut() throws {
@@ -109,8 +115,8 @@ struct NightStoryTests {
         let lightsOut = nsClock.date(day: "2026-11-21", minutes: 22 * 60 + 30)!
         let story = NightStory.write(for: night, history: Array(analysis.nights.values),
                                      context: NightStory.Context(tonightLightsOut: lightsOut), clock: nsClock)
-        #expect(story.body.contains("sleep bank"))
-        #expect(story.body.contains("22:30"))
+        #expect(story.body.contains("Schlafkonto"))
+        #expect(story.body.contains("spätestens um 22:30"))
     }
 
     @Test func typicalRangeIsTheMiddleHalf() throws {
@@ -121,13 +127,32 @@ struct NightStoryTests {
 
     @Test func formatsLikePeopleSayIt() {
         #expect(SerenaFormat.duration(477) == "7 h 57 min")
-        #expect(SerenaFormat.short(477) == "7h 57m")
+        #expect(SerenaFormat.duration(480) == "8 h")
+        #expect(SerenaFormat.duration(45) == "45 min")
+        #expect(SerenaFormat.short(477) == "7h 57min")
+        #expect(SerenaFormat.short(45) == "45min")
         #expect(SerenaFormat.clockDuration(seconds: 16_463) == "4:34:23")
         #expect(SerenaFormat.signedDuration(-66) == "−1 h 6 min")
+        #expect(SerenaFormat.signedDuration(25) == "+25 min")
         #expect(SerenaFormat.clock(-66) == "22:54")
         #expect(SerenaFormat.percent(0.917) == "92 %")
-        #expect(SerenaFormat.dayTitle("2026-11-22", clock: nsClock) == "Sun 22 Nov")
-        #expect(SerenaFormat.relativeDay("2026-11-21", today: "2026-11-22", clock: nsClock) == "Yesterday")
+        #expect(SerenaFormat.percent(-0.05) == "−5 %")
+        #expect(SerenaFormat.oneDecimal(58.13) == "58,1")
+        #expect(SerenaFormat.oneDecimal(-0.34) == "−0,3")
+        #expect(SerenaFormat.oneDecimal(-0.01) == "0,0")
+        #expect(SerenaFormat.plural(1, "Nacht", "Nächte") == "1 Nacht")
+        #expect(SerenaFormat.plural(2, "Nacht", "Nächte") == "2 Nächte")
+        #expect(SerenaFormat.times(1) == "einmal")
+        #expect(SerenaFormat.times(7) == "7-mal")
+        #expect(SerenaFormat.dayTitle("2026-11-22", clock: nsClock) == "So., 22. Nov.")
+        #expect(SerenaFormat.dayTitle("2027-01-04", clock: nsClock) == "Mo., 4. Jän.")
+        #expect(SerenaFormat.dayTitle("2026-05-01", clock: nsClock) == "Fr., 1. Mai")
+        #expect(SerenaFormat.dayTitle("kein Tag", clock: nsClock) == "kein Tag")
+        #expect(SerenaFormat.relativeDay("2026-11-22", today: "2026-11-22", clock: nsClock) == "Heute")
+        #expect(SerenaFormat.relativeDay("2026-11-21", today: "2026-11-22", clock: nsClock) == "Gestern")
+        #expect(SerenaFormat.relativeDay("2026-11-22", today: "2026-11-25", clock: nsClock) == "Sonntag, 22. November")
+        #expect(SerenaFormat.relativeDay("2026-03-10", today: "2026-03-14", clock: nsClock) == "Dienstag, 10. März")
+        #expect(SerenaFormat.relativeDay("2025-01-15", today: "2026-11-22", clock: nsClock) == "15. Jänner 2025")
     }
 
     @Test func trendCardsCompareWithTheTypicalRange() throws {
@@ -143,6 +168,12 @@ struct NightStoryTests {
         #expect(asleep.samples.count == 12)
         #expect(asleep.samples.last?.day == "2026-11-21")
         #expect(asleep.valueText == "8 h 36 min")
+        #expect(asleep.status.title == "Über normal")
+        #expect(asleep.bandText?.hasPrefix("Typisch: 7 h") == true)
+        #expect(TrendMetric.sleepingHeartRate.text(58.13) == "58,1 S/min")
+        #expect(TrendMetric.efficiency.rangeText(91...94.4) == "91–94 %")
+        #expect(TrendMetric.timeAsleep.rangeText(386...450) == "6 h 26 min – 7 h 30 min")
+        #expect(TrendMetric.bedtime.rangeText(652...703) == "22:52 – 23:43")
         let deep = try #require(cards.first { $0.metric == .deep })
         #expect(deep.status == .aboveNormal)
         let wake = try #require(cards.first { $0.metric == .wakeTime })
@@ -150,6 +181,7 @@ struct NightStoryTests {
         #expect(wake.valueText == "06:45")
         let hr = try #require(cards.first { $0.metric == .sleepingHeartRate })
         #expect(hr.status == .noData)
+        #expect(hr.valueText == "Keine Daten")
     }
 
     @Test func fewNightsMeanTheRangeIsStillBeingLearned() throws {
@@ -157,6 +189,7 @@ struct NightStoryTests {
         let analysis = nsAnalysis(nights, today: "2026-11-21")
         let card = SleepTrends.card(.timeAsleep, analysis: analysis, day: "2026-11-21", clock: nsClock)
         #expect(card.status == .calibrating)
+        #expect(card.status.title == "Lernt noch")
         #expect(card.nightsToBand == 3)
     }
 

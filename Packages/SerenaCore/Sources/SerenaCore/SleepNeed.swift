@@ -16,8 +16,8 @@ public struct DayStrain: Codable, Equatable, Sendable {
     }
 }
 
-/// Tonight's sleep need, in parts the UI can explain: "8 h base + 20 min for today's training + 25 min to
-/// repay debt − 20 min nap".
+/// Tonight's sleep need, in parts the UI can explain: "8 h Grundbedarf + 20 min für dein Training heute +
+/// 25 min zum Abbau der Schlafschuld − 20 min Nickerchen".
 ///
 /// The structure is WHOOP's published one – need = baseline + strain + debt − naps – with every part
 /// computed openly here:
@@ -45,7 +45,8 @@ public struct SleepNeed: Codable, Equatable, Sendable {
     public struct Part: Codable, Equatable, Sendable, Identifiable {
         public var kind: PartKind
         public var minutes: Int
-        /// "8 h base", "20 min for today's training", "25 min to repay debt", "20 min nap".
+        /// "8 h Grundbedarf", "20 min für dein Training heute", "25 min zum Abbau der Schlafschuld",
+        /// "20 min Nickerchen".
         public var text: String
 
         public init(kind: PartKind, minutes: Int, text: String) {
@@ -86,13 +87,14 @@ public struct SleepNeed: Codable, Equatable, Sendable {
         /// One sentence on the base.
         public var explanation: String {
             if let personal = personalMinutes, personalWeight > 0 {
-                return "Your goal of \(ScoringFormat.duration(Double(goalMinutes))) blended with what you sleep on "
-                    + "\(freeNights) free days without an alarm (\(ScoringFormat.duration(Double(personal))))."
+                let days = ScoringFormat.plural(freeNights, "freien Tag", "freien Tagen")
+                return "Dein Schlafziel von \(ScoringFormat.duration(Double(goalMinutes))), kombiniert mit dem, was du "
+                    + "an \(days) ohne Wecker schläfst (\(ScoringFormat.duration(Double(personal))))."
             }
             if nightsOfData < SleepNeed.personalMinimumNights {
-                return "Your sleep goal. After two weeks of nights Serena starts to personalise it."
+                return "Dein Schlafziel. Nach zwei Wochen mit Daten beginnt Serena, es an dich anzupassen."
             }
-            return "Your sleep goal. Serena personalises it once it has seen a few free days without an alarm."
+            return "Dein Schlafziel. Sobald ein paar freie Tage ohne Wecker dabei sind, passt Serena es an dich an."
         }
     }
 
@@ -136,23 +138,26 @@ public struct SleepNeed: Codable, Equatable, Sendable {
 
     /// The base and every non-zero adjustment, in order.
     public var parts: [Part] {
-        var list = [Part(kind: .base, minutes: base.minutes, text: "\(ScoringFormat.duration(Double(base.minutes))) base")]
+        var list = [Part(kind: .base, minutes: base.minutes,
+                         text: "\(ScoringFormat.duration(Double(base.minutes))) Grundbedarf")]
         if strainMinutes > 0 {
-            let reason = strainFromExercise ? "for today's training" : "for an active day"
+            let reason = strainFromExercise ? "für dein Training heute" : "für einen aktiven Tag"
             list.append(Part(kind: .strain, minutes: strainMinutes,
                              text: "\(ScoringFormat.duration(Double(strainMinutes))) \(reason)"))
         }
         if debtPaybackMinutes > 0 {
             list.append(Part(kind: .debt, minutes: debtPaybackMinutes,
-                             text: "\(ScoringFormat.duration(Double(debtPaybackMinutes))) to repay debt"))
+                             text: "\(ScoringFormat.duration(Double(debtPaybackMinutes))) zum Abbau der Schlafschuld"))
         }
         if napMinutes > 0 {
-            list.append(Part(kind: .naps, minutes: -napMinutes, text: "\(ScoringFormat.duration(Double(napMinutes))) nap"))
+            list.append(Part(kind: .naps, minutes: -napMinutes,
+                             text: "\(ScoringFormat.duration(Double(napMinutes))) Nickerchen"))
         }
         return list
     }
 
-    /// "8 h base + 20 min for today's training + 25 min to repay debt − 20 min nap = 8 h 25 min".
+    /// "8 h Grundbedarf + 20 min für dein Training heute + 25 min zum Abbau der Schlafschuld − 20 min Nickerchen
+    /// = 8 h 25 min".
     public var summary: String {
         let list = parts
         guard list.count > 1 else { return list.first?.text ?? "" }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// One behaviour on the "What changes your sleep" board: how your sleep score differs after days with it.
+/// One behaviour on the „Was deinen Schlaf beeinflusst“ board: how your sleep score differs after days with it.
 public struct ImpactRow: Equatable, Sendable, Identifiable {
     public var factor: InsightFactor
     /// Relative difference of the sleep score with vs without, in percent (+4 = 4 % higher with it).

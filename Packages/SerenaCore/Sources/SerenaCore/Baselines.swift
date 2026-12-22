@@ -211,19 +211,35 @@ enum ScoringFormat {
         return "\(h) h \(m) min"
     }
 
-    /// 0.917 → "92%".
+    /// 0.917 → "92 %" (de_AT: space before the sign).
     static func percent(_ fraction: Double) -> String {
-        "\(Int((fraction * 100).rounded()))%"
+        "\(Int((fraction * 100).rounded())) %"
     }
 
-    /// One decimal with an explicit sign: 0.34 → "+0.3", −1.25 → "−1.3" (typographic minus).
+    /// A decimal number with a decimal comma: 14.66 → "14,7". `String(format:)` always writes a point
+    /// (POSIX), so the result is the same on Linux and Apple platforms.
+    static func decimal(_ value: Double, decimals: Int = 1) -> String {
+        String(format: "%.\(decimals)f", value).replacingOccurrences(of: ".", with: ",")
+    }
+
+    /// One decimal with an explicit sign: 0.34 → "+0,3", −1.25 → "−1,3" (typographic minus).
     static func signed(_ value: Double, decimals: Int = 1) -> String {
         let factor = pow(10, Double(decimals))
         let rounded = (value * factor).rounded() / factor
-        let body = String(format: "%.\(decimals)f", abs(rounded))
+        let body = decimal(abs(rounded), decimals: decimals)
         if rounded > 0 { return "+" + body }
         if rounded < 0 { return "−" + body }
         return body
+    }
+
+    /// A count with the right noun form: (1, "Wachphase", "Wachphasen") → "1 Wachphase", 3 → "3 Wachphasen".
+    static func plural(_ count: Int, _ one: String, _ many: String) -> String {
+        "\(count) \(count == 1 ? one : many)"
+    }
+
+    /// How often: 1 → "einmal", 2 → "2-mal".
+    static func times(_ count: Int) -> String {
+        count == 1 ? "einmal" : "\(count)-mal"
     }
 
     /// Piecewise-linear curve through `points` (x ascending); flat outside them.

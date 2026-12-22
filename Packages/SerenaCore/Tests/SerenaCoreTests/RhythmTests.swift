@@ -116,7 +116,7 @@ struct RhythmRegularityTests {
         #expect(result.onsetSpread == 0)
         #expect(result.wakeSpread == 0)
         #expect(result.usual?.midpoint == 180)
-        #expect(result.explanation.contains("100 out of 100"))
+        #expect(result.explanation.contains("100 von 100 – sehr regelmäßig"))
     }
 
     @Test func twoHourShiftEveryOtherDay() throws {
@@ -130,7 +130,7 @@ struct RhythmRegularityTests {
         #expect(result.label == .irregular)
         let spread = try #require(result.midpointSpread)
         #expect(abs(spread - (14 * 3600.0 / 13).squareRoot()) < 0.01)
-        #expect(result.explanation.contains("irregular"))
+        #expect(result.explanation.contains("– unregelmäßig."))
     }
 
     @Test func bedtimesAroundMidnightHaveASmallSpread() throws {
@@ -161,7 +161,7 @@ struct RhythmRegularityTests {
         #expect(result.sri == nil)
         #expect(result.dayPairs == 0)
         #expect(result.label == .notEnoughData)
-        #expect(result.explanation.contains("0 so far"))
+        #expect(result.explanation.contains("Bisher ist es noch keines."))
     }
 
     @Test func napsCountAsSleep() throws {
@@ -209,6 +209,19 @@ struct RhythmRegularityTests {
         #expect(RegularityLabel(sri: 69.9) == .irregular)
         #expect(RegularityLabel(sri: -40) == .irregular)
     }
+
+    @Test func explanationInGerman() {
+        let rated = SleepRegularity.explain(sri: -40, dayPairs: 13, label: .irregular, onsetSpread: 37.4, wakeSpread: 2)
+        #expect(rated.hasPrefix("Deine Regelmäßigkeit liegt bei −40 von 100 – unregelmäßig. In 30 % der Zeit"))
+        #expect(rated.contains("Deine Schlafenszeit schwankte um etwa 35 min, deine Aufwachzeit um weniger als 5 min."))
+        #expect(rated.contains("Am meisten schwankte deine Schlafenszeit."))
+        let one = SleepRegularity.explain(sri: nil, dayPairs: 1, label: .notEnoughData, onsetSpread: nil, wakeSpread: nil)
+        #expect(one == "Serena vergleicht jeden Tag mit dem folgenden und braucht für eine Bewertung mindestens "
+            + "5 Paare aufeinanderfolgender Nächte. Bisher ist es eines.")
+        let three = SleepRegularity.explain(sri: nil, dayPairs: 3, label: .notEnoughData, onsetSpread: nil, wakeSpread: nil)
+        #expect(three.hasSuffix("Bisher sind es 3."))
+        #expect(RegularityLabel.notEnoughData.title == "Noch zu wenige Nächte")
+    }
 }
 
 @Suite("Rhythm: chronotype")
@@ -240,9 +253,11 @@ struct RhythmChronotypeTests {
         #expect(type.jetLag == .high)
         #expect(type.freeOnset == 30)
         #expect(type.workOnset == 1380)
-        #expect(type.explanation.contains("05:00"))
-        #expect(type.explanation.contains("04:28"))
-        #expect(type.explanation.contains("2 h 15 min later"))
+        #expect(type.explanation.hasPrefix("An freien Tagen liegt deine Schlafmitte bei 05:00 (04:28, wenn man den "
+            + "nachgeholten Schlaf abzieht) – damit bist du ein Mischtyp."))
+        #expect(type.explanation.contains("An Arbeitstagen liegt deine Schlafmitte bei 02:45 – an freien Tagen "
+            + "schläfst du also 2 h 15 min später."))
+        #expect(type.explanation.contains("höchstens eine Stunde später aufzustehen"))
     }
 
     @Test func shorterFreeNightsNeedNoCorrection() throws {
@@ -255,6 +270,8 @@ struct RhythmChronotypeTests {
         #expect(type.correctedFreeMidSleep == 210)
         #expect(type.category == .early)
         #expect(type.jetLag == .low)
+        #expect(type.explanation.contains("damit bist du ein Frühtyp. Deine innere Uhr tickt früh"))
+        #expect(type.explanation.contains("– nur 45 min Unterschied."))
     }
 
     @Test func nightBelongsToItsWakeUpWeekday() throws {
@@ -307,7 +324,7 @@ struct RhythmChronotypeTests {
         let fallback = try #require(Chronotype.estimate(nights: alarmOnly, settings: SerenaSettings(),
                                                         endingOn: "2026-11-22", clock: data.clock))
         #expect(fallback.freeDaysUsedAlarm)
-        #expect(fallback.explanation.contains("alarm"))
+        #expect(fallback.explanation.contains("hat ein Wecker deinen Schlaf beendet"))
     }
 
     @Test func categoryBands() {
@@ -324,6 +341,12 @@ struct RhythmChronotypeTests {
         #expect(SocialJetLagLevel(minutes: 60) == .moderate)
         #expect(SocialJetLagLevel(minutes: -119) == .moderate)
         #expect(SocialJetLagLevel(minutes: 120) == .high)
+    }
+
+    @Test func germanTitles() {
+        #expect(ChronotypeCategory.allCases.map(\.title) == ["Frühtyp", "Mischtyp", "Spättyp"])
+        #expect(ChronotypeCategory.late.withArticle == "ein Spättyp")
+        #expect(SocialJetLagLevel.allCases.map(\.title) == ["Gering", "Mittel", "Hoch"])
     }
 }
 
@@ -365,7 +388,10 @@ struct RhythmEnergyTests {
 
         #expect(forecast.windDown.end == forecast.bedtime)
         #expect((21 * 60...22 * 60).contains(clockTime(forecast.windDown.start)))
-        #expect(forecast.summary(clock: data.clock).contains("dip " + ClockMinutes.text(clockTime(dip.date))))
+        let summary = forecast.summary(clock: data.clock)
+        #expect(summary.hasPrefix("Morgenmüdigkeit bis " + ClockMinutes.text(clockTime(forecast.grogginessEnds))))
+        #expect(summary.contains(" · Tief " + ClockMinutes.text(clockTime(dip.date)) + " · Zweites Hoch "))
+        #expect(summary.hasSuffix(" · Abendroutine ab " + ClockMinutes.text(clockTime(forecast.windDown.start))))
     }
 
     @Test func shortNightLowersTheDayAndLengthensGrogginess() throws {
@@ -466,8 +492,8 @@ struct RhythmBedtimeTests {
         #expect(advice.lightsOut == data.t("2026-11-21T22:35:00+01:00"))
         #expect(advice.windDownAt == data.t("2026-11-21T21:50:00+01:00"))
         #expect(advice.inBedMinutes == 495)
-        #expect(advice.summary.contains("Lights out at 22:35 gives you 8 h of sleep before 06:50"))
-        #expect(advice.summary.contains("21:50"))
+        #expect(advice.summary == "Mit Licht aus um 22:35 bekommst du 8 h Schlaf bis 06:50, 15 min zum Einschlafen "
+            + "eingerechnet. Abendroutine ab 21:50.")
     }
 
     @Test func lightsOutRoundsDownToFiveMinutes() {
@@ -516,13 +542,14 @@ struct RhythmBedtimeTests {
         #expect(monday.balanceMinutes == -60)
         #expect(monday.status == .short)
         #expect(monday.suggestedBedtime == 22 * 60 + 30)
-        #expect(monday.message.contains("Your Monday plan gives 7 h 15 min in bed for a need of 8 h"))
-        #expect(monday.message.contains("1 h short"))
-        #expect(monday.message.contains("22:30"))
+        #expect(monday.message == "Dein Plan für Montag gibt dir 7 h 15 min im Bett bei einem Schlafbedarf von 8 h. "
+            + "Mit etwa 15 min zum Einschlafen bleiben 7 h Schlaf, 1 h zu wenig. Licht aus um 22:30 würde reichen.")
 
         let tuesday = checks[1]
         #expect(tuesday.inBedMinutes == 495)
         #expect(tuesday.status == .enough)
+        #expect(tuesday.message.hasPrefix("Dein Plan für Dienstag gibt dir 8 h 15 min im Bett"))
+        #expect(tuesday.message.hasSuffix(" – das reicht, auch mit 15 min zum Einschlafen."))
 
         let saturday = checks[5]
         #expect(saturday.inBedMinutes == 510)
@@ -531,7 +558,8 @@ struct RhythmBedtimeTests {
         let sunday = checks[6]
         #expect(sunday.inBedMinutes == 660)
         #expect(sunday.status == .generous)
-        #expect(sunday.message.contains("2 h 45 min more than you need"))
+        #expect(sunday.message.hasPrefix("Dein Plan für Sonntag"))
+        #expect(sunday.message.contains("2 h 45 min mehr, als du brauchst."))
     }
 
     @Test func bestScheduleFollowsTheChronotype() {
@@ -541,17 +569,18 @@ struct RhythmBedtimeTests {
         #expect(!schedule.anchoredToWorkdays)
         #expect(schedule.wake == 7 * 60 + 10)
         #expect(schedule.lightsOut == 22 * 60 + 55)
-        #expect(schedule.summary == "Lights out 22:55, up 07:10")
-        #expect(schedule.explanation.contains("03:10"))
+        #expect(schedule.summary == "Licht aus 22:55, aufstehen 07:10")
+        #expect(schedule.explanation.hasPrefix("Ausgerichtet auf die natürliche Schlafmitte deiner inneren Uhr um 03:10"))
     }
 
     @Test func bestScheduleFollowsWorkdaysForALateType() {
         let schedule = BedtimeAdvisor.bestSchedule(chronotype: data.chronotype(msfsc: 300), usual: nil, needMinutes: 480,
                                                    latencyMinutes: 15, settings: SerenaSettings())
         #expect(schedule.anchoredToWorkdays)
-        #expect(schedule.summary == "Lights out 22:30, up 06:45")
+        #expect(schedule.summary == "Licht aus 22:30, aufstehen 06:45")
         #expect(schedule.naturalMidSleep == 300)
-        #expect(schedule.explanation.contains("from about 01:00 to 09:00"))
+        #expect(schedule.explanation.hasPrefix("Nach deiner inneren Uhr würdest du am besten von etwa 01:00 bis 09:00 "
+            + "schlafen, aber an Arbeitstagen stehst du um 06:45 auf."))
     }
 
     @Test func bestScheduleWithoutAChronotype() {
@@ -559,11 +588,14 @@ struct RhythmBedtimeTests {
         let fromUsual = BedtimeAdvisor.bestSchedule(chronotype: nil, usual: usual, needMinutes: 480,
                                                     settings: SerenaSettings())
         #expect(fromUsual.basis == .usualTiming)
-        #expect(fromUsual.summary == "Lights out 22:45, up 07:00")
+        #expect(fromUsual.summary == "Licht aus 22:45, aufstehen 07:00")
+        #expect(fromUsual.explanation.hasPrefix("Ausgerichtet auf deine übliche Schlafmitte um 03:00"))
 
         let fromPlan = BedtimeAdvisor.bestSchedule(chronotype: nil, usual: nil, needMinutes: 450,
                                                    settings: SerenaSettings())
         #expect(fromPlan.basis == .plan)
-        #expect(fromPlan.summary == "Lights out 23:00, up 06:45")
+        #expect(fromPlan.summary == "Licht aus 23:00, aufstehen 06:45")
+        #expect(fromPlan.explanation.hasPrefix("Berechnet aus deiner Aufwachzeit an Arbeitstagen (06:45) und deinem "
+            + "Schlafbedarf von 7 h 30 min"))
     }
 }

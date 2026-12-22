@@ -60,11 +60,11 @@ public enum NightSoundKind: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .snoring: "Snoring"
-        case .coughing: "Coughing"
-        case .talking: "Talking"
-        case .loudNoise: "Loud noise"
-        case .other: "Other sounds"
+        case .snoring: "Schnarchen"
+        case .coughing: "Husten"
+        case .talking: "Sprechen"
+        case .loudNoise: "Lautes Geräusch"
+        case .other: "Andere Geräusche"
         }
     }
 
@@ -125,7 +125,13 @@ public enum SnoreIntensity: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    public var title: String { rawValue.capitalized }
+    public var title: String {
+        switch self {
+        case .light: "Leicht"
+        case .loud: "Laut"
+        case .epic: "Sehr laut"
+        }
+    }
 
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
@@ -410,11 +416,11 @@ public enum SnoreLevel: String, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .none: "No snoring"
-        case .quiet: "A little snoring"
-        case .mild: "Some snoring"
-        case .moderate: "Moderate snoring"
-        case .heavy: "Heavy snoring"
+        case .none: "Kein Schnarchen"
+        case .quiet: "Kaum Schnarchen"
+        case .mild: "Etwas Schnarchen"
+        case .moderate: "Mäßiges Schnarchen"
+        case .heavy: "Starkes Schnarchen"
         }
     }
 
@@ -501,18 +507,19 @@ public struct NightSoundReport: Codable, Equatable, Sendable {
         return top.0
     }
 
-    /// "Snoring 47 min (10%), mostly loud · 4× talking · 2× coughing · 1 loud noise", or "A quiet night".
+    /// "Schnarchen 47 min (10 %), meist laut · 4× Sprechen · 2× Husten · 1 lautes Geräusch", or "Eine ruhige
+    /// Nacht".
     public var summaryText: String {
         var parts: [String] = []
         if snoreMinutes >= 1 {
-            var snore = "Snoring \(Int(snoreMinutes.rounded())) min (\(Int(snorePercent.rounded()))%)"
-            if let main = mainSnoreIntensity { snore += ", mostly " + main.rawValue }
+            var snore = "Schnarchen \(SerenaFormat.duration(snoreMinutes)) (\(Int(snorePercent.rounded())) %)"
+            if let main = mainSnoreIntensity { snore += ", meist " + main.title.lowercased() }
             parts.append(snore)
         }
         let talks = count(.talking), coughs = count(.coughing), noises = count(.loudNoise)
-        if talks > 0 { parts.append("\(talks)× talking") }
-        if coughs > 0 { parts.append("\(coughs)× coughing") }
-        if noises > 0 { parts.append(noises == 1 ? "1 loud noise" : "\(noises) loud noises") }
-        return parts.isEmpty ? "A quiet night" : parts.joined(separator: " · ")
+        if talks > 0 { parts.append("\(talks)× Sprechen") }
+        if coughs > 0 { parts.append("\(coughs)× Husten") }
+        if noises > 0 { parts.append(noises == 1 ? "1 lautes Geräusch" : "\(noises) laute Geräusche") }
+        return parts.isEmpty ? "Eine ruhige Nacht" : parts.joined(separator: " · ")
     }
 }

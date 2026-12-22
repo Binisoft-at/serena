@@ -11,7 +11,7 @@ public struct BedtimeRecommendation: Equatable, Sendable {
     public var latencyMinutes: Double
     /// Lights out to wake-up.
     public var inBedMinutes: Double
-    /// "Lights out at 22:35 gives you 8 h of sleep before 06:50 …"
+    /// "Mit Licht aus um 22:35 bekommst du 8 h Schlaf bis 06:50 …"
     public var summary: String
 
     public init(wake: Date, lightsOut: Date, windDownAt: Date, needMinutes: Double, latencyMinutes: Double,
@@ -46,7 +46,7 @@ public struct BestSchedule: Equatable, Sendable {
     public var naturalMidSleep: Int?
     /// The body clock would wake later than workdays allow, so the schedule follows the workday wake-up.
     public var anchoredToWorkdays: Bool
-    /// "Lights out 23:10, up 07:10".
+    /// "Licht aus 23:10, aufstehen 07:10".
     public var summary: String
     public var explanation: String
 
@@ -87,7 +87,7 @@ public struct ScheduleCheck: Equatable, Sendable, Identifiable {
     /// Lights out that would cover the need for this wake-up.
     public var suggestedBedtime: Int
     public var status: Status
-    /// "Your Monday plan gives 7 h 15 min in bed for a need of 8 h …"
+    /// "Dein Plan für Montag gibt dir 7 h 15 min im Bett bei einem Schlafbedarf von 8 h …"
     public var message: String
 
     public var id: Int { weekday }
@@ -146,8 +146,8 @@ public enum BedtimeAdvisor {
         let lightsOut = floored(wake.addingTimeInterval(-(need + latency) * 60), stepMinutes: 5)
         let windDown = lightsOut.addingTimeInterval(-Double(max(0, windDownMinutes)) * 60)
         func time(_ date: Date) -> String { ClockMinutes.text(clock.minutesAfterMidnight(date)) }
-        let summary = "Lights out at \(time(lightsOut)) gives you \(RhythmText.duration(need)) of sleep before "
-            + "\(time(wake)), with \(RhythmText.duration(latency)) to fall asleep. Start winding down at "
+        let summary = "Mit Licht aus um \(time(lightsOut)) bekommst du \(RhythmText.duration(need)) Schlaf bis "
+            + "\(time(wake)), \(RhythmText.duration(latency)) zum Einschlafen eingerechnet. Abendroutine ab "
             + "\(time(windDown))."
         return BedtimeRecommendation(wake: wake, lightsOut: lightsOut, windDownAt: windDown, needMinutes: need,
                                      latencyMinutes: latency, inBedMinutes: wake.timeIntervalSince(lightsOut) / 60,
@@ -194,26 +194,30 @@ public enum BedtimeAdvisor {
             wake = workWake ?? settings.scheduleDay(weekday: 1).wake
         }
         let lightsOut = floored(minutes: wake - need - latency, stepMinutes: 5)
-        let summary = "Lights out \(ClockMinutes.text(lightsOut)), up \(ClockMinutes.text(wake))"
+        let summary = "Licht aus \(ClockMinutes.text(lightsOut)), aufstehen \(ClockMinutes.text(wake))"
 
         let needText = RhythmText.duration(need)
         let explanation: String
         switch (basis, anchored) {
         case (.plan, _):
-            explanation = "Built from your workday wake-up at \(ClockMinutes.text(wake)) and \(needText) of need, with "
-                + "\(latency) min to fall asleep. Serena tailors it to your body clock once it knows a few more nights."
+            explanation = "Berechnet aus deiner Aufwachzeit an Arbeitstagen (\(ClockMinutes.text(wake))) und deinem "
+                + "Schlafbedarf von \(needText), mit \(latency) min zum Einschlafen. Sobald Serena ein paar Nächte mehr "
+                + "kennt, passt sich der Plan an deine innere Uhr an."
         case (_, true):
             let naturalWake = rounded((natural?.mid ?? wake) + need / 2, stepMinutes: 5)
             let naturalStart = naturalWake - need
-            explanation = "Your body clock would sleep best from about \(ClockMinutes.text(naturalStart)) to "
-                + "\(ClockMinutes.text(naturalWake)), but workdays start at \(ClockMinutes.text(wake)). The steadiest "
-                + "plan is this one every day – on free days stay within an hour of it. Daylight soon after waking "
-                + "moves a late body clock earlier."
+            explanation = "Nach deiner inneren Uhr würdest du am besten von etwa \(ClockMinutes.text(naturalStart)) bis "
+                + "\(ClockMinutes.text(naturalWake)) schlafen, aber an Arbeitstagen stehst du um "
+                + "\(ClockMinutes.text(wake)) auf. Am beständigsten ist es, diesen Plan jeden Tag zu halten und an "
+                + "freien Tagen höchstens eine Stunde davon abzuweichen. Tageslicht bald nach dem Aufwachen stellt eine "
+                + "späte innere Uhr früher."
         case (_, false):
-            let source = basis == .chronotype ? "your body clock's natural mid-sleep" : "the usual middle of your sleep"
+            let source = basis == .chronotype ? "die natürliche Schlafmitte deiner inneren Uhr"
+                                              : "deine übliche Schlafmitte"
             let mid = ClockMinutes.text(natural?.mid ?? 0)
-            explanation = "Centred on \(source) at \(mid), with \(needText) of sleep and \(latency) min to fall asleep. "
-                + "Keeping it every day, weekends too, is the most regular rhythm for you."
+            explanation = "Ausgerichtet auf \(source) um \(mid), mit \(needText) Schlaf und \(latency) min zum "
+                + "Einschlafen. Halte diesen Plan jeden Tag ein, auch am Wochenende – so bleibt dein Rhythmus am "
+                + "regelmäßigsten."
         }
         return BestSchedule(lightsOut: lightsOut, wake: wake, basis: basis, naturalMidSleep: natural?.mid,
                             anchoredToWorkdays: anchored, summary: summary, explanation: explanation)
@@ -233,17 +237,18 @@ public enum BedtimeAdvisor {
             let suggested = floored(minutes: day.wake - need - latency, stepMinutes: 5)
             let status: ScheduleCheck.Status = balance < -toleranceMinutes ? .short
                 : balance > generousMinutes ? .generous : .enough
-            var message = "Your \(day.name) plan gives \(RhythmText.duration(inBed)) in bed for a need of "
-                + "\(RhythmText.duration(need))"
+            var message = "Dein Plan für \(day.name) gibt dir \(RhythmText.duration(inBed)) im Bett "
+                + "bei einem Schlafbedarf von \(RhythmText.duration(need))"
             switch status {
             case .enough:
-                message += " – enough, with \(latency) min to fall asleep."
+                message += " – das reicht, auch mit \(latency) min zum Einschlafen."
             case .short:
-                message += ". With about \(latency) min to fall asleep that's \(RhythmText.duration(expected)) of sleep, "
-                    + "\(RhythmText.duration(-balance)) short. Lights out at \(ClockMinutes.text(suggested)) would cover it."
+                message += ". Mit etwa \(latency) min zum Einschlafen bleiben \(RhythmText.duration(expected)) Schlaf, "
+                    + "\(RhythmText.duration(-balance)) zu wenig. Licht aus um \(ClockMinutes.text(suggested)) würde "
+                    + "reichen."
             case .generous:
-                message += " – \(RhythmText.duration(balance)) more than you need. Long hours in bed tend to make sleep "
-                    + "lighter and more broken; lights out at \(ClockMinutes.text(suggested)) would do."
+                message += " – \(RhythmText.duration(balance)) mehr, als du brauchst. Lange Zeit im Bett macht den "
+                    + "Schlaf oft leichter und unruhiger; Licht aus um \(ClockMinutes.text(suggested)) reicht auch."
             }
             return ScheduleCheck(weekday: weekday, bedtime: day.bedtime, wake: day.wake, inBedMinutes: inBed,
                                  expectedSleepMinutes: expected, needMinutes: need, balanceMinutes: balance,

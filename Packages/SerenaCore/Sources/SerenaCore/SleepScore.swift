@@ -10,9 +10,9 @@ public struct ScoreContributor: Codable, Equatable, Sendable, Identifiable {
     public var score: Int
     /// Share of the total after re-weighting (0…1); the contributors of one score add up to 1.
     public var weight: Double
-    /// The measured value, short ("7 h 20 min of 8 h", "48 ms · usual 42 ms").
+    /// The measured value, short ("7 h 20 min von 8 h", "48 ms · sonst 42 ms").
     public var valueText: String
-    /// One sentence in plain English.
+    /// One plain sentence (German, informal "du").
     public var explanation: String
 
     public init(id: String, title: String, score: Int, weight: Double, valueText: String, explanation: String) {
@@ -57,10 +57,10 @@ public enum ScoreLabel: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .excellent: "Excellent"
-        case .good: "Good"
-        case .fair: "Fair"
-        case .poor: "Poor"
+        case .excellent: "Ausgezeichnet"
+        case .good: "Gut"
+        case .fair: "Mittel"
+        case .poor: "Schwach"
         }
     }
 }
@@ -99,11 +99,22 @@ public struct SleepScore: Codable, Equatable, Sendable {
 
         public var title: String {
             switch self {
-            case .duration: "Duration"
-            case .continuity: "Continuity"
-            case .timing: "Timing"
-            case .depth: "Deep & REM"
-            case .latency: "Falling asleep"
+            case .duration: "Schlafdauer"
+            case .continuity: "Durchschlafen"
+            case .timing: "Schlafzeitpunkt"
+            case .depth: "Tief- & REM-Schlaf"
+            case .latency: "Einschlafzeit"
+            }
+        }
+
+        /// The title with its article, as the subject of a sentence ("der Schlafzeitpunkt").
+        var subject: String {
+            switch self {
+            case .duration: "die Schlafdauer"
+            case .continuity: "das Durchschlafen"
+            case .timing: "der Schlafzeitpunkt"
+            case .depth: "der Tief- & REM-Schlaf"
+            case .latency: "die Einschlafzeit"
             }
         }
 
@@ -147,11 +158,12 @@ public struct SleepScore: Codable, Equatable, Sendable {
             .max { (100 - Double($0.score)) * $0.weight < (100 - Double($1.score)) * $1.weight }
     }
 
-    /// "Good night: 7 h 20 min asleep; timing held it back."
+    /// "Gut: 7 h 20 min geschlafen; die meisten Punkte hat der Schlafzeitpunkt gekostet."
     public var summary: String {
-        let base = "\(label.title) night: \(ScoringFormat.duration(asleepMinutes)) asleep"
+        let base = "\(label.title): \(ScoringFormat.duration(asleepMinutes)) geschlafen"
         if let weak = weakest, weak.score < 70 {
-            return base + "; \(weak.title.lowercased()) held it back."
+            let subject = Factor(rawValue: weak.id)?.subject ?? "„\(weak.title)“"
+            return base + "; die meisten Punkte hat \(subject) gekostet."
         }
         return base + "."
     }
@@ -204,14 +216,14 @@ public struct SleepScore: Codable, Equatable, Sendable {
     static func duration(asleep: Double, need: Double) -> (Factor, Double, String, String) {
         let score = durationScore(asleep: asleep, need: need)
         let diff = asleep - need
-        let value = "\(ScoringFormat.duration(asleep)) of \(ScoringFormat.duration(need))"
+        let value = "\(ScoringFormat.duration(asleep)) von \(ScoringFormat.duration(need))"
         let text: String
         if diff < -10 {
-            text = "You slept \(ScoringFormat.duration(-diff)) less than the \(ScoringFormat.duration(need)) you needed; short nights add to your sleep debt."
+            text = "Zu deinem Schlafbedarf von \(ScoringFormat.duration(need)) haben dir \(ScoringFormat.duration(-diff)) gefehlt; kurze Nächte erhöhen deine Schlafschuld."
         } else if diff > 120 {
-            text = "You slept \(ScoringFormat.duration(diff)) more than you needed; very long nights often mean catching up or coming down with something."
+            text = "Du hast \(ScoringFormat.duration(diff)) länger geschlafen als nötig; sehr lange Nächte bedeuten oft, dass du Schlaf nachholst oder krank wirst."
         } else {
-            text = "You slept about as much as you needed (\(ScoringFormat.duration(need)))."
+            text = "Du hast ungefähr so viel geschlafen, wie du brauchst (\(ScoringFormat.duration(need)))."
         }
         return (.duration, score, value, text)
     }
@@ -234,18 +246,17 @@ public struct SleepScore: Codable, Equatable, Sendable {
     static func continuity(_ m: NightMetrics) -> (Factor, Double, String, String) {
         let parts = continuityParts(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings)
         let score = continuityScore(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings)
-        let wakeWord = m.awakenings == 1 ? "wake-up" : "wake-ups"
-        let value = "\(ScoringFormat.percent(m.efficiency)) efficiency · \(m.awakenings) \(wakeWord) · "
-            + "\(ScoringFormat.duration(m.wasoMinutes)) awake"
+        let value = "\(ScoringFormat.percent(m.efficiency)) Schlafeffizienz · "
+            + "\(ScoringFormat.plural(m.awakenings, "Wachphase", "Wachphasen")) · \(ScoringFormat.duration(m.wasoMinutes)) wach"
         let text: String
         if min(parts.efficiency, parts.waso, parts.awakenings) >= 85 {
-            text = "You slept soundly, with few and short wake-ups."
+            text = "Du hast ruhig durchgeschlafen, mit wenigen und kurzen Wachphasen."
         } else if parts.efficiency <= parts.waso && parts.efficiency <= parts.awakenings {
-            text = "Only \(ScoringFormat.percent(m.efficiency)) of your time in bed was sleep; below 85% a night usually feels restless."
+            text = "Nur \(ScoringFormat.percent(m.efficiency)) deiner Zeit im Bett hast du geschlafen; unter 85 % fühlt sich eine Nacht meist unruhig an."
         } else if parts.waso <= parts.awakenings {
-            text = "You were awake for \(ScoringFormat.duration(m.wasoMinutes)) after first falling asleep; more than 20 minutes breaks up recovery."
+            text = "Nach dem Einschlafen warst du insgesamt \(ScoringFormat.duration(m.wasoMinutes)) wach; mehr als 20 Minuten stören die Erholung."
         } else {
-            text = "You woke up \(m.awakenings) times; every wake-up interrupts a sleep cycle."
+            text = "Du bist \(ScoringFormat.times(m.awakenings)) aufgewacht; jedes Aufwachen unterbricht einen Schlafzyklus."
         }
         return (.continuity, score, value, text)
     }
@@ -276,24 +287,24 @@ public struct SleepScore: Codable, Equatable, Sendable {
 
         var values: [String] = []
         if let regularMidpoint {
-            values.append("Midpoint \(ClockMinutes.text(midpoint)) · usual \(ClockMinutes.text(regularMidpoint))")
+            values.append("Schlafmitte \(ClockMinutes.text(midpoint)) · sonst \(ClockMinutes.text(regularMidpoint))")
         }
         if let targetBedtime {
-            values.append("Bed \(ClockMinutes.text(bed)) · target \(ClockMinutes.text(targetBedtime))")
+            values.append("Ins Bett \(ClockMinutes.text(bed)) · Ziel \(ClockMinutes.text(targetBedtime))")
         }
         let midScore = deviation.map { 100 * exp(-0.5 * pow(Double($0) / 60, 2)) } ?? 100
         let bedScore = late.map { $0 <= 15 ? 100 : 100 * exp(-0.5 * pow(Double($0 - 15) / 60, 2)) } ?? 100
         let text: String
         if let late, late > 15, bedScore < midScore {
-            text = "You went to bed \(ScoringFormat.duration(Double(late))) after your target bedtime."
+            text = "Du bist \(ScoringFormat.duration(Double(late))) nach deiner Ziel-Schlafenszeit ins Bett gegangen."
         } else if let deviation, deviation > 20 {
-            text = "Your sleep was centred \(ScoringFormat.duration(Double(deviation))) later than usual; shifting sleep works like a small jet lag."
+            text = "Die Mitte deines Schlafs lag \(ScoringFormat.duration(Double(deviation))) später als sonst; verschobener Schlaf wirkt wie ein kleiner Jetlag."
         } else if let deviation, deviation < -20 {
-            text = "Your sleep was centred \(ScoringFormat.duration(Double(-deviation))) earlier than usual; shifting sleep works like a small jet lag."
+            text = "Die Mitte deines Schlafs lag \(ScoringFormat.duration(Double(-deviation))) früher als sonst; verschobener Schlaf wirkt wie ein kleiner Jetlag."
         } else if deviation != nil {
-            text = "You slept at your usual time; a steady rhythm keeps your body clock in sync."
+            text = "Du hast zu deiner gewohnten Zeit geschlafen; ein fester Rhythmus hält deine innere Uhr im Takt."
         } else {
-            text = "You went to bed on time."
+            text = "Du warst rechtzeitig im Bett."
         }
         return (.timing, score, values.joined(separator: " · "), text)
     }
@@ -324,21 +335,28 @@ public struct SleepScore: Codable, Equatable, Sendable {
         let ranges = healthyRanges(age: age)
         let deepScore = shareScore(deep, range: ranges.deep)
         let remScore = shareScore(rem, range: ranges.rem)
-        let value = "Deep \(ScoringFormat.percent(deep)) · REM \(ScoringFormat.percent(rem))"
+        let value = "Tiefschlaf \(ScoringFormat.percent(deep)) · REM-Schlaf \(ScoringFormat.percent(rem))"
         func span(_ r: ClosedRange<Double>) -> String {
-            "\(Int((r.lowerBound * 100).rounded()))–\(Int((r.upperBound * 100).rounded()))%"
+            "\(Int((r.lowerBound * 100).rounded()))–\(Int((r.upperBound * 100).rounded())) %"
         }
+        // The sentence shows rounded percentages: a share that rounds into the range counts as in range here.
+        func shown(_ x: Double) -> Int { Int((x * 100).rounded()) }
+        func inSpan(_ x: Double, _ r: ClosedRange<Double>) -> Bool {
+            shown(x) >= shown(r.lowerBound) && shown(x) <= shown(r.upperBound)
+        }
+        let deepOK = deepScore >= 100 || inSpan(deep, ranges.deep)
+        let remOK = remScore >= 100 || inSpan(rem, ranges.rem)
         let text: String
-        if deepScore >= 100 && remScore >= 100 {
-            text = "Deep and REM sleep were both in the healthy range."
-        } else if deepScore <= remScore {
+        if deepOK && remOK {
+            text = "Tiefschlaf und REM-Schlaf lagen beide im gesunden Bereich."
+        } else if !deepOK && (remOK || deepScore <= remScore) {
             text = deep < ranges.deep.lowerBound
-                ? "Deep sleep was \(ScoringFormat.percent(deep)), below the healthy \(span(ranges.deep)); alcohol, a late meal or a warm room can cut it."
-                : "Deep sleep was \(ScoringFormat.percent(deep)), above the usual \(span(ranges.deep)); common when your body catches up after short nights."
+                ? "Dein Tiefschlaf lag bei \(ScoringFormat.percent(deep)), unter den gesunden \(span(ranges.deep)); Alkohol, ein spätes Essen oder ein warmes Zimmer können ihn verringern."
+                : "Dein Tiefschlaf lag bei \(ScoringFormat.percent(deep)), über den üblichen \(span(ranges.deep)); das ist häufig, wenn dein Körper nach kurzen Nächten Schlaf nachholt."
         } else {
             text = rem < ranges.rem.lowerBound
-                ? "REM sleep was \(ScoringFormat.percent(rem)), below the healthy \(span(ranges.rem)); REM comes mostly late in the night, so short or broken mornings cut it first."
-                : "REM sleep was \(ScoringFormat.percent(rem)), above the usual \(span(ranges.rem)); REM rebounds after short nights or stress."
+                ? "Dein REM-Schlaf lag bei \(ScoringFormat.percent(rem)), unter den gesunden \(span(ranges.rem)); REM-Schlaf kommt vor allem gegen Morgen, deshalb fehlt er zuerst, wenn die Nacht kurz oder der Morgen unruhig ist."
+                : "Dein REM-Schlaf lag bei \(ScoringFormat.percent(rem)), über den üblichen \(span(ranges.rem)); nach kurzen Nächten oder Stress holt der Körper REM-Schlaf nach."
         }
         return (.depth, 0.5 * deepScore + 0.5 * remScore, value, text)
     }
@@ -353,11 +371,11 @@ public struct SleepScore: Codable, Equatable, Sendable {
         guard let minutes else { return nil }
         let text: String
         if minutes < 5 {
-            text = "You fell asleep in under 5 minutes; that fast usually means you were short on sleep."
+            text = "Du bist in weniger als 5 Minuten eingeschlafen; so schnell geht das meist nur, wenn dir Schlaf fehlt."
         } else if minutes <= 20 {
-            text = "You fell asleep in \(ScoringFormat.duration(minutes)), right in the ideal 5 to 20 minutes."
+            text = "Du bist in \(ScoringFormat.duration(minutes)) eingeschlafen, genau im idealen Bereich von 5 bis 20 Minuten."
         } else {
-            text = "It took you \(ScoringFormat.duration(minutes)) to fall asleep; a wind-down routine and a steady bedtime help."
+            text = "Du hast \(ScoringFormat.duration(minutes)) zum Einschlafen gebraucht; eine Abendroutine und eine feste Schlafenszeit helfen."
         }
         return (.latency, latencyScore(minutes), ScoringFormat.duration(minutes), text)
     }

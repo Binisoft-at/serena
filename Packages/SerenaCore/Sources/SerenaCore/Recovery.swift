@@ -31,19 +31,19 @@ public enum RecoveryLevel: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .ready: "Ready to push"
-        case .good: "Good to go"
-        case .easy: "Take it easy"
-        case .rest: "Rest and recover"
+        case .ready: "Bereit für mehr"
+        case .good: "Startklar"
+        case .easy: "Lass es ruhig angehen"
+        case .rest: "Gönn dir Ruhe"
         }
     }
 
     public var guidance: String {
         switch self {
-        case .ready: "Your body has recovered well: a good day for hard training or demanding work."
-        case .good: "Recovered enough for a normal day; train as planned and listen to your body."
-        case .easy: "Recovery is a bit behind: keep training light today and protect tonight's sleep."
-        case .rest: "Your body is under strain: rest, drink enough and go to bed early tonight."
+        case .ready: "Dein Körper hat sich gut erholt: ein guter Tag für hartes Training oder anspruchsvolle Arbeit."
+        case .good: "Gut genug erholt für einen normalen Tag: Trainiere wie geplant und hör auf deinen Körper."
+        case .easy: "Deine Erholung hinkt etwas hinterher: Trainiere heute nur leicht und gönn dir heute Nacht genug Schlaf."
+        case .rest: "Dein Körper ist stark belastet: Ruh dich aus, trink genug und geh heute früh ins Bett."
         }
     }
 }
@@ -81,12 +81,12 @@ public struct Recovery: Codable, Equatable, Sendable {
 
         public var title: String {
             switch self {
-            case .hrv: "Heart rate variability"
-            case .heartRate: "Resting heart rate"
-            case .sleep: "Last night's sleep"
-            case .debt: "Sleep debt"
-            case .respiratoryRate: "Breathing rate"
-            case .temperature: "Wrist temperature"
+            case .hrv: "Herzfrequenzvariabilität"
+            case .heartRate: "Ruhepuls"
+            case .sleep: "Letzte Nacht"
+            case .debt: "Schlafschuld"
+            case .respiratoryRate: "Atemfrequenz"
+            case .temperature: "Handgelenkstemperatur"
             }
         }
 
@@ -146,15 +146,15 @@ public struct Recovery: Codable, Equatable, Sendable {
     /// What to do with the day: the warning when there is one, else the level's advice.
     public var guidance: String { warning ?? level.guidance }
 
-    /// "Serena is learning your normal values (9 of 14 nights) …" while calibrating.
+    /// "Serena lernt noch deine Normalwerte (9 von 14 Nächten) …" while calibrating.
     public var calibrationText: String? {
         guard isCalibrating else { return nil }
-        let progress = "\(daysOfData) of \(Baseline.fullConfidenceCount) nights"
+        let progress = "\(daysOfData) von \(Baseline.fullConfidenceCount) Nächten"
         if daysOfData < Baseline.minimumCount {
-            return "Serena is learning your normal values (\(progress)). Heart values count from "
-                + "\(Baseline.minimumCount) nights on; until then recovery rests on your sleep."
+            return "Serena lernt noch deine Normalwerte (\(progress)). Herzwerte zählen ab "
+                + "\(Baseline.minimumCount) Nächten; bis dahin beruht der Erholungswert auf deinem Schlaf."
         }
-        return "Serena is still learning your normal values (\(progress)), so heart values count a little less for now."
+        return "Serena lernt noch deine Normalwerte (\(progress)), deshalb zählen Herzwerte vorerst etwas weniger."
     }
 
     // MARK: Sub-scores
@@ -254,22 +254,23 @@ public struct Recovery: Codable, Equatable, Sendable {
     static func hrvPart(_ hrv: Double, baseline b: Baseline, z: Double) -> Part {
         let text: String
         switch b.position(of: hrv, range: .smallestWorthwhileChange, minimumSD: hrvMinimumSD) {
-        case .above: text = "Your HRV is above your normal range: your nervous system has recovered well."
-        case .within: text = "Your HRV is in your normal range."
-        case .below: text = "Your HRV is below your normal range, a common sign of stress, a hard day, alcohol or a coming cold."
+        case .above: text = "Deine HRV lag über deinem Normalbereich: Dein Nervensystem hat sich gut erholt."
+        case .within: text = "Deine HRV lag im Normalbereich."
+        case .below: text = "Deine HRV lag unter deinem Normalbereich, oft ein Zeichen für Stress, einen anstrengenden Tag, Alkohol oder eine beginnende Erkältung."
         }
         return Part(factor: .hrv, weight: Factor.hrv.weight * b.confidence, score: hrvScore(z: z),
-                    title: Factor.hrv.title, value: "\(Int(hrv.rounded())) ms · usual \(Int(b.typical.rounded())) ms",
+                    title: Factor.hrv.title, value: "\(Int(hrv.rounded())) ms · sonst \(Int(b.typical.rounded())) ms",
                     text: text)
     }
 
-    /// The first heart measure that the night has and that has a calibrated baseline.
+    /// The first heart measure that the night has and that has a calibrated baseline. The names are all
+    /// masculine ("Dein Schlafpuls …"), so one sentence pattern fits each.
     static func heartRatePart(_ night: NightVitals,
                               baseline: (KeyPath<NightVitals, Double?>, BaselineTransform) -> Baseline?) -> Part? {
         let measures: [(KeyPath<NightVitals, Double?>, String, String)] = [
-            (\.heartRate, "Sleeping heart rate", "sleeping heart rate"),
-            (\.restingHeartRate, "Resting heart rate", "resting heart rate"),
-            (\.heartRateMin, "Lowest heart rate", "lowest heart rate"),
+            (\.heartRate, "Schlafpuls", "Schlafpuls"),
+            (\.restingHeartRate, "Ruhepuls", "Ruhepuls"),
+            (\.heartRateMin, "Niedrigster Puls", "niedrigster Puls"),
         ]
         for (key, title, name) in measures {
             guard let value = night[keyPath: key], value > 0, let b = baseline(key, .none), b.isCalibrated,
@@ -278,14 +279,14 @@ public struct Recovery: Codable, Equatable, Sendable {
             let text: String
             switch b.position(of: value, range: .smallestWorthwhileChange, minimumSD: heartRateMinimumSD) {
             case .above:
-                text = "Your \(name) was \(abs(diff)) bpm above your normal; your body is still working something off, like training, alcohol, illness or a late meal."
+                text = "Dein \(name) lag \(abs(diff)) S/min über deinem Normalwert; dein Körper verarbeitet noch etwas, etwa Training, Alkohol, eine Krankheit oder ein spätes Essen."
             case .below:
-                text = "Your \(name) was \(abs(diff)) bpm below your normal, a sign of good recovery."
+                text = "Dein \(name) lag \(abs(diff)) S/min unter deinem Normalwert, ein Zeichen guter Erholung."
             case .within:
-                text = "Your \(name) was at your normal level."
+                text = "Dein \(name) lag im Normalbereich."
             }
             return Part(factor: .heartRate, weight: Factor.heartRate.weight * b.confidence, score: heartRateScore(z: z),
-                        title: title, value: "\(Int(value.rounded())) bpm · usual \(Int(b.typical.rounded())) bpm",
+                        title: title, value: "\(Int(value.rounded())) S/min · sonst \(Int(b.typical.rounded())) S/min",
                         text: text)
         }
         return nil
@@ -295,10 +296,10 @@ public struct Recovery: Codable, Equatable, Sendable {
         let s = max(0, min(100, sleepScore))
         let text: String
         switch ScoreLabel(score: s) {
-        case .excellent: text = "Last night's sleep scored \(s): a strong base for today."
-        case .good: text = "Last night's sleep scored \(s): a solid base for today."
-        case .fair: text = "Last night's sleep scored only \(s), so recovery had less time to work."
-        case .poor: text = "Last night's sleep scored \(s); a poor night slows recovery more than anything else."
+        case .excellent: text = "Letzte Nacht hattest du einen Schlafwert von \(s): eine starke Grundlage für heute."
+        case .good: text = "Letzte Nacht hattest du einen Schlafwert von \(s): eine solide Grundlage für heute."
+        case .fair: text = "Letzte Nacht hattest du nur einen Schlafwert von \(s), dein Körper hatte also weniger Zeit, sich zu erholen."
+        case .poor: text = "Letzte Nacht hattest du nur einen Schlafwert von \(s); eine schwache Nacht bremst die Erholung mehr als alles andere."
         }
         return Part(factor: .sleep, weight: Factor.sleep.weight, score: Double(s), title: Factor.sleep.title,
                     value: "\(s) · \(ScoreLabel(score: s).title)", text: text)
@@ -309,44 +310,44 @@ public struct Recovery: Codable, Equatable, Sendable {
         let amount = ScoringFormat.duration(debt)
         let text: String
         switch SleepDebt.Level(minutes: debt) {
-        case .low: text = debt < 15 ? "You have no sleep debt." : "Your sleep debt is low (\(amount))."
-        case .moderate: text = "You carry \(amount) of sleep debt; it drags on recovery until you repay it."
-        case .high: text = "You carry \(amount) of sleep debt, which keeps your body from fully recovering."
+        case .low: text = debt < 15 ? "Du hast keine Schlafschuld." : "Deine Schlafschuld ist gering (\(amount))."
+        case .moderate: text = "Du hast \(amount) Schlafschuld; sie bremst deine Erholung, bis du sie abgebaut hast."
+        case .high: text = "Du hast \(amount) Schlafschuld; damit kann sich dein Körper nicht ganz erholen."
         }
         return Part(factor: .debt, weight: Factor.debt.weight, score: debtScore(minutes: debt), title: Factor.debt.title,
-                    value: debt < 1 ? "None" : amount, text: text)
+                    value: debt < 1 ? "Keine" : amount, text: text)
     }
 
     static func respiratoryPart(_ rate: Double, baseline b: Baseline) -> Part {
         let d = b.deviation(rate)
-        let off = String(format: "%.1f", abs(d))
+        let off = ScoringFormat.decimal(abs(d))
         let text: String
         if d > respiratoryTolerance {
-            text = "Your breathing rate was \(off) breaths/min above your normal; that often comes with illness, strain or a warm room."
+            text = "Deine Atemfrequenz lag \(off) Atemzüge/min über deinem Normalwert; das passiert oft bei Krankheit, starker Belastung oder in einem warmen Zimmer."
         } else if d < -respiratoryTolerance {
-            text = "Your breathing rate was \(off) breaths/min below your normal."
+            text = "Deine Atemfrequenz lag \(off) Atemzüge/min unter deinem Normalwert."
         } else {
-            text = "Your breathing rate was in your usual range."
+            text = "Deine Atemfrequenz lag im Normalbereich."
         }
         return Part(factor: .respiratoryRate, weight: Factor.respiratoryRate.weight * b.confidence,
                     score: respiratoryScore(deviation: d), title: Factor.respiratoryRate.title,
-                    value: String(format: "%.1f br/min · usual %.1f", rate, b.typical), text: text)
+                    value: "\(ScoringFormat.decimal(rate)) Atemzüge/min · sonst \(ScoringFormat.decimal(b.typical))", text: text)
     }
 
     static func temperaturePart(_ temperature: Double, baseline b: Baseline) -> Part {
         let d = b.deviation(temperature)
-        let off = String(format: "%.1f", abs(d))
+        let off = ScoringFormat.decimal(abs(d))
         let text: String
         if d > temperatureTolerance {
-            text = "Your wrist temperature was \(off) °C above your normal; illness, alcohol, a warm bedroom or the menstrual cycle can raise it."
+            text = "Deine Handgelenkstemperatur lag \(off) °C über deinem Normalwert; Krankheit, Alkohol, ein warmes Schlafzimmer oder dein Zyklus können sie erhöhen."
         } else if d < -temperatureTolerance {
-            text = "Your wrist temperature was \(off) °C below your normal, often a cold room or a loose band."
+            text = "Deine Handgelenkstemperatur lag \(off) °C unter deinem Normalwert, oft wegen eines kalten Zimmers oder eines lockeren Armbands."
         } else {
-            text = "Your wrist temperature was in your usual range."
+            text = "Deine Handgelenkstemperatur lag im Normalbereich."
         }
         return Part(factor: .temperature, weight: Factor.temperature.weight * b.confidence,
                     score: temperatureScore(deviation: d), title: Factor.temperature.title,
-                    value: "\(ScoringFormat.signed(d)) °C vs usual", text: text)
+                    value: "\(ScoringFormat.signed(d)) °C zum Normalwert", text: text)
     }
 
     /// Raised temperature or breathing rate together, or one of them strongly, often comes before you feel
@@ -358,13 +359,13 @@ public struct Recovery: Codable, Equatable, Sendable {
         guard strong || both else { return nil }
         let what: String
         if temperature > temperatureTolerance && respiratory > respiratoryTolerance {
-            what = "Your temperature and breathing rate are"
+            what = "Deine Temperatur und Atemfrequenz liegen deutlich über deinen Normalwerten"
         } else if temperature >= 1.0 {
-            what = "Your temperature is"
+            what = "Deine Temperatur liegt deutlich über deinem Normalwert"
         } else {
-            what = "Your breathing rate is"
+            what = "Deine Atemfrequenz liegt deutlich über deinem Normalwert"
         }
-        return ("\(what) well above your normal; your body may be fighting something. Take it easy today and see how you feel.",
+        return ("\(what); vielleicht kämpft dein Körper gegen etwas an. Lass es heute ruhig angehen und achte darauf, wie es dir geht.",
                 strong ? 49 : 64)
     }
 }
