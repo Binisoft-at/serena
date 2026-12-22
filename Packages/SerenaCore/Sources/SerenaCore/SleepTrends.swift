@@ -3,7 +3,7 @@ import Foundation
 /// The metrics shown as trend cards on the Sleep screen.
 public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
     case sleepScore, timeAsleep, rem, deep, heartRateDip, sleepBank, bedtime, wakeTime, latency, efficiency
-    case sleepingHeartRate, hrv, respiratoryRate, recovery
+    case sleepingHeartRate, hrv, respiratoryRate
 
     public var id: String { rawValue }
 
@@ -22,7 +22,6 @@ public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         case .sleepingHeartRate: "Schlafpuls"
         case .hrv: "HRV im Schlaf"
         case .respiratoryRate: "Atemfrequenz"
-        case .recovery: "Erholung"
         }
     }
 
@@ -42,12 +41,11 @@ public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         case .sleepingHeartRate: "heart.fill"
         case .hrv: "waveform.path.ecg"
         case .respiratoryRate: "lungs"
-        case .recovery: "bolt.heart"
         }
     }
 
     /// The unit shown after the value ("%", "S/min" – beats per minute, "ms", "Atemzüge/min"), empty for
-    /// durations, times and the two scores (points from 0 to 100, written without a unit: "82").
+    /// durations, times and the score (points from 0 to 100, written without a unit: "82").
     public var unit: String {
         switch self {
         case .heartRateDip, .efficiency: "%"
@@ -61,7 +59,7 @@ public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
     /// Whether a higher value is better (nil: neither – times of day, the band says "normal").
     public var higherIsBetter: Bool? {
         switch self {
-        case .sleepScore, .timeAsleep, .rem, .deep, .heartRateDip, .sleepBank, .efficiency, .hrv, .recovery: true
+        case .sleepScore, .timeAsleep, .rem, .deep, .heartRateDip, .sleepBank, .efficiency, .hrv: true
         case .latency, .sleepingHeartRate, .respiratoryRate: false
         case .bedtime, .wakeTime: nil
         }
@@ -88,26 +86,25 @@ public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         case .sleepingHeartRate: return night.vitals?.heartRate
         case .hrv: return night.vitals?.hrv
         case .respiratoryRate: return night.vitals?.respiratoryRate
-        case .recovery: return night.recovery.flatMap { $0.isCalibrating ? nil : Double($0.score) }
         }
     }
 
-    /// "7 h 57 min", "22:54", "58,1 S/min", "−1 h 6 min", "82" (scores).
+    /// "7 h 57 min", "22:54", "58,1 S/min", "−1 h 6 min", "82" (score).
     public func text(_ value: Double) -> String {
         switch self {
         case .timeAsleep, .rem, .deep, .latency: return SerenaFormat.duration(value)
         case .sleepBank: return SerenaFormat.signedDuration(value)
         case .bedtime, .wakeTime: return SerenaFormat.clock(Int(value.rounded()) + 12 * 60)
-        case .sleepScore, .recovery: return number(value)
+        case .sleepScore: return number(value)
         default: return "\(number(value)) \(unit)"
         }
     }
 
-    /// A range of values: "6 h 26 min – 7 h 30 min", "22:52 – 23:43", "74–87" (scores), or with the unit
+    /// A range of values: "6 h 26 min – 7 h 30 min", "22:52 – 23:43", "74–87" (score), or with the unit
     /// once: "78–88 %", "55,0–57,3 S/min".
     public func rangeText(_ range: ClosedRange<Double>) -> String {
         switch self {
-        case .sleepScore, .recovery: return "\(number(range.lowerBound))–\(number(range.upperBound))"
+        case .sleepScore: return "\(number(range.lowerBound))–\(number(range.upperBound))"
         default: break
         }
         guard !unit.isEmpty else { return "\(text(range.lowerBound)) – \(text(range.upperBound))" }

@@ -99,7 +99,7 @@ setting changes and coach notes. After the prompt, describe your goals, your usu
 times, your work or shift pattern, travel dates and how many days it should have.
 
 ````text
-You are a careful, evidence-based sleep coach. Build a personal sleep program for my app "Serena" (sleep and recovery on iPhone and Apple Watch) from my goals at the end of this message. Serena imports one CSV file and turns it into a program with a daily checklist, audio guides, routines, schedule settings and coach notes.
+You are a careful, evidence-based sleep coach. Build a personal sleep program for my app "Serena" (a sleep app for iPhone and Apple Watch) from my goals at the end of this message. Serena imports one CSV file and turns it into a program with a daily checklist, audio guides, routines, schedule settings and coach notes.
 
 ## Output
 - Answer with ONE ```csv code block and nothing else – no text before or after it.

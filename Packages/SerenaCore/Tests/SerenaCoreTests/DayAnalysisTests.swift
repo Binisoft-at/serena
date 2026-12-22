@@ -73,7 +73,6 @@ struct DayAnalysisTests {
         #expect(analysis.days.first == "2026-11-21")
         let latest = try #require(analysis.latest)
         #expect(latest.score != nil)
-        #expect(latest.recovery != nil)
         #expect(latest.debt?.hasData == true)
         // Short nights score lower than long ones.
         let short = try #require(analysis.nights["2026-11-19"]?.score?.score)

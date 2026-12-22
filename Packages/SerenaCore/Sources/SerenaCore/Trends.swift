@@ -386,14 +386,13 @@ public struct TrendChange: Equatable, Sendable, Identifiable {
 
 /// The personal records Serena keeps.
 public enum TrendRecordKind: String, Codable, CaseIterable, Sendable {
-    case longestSleep, bestScore, highestHRV, bestRecovery, lowestRestingHR, bestEfficiency
+    case longestSleep, bestScore, highestHRV, lowestRestingHR, bestEfficiency
 
     public var metric: OutcomeMetric {
         switch self {
         case .longestSleep: .asleepMinutes
         case .bestScore: .sleepScore
         case .highestHRV: .hrv
-        case .bestRecovery: .recovery
         case .lowestRestingHR: .restingHR
         case .bestEfficiency: .efficiency
         }
@@ -404,7 +403,6 @@ public enum TrendRecordKind: String, Codable, CaseIterable, Sendable {
         case .longestSleep: "Längster Schlaf"
         case .bestScore: "Bester Schlafwert"
         case .highestHRV: "Höchste HRV"
-        case .bestRecovery: "Beste Erholung"
         case .lowestRestingHR: "Niedrigster Ruhepuls"
         case .bestEfficiency: "Beste Schlafeffizienz"
         }

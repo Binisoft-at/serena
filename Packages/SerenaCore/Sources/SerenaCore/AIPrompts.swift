@@ -177,7 +177,7 @@ public enum AIPrompts {
     public static func buildProgram(context: AIPromptContext = AIPromptContext()) -> String {
         let types = AIPromptKind.buildProgram.rowTypes
         var lines: [String] = []
-        lines.append("You are a careful, evidence-based sleep coach. Build a personal sleep program for my app \"Serena\" (sleep and recovery on iPhone and Apple Watch) from my goals at the end of this message. Serena imports one CSV file and turns it into a program with a daily checklist, audio guides, routines, schedule settings and coach notes.")
+        lines.append("You are a careful, evidence-based sleep coach. Build a personal sleep program for my app \"Serena\" (a sleep app for iPhone and Apple Watch) from my goals at the end of this message. Serena imports one CSV file and turns it into a program with a daily checklist, audio guides, routines, schedule settings and coach notes.")
         lines.append("")
         lines += outputRules(header: SerenaCSV.header(for: types))
         lines.append("")

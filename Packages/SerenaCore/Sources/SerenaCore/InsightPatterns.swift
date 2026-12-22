@@ -594,7 +594,7 @@ enum InsightText {
         return switch metric {
         case .asleepMinutes: duration(m)
         case .latency: "\(whole(m)) min"
-        case .sleepScore, .recovery: points(m)
+        case .sleepScore: points(m)
         case .efficiency, .deepShare, .remShare: percentagePoints(m * 100)
         case .hrv: "\(whole(m)) ms"
         case .restingHR, .sleepingHR: "\(number(m, decimals: m < 2 ? 1 : 0)) S/min"
@@ -637,7 +637,7 @@ enum InsightText {
         case .quality: Clause(subject: "du", verb: "bewertest",
                               rest: "deinen Schlaf \(points(m, decimals: 1)) \(up ? "besser" : "schlechter")")
         case .energy: Clause(subject: metric.yours, verb: "ist", rest: "\(points(m, decimals: 1)) \(higher)")
-        case .sleepScore, .efficiency, .restingHR, .sleepingHR, .recovery:
+        case .sleepScore, .efficiency, .restingHR, .sleepingHR:
             Clause(subject: metric.yours, verb: "ist", rest: "\(amount(metric, m)) \(higher)")
         }
     }
