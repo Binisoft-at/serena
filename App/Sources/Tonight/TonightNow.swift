@@ -313,7 +313,10 @@ struct TonightNowCard: View {
             return lightsOutAndWake(withWake: !done)
         case .morning(let day):
             guard let night = app.analysis.night(day), let metrics = night.metrics else { return nil }
-            return "\(SerenaFormat.clock(metrics.sleepOnset, clock: clock))–\(SerenaFormat.clock(metrics.finalWake, clock: clock))"
+            // The morning card stands for last night on Heute: score, time span and source in one line.
+            let score = night.score.map { "Schlafwert \($0.score) · " } ?? ""
+            return score
+                + "\(SerenaFormat.clock(metrics.sleepOnset, clock: clock))–\(SerenaFormat.clock(metrics.finalWake, clock: clock))"
                 + " · \(night.sourceName)"
         case .incomplete:
             return nil

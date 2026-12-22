@@ -55,10 +55,9 @@ struct TonightView: View {
                                         checks.contains { $0.habit == HabitCatalog.windDown && $0.wakeDay == day }
                                     },
                                     memory: BuddyMemory.of(app))
-        // Last night with its score ring and rating word in the morning and the daytime only; in the evening
-        // and at night it waits on Nächte.
-        let showsLastNight = app.analysis.latest != nil && !state.isOpenNight
-            && (state.phase == .morning || state.phase == .day)
+        // Last night with its score ring and rating word in the daytime only. In the morning the Heute card
+        // itself stands for last night (score, time span, source); in the evening and at night it waits on Nächte.
+        let showsLastNight = app.analysis.latest != nil && !state.isOpenNight && state.phase == .day
         return ScrollView {
             VStack(spacing: Spacing.section) {
                 TonightNowCard(state: state)
