@@ -115,8 +115,37 @@ struct NightStoryTests {
         let lightsOut = nsClock.date(day: "2026-11-21", minutes: 22 * 60 + 30)!
         let story = NightStory.write(for: night, history: Array(analysis.nights.values),
                                      context: NightStory.Context(tonightLightsOut: lightsOut), clock: nsClock)
-        #expect(story.body.contains("Schlafkonto"))
-        #expect(story.body.contains("spätestens um 22:30"))
+        #expect(story.body.contains("Dein Schlafkonto ist noch nicht ganz ausgeglichen ("))
+        #expect(story.body.hasSuffix("Licht aus um 22:30 wäre heute ein guter Zeitpunkt."))
+        #expect(!story.body.contains("spätestens"))
+        #expect(!story.body.contains("abzubauen"))
+        let plain = NightStory.write(for: night, history: Array(analysis.nights.values), clock: nsClock)
+        #expect(plain.body.hasSuffix("ausgeglichen (\(SerenaFormat.duration(night.debt?.minutes ?? 0)))."))
+    }
+
+    @Test func headlinesStayCalmAndWithinTheNumbers() throws {
+        // Hand-made nights: 8 h asleep in one piece, judged against 8 h.
+        func night(_ day: String, score: Int, debt: Double = 0) -> NightAnalysis {
+            let end = nsClock.date(day: day, minutes: 7 * 60)!
+            let metrics = NightMetrics(segments: [StageSegment(start: end.addingTimeInterval(-8 * 3600), end: end, stage: .asleep)])
+            let sleepScore = SleepScore(score: score, label: ScoreLabel(score: score), contributors: [], asleepMinutes: 480,
+                                        needMinutes: 480, hasStages: false)
+            let sleepDebt = SleepDebt(minutes: debt, level: SleepDebt.Level(minutes: debt), needMinutes: 480, nights: [])
+            return NightAnalysis(wakeDay: day, metrics: metrics, score: sleepScore, debt: sleepDebt)
+        }
+        func headline(_ tonight: NightAnalysis, after history: [NightAnalysis] = []) -> String {
+            NightStory.write(for: tonight, history: history, clock: nsClock).headline
+        }
+        // A strong night is just that – the debt doesn't spoil the headline.
+        #expect(headline(night("2026-11-21", score: 86, debt: 150)) == "Eine starke Nacht")
+        #expect(headline(night("2026-11-21", score: 55), after: [night("2026-11-20", score: 75)]) == "Schwächer als die Nacht davor")
+        #expect(headline(night("2026-11-21", score: 55)) == "Eine schwächere Nacht")
+        let headlines = [86, 72, 64, 55, 40].map { headline(night("2026-11-21", score: $0, debt: 200)) }
+        for text in headlines {
+            #expect(!text.contains("Schlafschuld"), "\(text)")
+            #expect(!text.contains("schwierig"), "\(text)")
+            #expect(!text.contains("Deutlich"), "\(text)")
+        }
     }
 
     @Test func typicalRangeIsTheMiddleHalf() throws {
@@ -302,6 +331,35 @@ struct TourCatalogTests {
     @Test func catalogIsConsistent() {
         #expect(SerenaTour.catalog.problems().isEmpty)
         #expect(SerenaTour.catalog.allSteps.count == 11)
+        #expect(SerenaTour.version == 2)
+        #expect(SerenaTour.catalog.allSteps.map(\.id) == ["welcome", "need", "evening-routine", "bed", "alarm", "night",
+                                                           "check-in", "insights", "library", "everywhere", "finish"])
+    }
+
+    // Version 2: people who took the tour before see only „Deine Abendroutine“ as „Neu in Serena“.
+    @Test func newStepsForPeopleWhoTookTheTour() {
+        #expect(SerenaTour.catalog.steps(newerThan: 1).map(\.id) == ["whats-new", "evening-routine", "finish"])
+        #expect(SerenaTour.catalog.steps(newerThan: 2).isEmpty)
+        #expect(SerenaTour.catalog.steps(newerThan: 0).count == 11)
+    }
+
+    // The tour names the tabs Heute · Nächte · Routine · Wecker – none of the old ones, and no light-sleep claim.
+    @Test func stepsNameTheCurrentTabs() {
+        for step in SerenaTour.catalog.allSteps {
+            for text in [step.body, step.macBody] {
+                for old in ["Tab \u{201E}Schlaf\u{201C}", "\u{201E}Schlaf\u{201C}", "Erholung", "Bibliothek", "oben auf den Wecker",
+                            "leicht"] {
+                    #expect(!text.contains(old), "\(step.id): \(old)")
+                }
+            }
+        }
+        let text = SerenaTour.catalog.allSteps.map { $0.body + " " + $0.macBody }.joined(separator: " ")
+        for tab in ["\u{201E}Heute\u{201C}", "\u{201E}Nächte\u{201C}", "\u{201E}Routine\u{201C}", "\u{201E}Wecker\u{201C}"] {
+            #expect(text.contains(tab), "\(tab)")
+        }
+        var snapshot = SerenaTourSnapshot()
+        snapshot.isEveningRoutineOpen = true
+        #expect(snapshot != SerenaTourSnapshot())
     }
 }
 

@@ -17,7 +17,7 @@ public struct DayStrain: Codable, Equatable, Sendable {
 }
 
 /// Tonight's sleep need, in parts the UI can explain: "8 h Grundbedarf + 20 min für dein Training heute +
-/// 25 min zum Abbau der Schlafschuld − 20 min Nickerchen".
+/// 25 min zum Ausgleich der Schlafschuld − 20 min Nickerchen".
 ///
 /// The structure is WHOOP's published one – need = baseline + strain + debt − naps – with every part
 /// computed openly here:
@@ -30,7 +30,7 @@ public struct DayStrain: Codable, Equatable, Sendable {
 ///   slow-wave sleep; Kredlow et al. 2015 meta-analysis); the size isn't published anywhere, so Serena
 ///   stays modest and only counts what goes beyond your usual day (your usual training is already in the
 ///   base).
-/// - **Debt**: a seventh of the current sleep debt, at most 1 h – repaying over about a week with slightly
+/// - **Debt**: a seventh of the current sleep debt, at most 1 h – evening it out over about a week with slightly
 ///   earlier nights instead of one long lie-in, which would shift the body clock.
 /// - **Naps**: today's naps lower tonight's need minute for minute (WHOOP), credited up to 90 min.
 public struct SleepNeed: Codable, Equatable, Sendable {
@@ -45,7 +45,7 @@ public struct SleepNeed: Codable, Equatable, Sendable {
     public struct Part: Codable, Equatable, Sendable, Identifiable {
         public var kind: PartKind
         public var minutes: Int
-        /// "8 h Grundbedarf", "20 min für dein Training heute", "25 min zum Abbau der Schlafschuld",
+        /// "8 h Grundbedarf", "20 min für dein Training heute", "25 min zum Ausgleich der Schlafschuld",
         /// "20 min Nickerchen".
         public var text: String
 
@@ -147,7 +147,7 @@ public struct SleepNeed: Codable, Equatable, Sendable {
         }
         if debtPaybackMinutes > 0 {
             list.append(Part(kind: .debt, minutes: debtPaybackMinutes,
-                             text: "\(ScoringFormat.duration(Double(debtPaybackMinutes))) zum Abbau der Schlafschuld"))
+                             text: "\(ScoringFormat.duration(Double(debtPaybackMinutes))) zum Ausgleich der Schlafschuld"))
         }
         if napMinutes > 0 {
             list.append(Part(kind: .naps, minutes: -napMinutes,
@@ -156,7 +156,7 @@ public struct SleepNeed: Codable, Equatable, Sendable {
         return list
     }
 
-    /// "8 h Grundbedarf + 20 min für dein Training heute + 25 min zum Abbau der Schlafschuld − 20 min Nickerchen
+    /// "8 h Grundbedarf + 20 min für dein Training heute + 25 min zum Ausgleich der Schlafschuld − 20 min Nickerchen
     /// = 8 h 25 min".
     public var summary: String {
         let list = parts

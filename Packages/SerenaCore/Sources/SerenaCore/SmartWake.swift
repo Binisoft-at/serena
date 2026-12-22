@@ -76,7 +76,8 @@ public enum SmartWakeReason: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .movement, .heartRate: "Leichter Schlaf"
+        case .movement: "Bewegung"
+        case .heartRate: "Puls gestiegen"
         case .alreadyAwake: "Schon wach"
         case .latest: "Aufwachzeit"
         }
@@ -142,24 +143,25 @@ public struct SmartWakeTrigger: Codable, Equatable, Sendable {
         return Int(min(minutes, 1_000_000))
     }
 
-    /// "Leichter Schlaf – Bewegung um 06:38, 12 min vor 06:50 geweckt"; at the wake time "Um 06:50 geweckt – kein
-    /// leichter Schlaf im Weckfenster".
+    /// "Bewegung um 06:38 – 12 min vor 06:50 geweckt"; at the wake time "Um 06:50 geweckt – im Weckfenster keine
+    /// Bewegung bemerkt". Says what the watch noticed, never a sleep stage: movement and a rising pulse are more
+    /// common in lighter sleep, but they don't prove it.
     public func text(clock: DayClock) -> String {
         func time(_ date: Date) -> String { ClockMinutes.text(clock.minutesAfterMidnight(date)) }
         let target = time(latest)
         let woken = minutesBeforeTarget > 0 ? "\(minutesBeforeTarget) min vor \(target) geweckt" : "kurz vor \(target) geweckt"
         switch reason {
         case .movement:
-            return "Leichter Schlaf – Bewegung um \(time(evidenceAt ?? at)), \(woken)"
+            return "Bewegung um \(time(evidenceAt ?? at)) – \(woken)"
         case .heartRate:
             let percent = Int(((heartRateRise ?? 0) * 100).rounded())
-            return "Leichter Schlaf – Herzfrequenz ab \(time(evidenceAt ?? at)) um \(percent) % gestiegen, \(woken)"
+            return "Puls ab \(time(evidenceAt ?? at)) um \(percent) % gestiegen – \(woken)"
         case .alreadyAwake:
             return "Schon wach – seit \(time(evidenceAt ?? at)) in Bewegung, \(woken)"
         case .latest:
             if heldBackByMinimumSleep && !wasSmart { return "Um \(time(at)) geweckt – kurze Nacht, kein Smartes Wecken" }
             if !wasSmart { return "Wie geplant um \(time(at)) geweckt" }
-            return "Um \(time(at)) geweckt – kein leichter Schlaf im Weckfenster"
+            return "Um \(time(at)) geweckt – im Weckfenster keine Bewegung bemerkt"
         }
     }
 }
