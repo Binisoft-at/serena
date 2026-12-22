@@ -7,9 +7,15 @@ import SerenaCore
 /// then the morning check-in, tonight's habits and the alarm details. One list, so the Digital Crown scrolls it.
 struct WatchHomeView: View {
     @Environment(WatchModel.self) private var model
-    @Query(filter: #Predicate<Night> { $0.deletedAt == nil && $0.wokeAt == nil && $0.inBedAt != nil },
-           sort: \Night.modifiedAt, order: .reverse)
-    private var openNights: [Night]
+    // One condition keeps the predicate cheap for the type checker; the rest is filtered below.
+    @Query(filter: #Predicate<Night> { $0.wokeAt == nil }, sort: \Night.modifiedAt, order: .reverse)
+    private var unfinishedNights: [Night]
+
+    init() {}
+
+    private var openNights: [Night] {
+        unfinishedNights.filter { $0.deletedAt == nil && $0.inBedAt != nil }
+    }
 
     var body: some View {
         List {
@@ -244,7 +250,7 @@ struct WatchScoreRing: View {
 
 #Preview {
     let model = WatchModel.preview()
-    return NavigationStack {
+    NavigationStack {
         WatchHomeView()
     }
     .environment(model)
