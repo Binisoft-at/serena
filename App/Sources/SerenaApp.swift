@@ -4,9 +4,6 @@ import BinisoftKit
 
 @main
 struct SerenaApp: App {
-    #if os(macOS)
-    @NSApplicationDelegateAdaptor(MainWindowGuard.self) private var windowGuard
-    #endif
     @State private var app: AppModel
 
     init() {
@@ -23,53 +20,33 @@ struct SerenaApp: App {
                 .modelContainer(app.container)
                 .appearanceFromSettings()
         }
-        .defaultSize(width: 1000, height: 720)
-        #if os(macOS)
-        // macOS may otherwise finish launching without the main window (see MainWindowGuard).
-        .defaultLaunchBehavior(.presented)
-        #endif
         .commands {
             SerenaCommands(app: app)
         }
-
-        #if os(macOS)
-        Settings {
-            NavigationStack {
-                SettingsView()
-            }
-            .environment(app)
-            .modelContainer(app.container)
-            .appearanceFromSettings()
-            .frame(minWidth: 520, minHeight: 600)
-        }
-        #endif
     }
 }
 
-/// Menu bar commands and keyboard shortcuts (Mac, iPad with a keyboard). While the tour is
-/// open they act on its practice page.
+/// Keyboard shortcuts (iPad with a keyboard). While the tour is open they act on its practice page.
 struct SerenaCommands: Commands {
     let app: AppModel
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Item") { app.commandTarget.sheet = .newItem(nil) }
+            Button("Add…") { app.commandTarget.sheet = .create }
                 .keyboardShortcut("n")
-            Button("Create…") { app.commandTarget.sheet = .create }
+            Button("Log a Night…") { app.commandTarget.sheet = .editNight(nil) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("New Folder…") { app.commandTarget.sheet = .newFolder }
-                .keyboardShortcut("n", modifiers: [.command, .option])
             Divider()
-            Button("Import My Data…") { app.commandTarget.sheet = .importData }
+            Button("Import…") { app.commandTarget.sheet = .importData }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
         }
         CommandMenu("Go") {
-            Button("Items") { app.sidebar = .items; app.tab = .items }
-                .keyboardShortcut("1")
-            Button("Done") { app.sidebar = .done; app.tab = .done }
-                .keyboardShortcut("2")
-            Button("Recently Deleted") { app.sidebar = .trash; app.showTrash = true }
-                .keyboardShortcut("3")
+            Button("Tonight") { app.tab = .tonight }.keyboardShortcut("1")
+            Button("Sleep") { app.tab = .sleep }.keyboardShortcut("2")
+            Button("Recovery") { app.tab = .recovery }.keyboardShortcut("3")
+            Button("Library") { app.tab = .library }.keyboardShortcut("4")
+            Divider()
+            Button("Alarms") { app.commandTarget.sheet = .alarms }.keyboardShortcut("a", modifiers: [.command, .option])
         }
         CommandGroup(replacing: .help) {
             Button("\(AppInfo.name) Tour") { app.startTour() }

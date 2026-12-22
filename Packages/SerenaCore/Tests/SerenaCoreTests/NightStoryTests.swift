@@ -230,3 +230,43 @@ struct HealthRecordTests {
         #expect(series.oxygen.first?.value == 0.96)
     }
 }
+
+@Suite("Demo sleep")
+struct DemoSleepTests {
+    @Test func demoNightsLookLikeRealOnes() throws {
+        let records = DemoSleep.records(endingOn: "2026-11-22", clock: nsClock)
+        let logs = DemoSleep.logs(endingOn: "2026-11-22", clock: nsClock)
+        #expect(records.count == 45)
+        #expect(logs.count == 28)
+        #expect(records == DemoSleep.records(endingOn: "2026-11-22", clock: nsClock))
+        let now = nsClock.date(day: "2026-11-22", minutes: 9 * 60)!
+        let analysis = DayAnalysis.run(HealthDayRecord.input(records, logs: logs, settings: SerenaSettings(), clock: nsClock, now: now))
+        let latest = try #require(analysis.latest)
+        #expect(latest.wakeDay == "2026-11-22")
+        let score = try #require(latest.score?.score)
+        #expect(score >= 80)
+        let asleep = latest.metrics?.asleepMinutes ?? 0
+        #expect(asleep > 420 && asleep < 510)
+        #expect(latest.metrics?.latencyMinutes != nil)
+        #expect(latest.recovery?.isCalibrating == false)
+        let scores = analysis.nights.values.compactMap { $0.score?.score }
+        #expect(scores.count == 45)
+        #expect(scores.min() ?? 100 < 80)
+        for record in records {
+            let metrics = try #require(record.night.flatMap { NightMetrics(segments: $0.segments) })
+            #expect(metrics.asleepMinutes > 300 && metrics.asleepMinutes < 600, "\(record.wakeDay)")
+            let deep = metrics.share(of: .deep) ?? 0
+            #expect(deep > 0.08 && deep < 0.35, "\(record.wakeDay) deep \(deep)")
+        }
+        let story = NightStory.write(for: latest, history: Array(analysis.nights.values), clock: nsClock)
+        #expect(story.mood == .great || story.mood == .good)
+    }
+}
+
+@Suite("Tour")
+struct TourCatalogTests {
+    @Test func catalogIsConsistent() {
+        #expect(SerenaTour.catalog.problems().isEmpty)
+        #expect(SerenaTour.catalog.allSteps.count == 11)
+    }
+}

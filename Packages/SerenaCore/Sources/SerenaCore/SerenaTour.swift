@@ -1,72 +1,87 @@
 import Foundation
 import BinisoftKitCore
 
-/// What the tour's practice page looks like right now (built from the demo store after every change).
+/// What the tour's practice page looks like right now (built from the practice store and the open
+/// screen after every change).
 public struct SerenaTourSnapshot: Equatable, Sendable {
-    public var itemCount = 0
-    public var doneCount = 0
-    public var trashedCount = 0
-    public var folderCount = 0
-    /// Open item ids in list order.
-    public var order: [String] = []
-    public var isCreateOpen = false
-    public var isEditorOpen = false
+    public var isNeedOpen = false
+    /// A night is in progress ("Going to bed" tapped).
+    public var nightStarted = false
+    public var isAlarmsOpen = false
+    public var isNightOpen = false
+    /// Nights with a morning rating.
+    public var checkIns = 0
+    public var isInsightsOpen = false
+    public var onRecovery = false
+    public var onLibrary = false
 
     public init() {}
 }
 
-/// Serena's interactive tour. To teach a new feature: add a step with `since: version + 1` and
-/// bump `version`. People who already took the tour then get just the new steps as "What's new".
-/// `swift test` checks the catalog.
+/// Serena's interactive tour: hands on, on a practice store with six weeks of made-up nights. Each step
+/// says why the feature is there, not just where it is. To teach a new feature: add a step with
+/// `since: version + 1` and bump `version`; people who took the tour get just the new steps.
 public enum SerenaTour {
     public static let version = 1
 
     public static let catalog = TourCatalog<SerenaTourSnapshot>.standard(
         appName: "Serena",
         version: version,
-        practiceNoun: "items",
-        replayHint: "Settings or Help → Serena Tour",
+        practiceNoun: "nights",
+        replayHint: "Settings → Serena Tour",
         steps: [
             TourStep(
-                id: "create", symbol: "plus.circle", title: "Everything starts at +",
-                body: "Tap + at the top. It's the one place to create anything – and to import the data you already have.",
-                macBody: "Click + in the toolbar or press ⇧⌘N. It's the one place to create anything – and to import the data you already have.",
-                goal: .isTrue(\.isCreateOpen)
+                id: "need", symbol: "moon.stars", title: "Tonight's plan",
+                body: "Serena works out how much sleep you need tonight – your base need, plus extra after hard training or short nights, minus naps – and when to turn the lights off for it. Tap \u{201C}Tonight's sleep needed\u{201D} to see how it adds up.",
+                macBody: "Click \u{201C}Tonight's sleep needed\u{201D} to see how tonight's need adds up.",
+                goal: .isTrue(\.isNeedOpen)
             ),
             TourStep(
-                id: "add", symbol: "square.and.pencil", title: "Add an item",
-                body: "In the + sheet tap New Item, type a title and tap Save.",
-                macBody: "Press ⌘N, type a title and press Return.",
-                goal: .increased(\.itemCount)
+                id: "bed", symbol: "bed.double", title: "Going to bed",
+                body: "Tap Going to bed when you turn the lights off. Your watch can't tell lying awake from sleeping – this tap lets Serena measure how long you take to fall asleep. In the morning, tap I'm up (or stop the alarm).",
+                macBody: "Click Going to bed when you turn the lights off – Serena then measures how long you take to fall asleep.",
+                goal: .isTrue(\.nightStarted)
             ),
             TourStep(
-                id: "done", symbol: "checkmark.circle", title: "Check it off",
-                body: "Tap the circle next to an item, or swipe right. Done items move to the Done tab.",
-                macBody: "Click the circle next to an item. Done items move to Done in the sidebar.",
-                goal: .increased(\.doneCount)
+                id: "alarm", symbol: "alarm", title: "A gentle, smart alarm",
+                body: "Tap the alarm clock at the top. Serena wakes you in a window before your alarm time, when you sleep lightest, with a slowly rising tap on your wrist – and your iPhone rings as a backup if the watch can't.",
+                macBody: "Open Alarms: Serena wakes you gently in a window before your alarm time.",
+                goal: .isTrue(\.isAlarmsOpen)
             ),
             TourStep(
-                id: "undo", symbol: "arrow.uturn.backward", title: "Mistakes are fine",
-                body: "Swipe left on an item and tap Delete, then tap Undo in the message that pops up. Shaking your iPhone undoes the last change too.",
-                macBody: "Right-click an item and choose Delete, then click Undo in the message – or press ⌘Z.",
-                goal: .undone(\.trashedCount)
+                id: "night", symbol: "chart.bar.xaxis", title: "Your night, explained",
+                body: "Open the Sleep tab and tap the score ring. Every part of the night – time asleep, deep and REM sleep, heart rate dip, awakenings – is rated against your own typical range, with the reason next to it.",
+                macBody: "Open Sleep and click the score ring to see every part of the night rated, with the reason.",
+                goal: .isTrue(\.isNightOpen)
             ),
             TourStep(
-                id: "reorder", symbol: "arrow.up.arrow.down", title: "Your order",
-                body: "Touch and hold an item, then drag it up or down.",
-                macBody: "Drag an item up or down.",
-                goal: .changed(\.order)
+                id: "check-in", symbol: "sun.max", title: "A 20-second check-in",
+                body: "Rate a night and add tags like late caffeine, alcohol or stress (Sleep tab → a night → Your notes). Serena learns which of them change your sleep – the more you log, the clearer it gets.",
+                macBody: "Rate a night and add tags – Serena learns which of them change your sleep.",
+                goal: .increased(\.checkIns)
             ),
             TourStep(
-                id: "edit", symbol: "info.circle", title: "Everything else",
-                body: "Tap an item to edit its title, notes and folder.",
-                macBody: "Click an item (or right-click → Edit) for its title, notes and folder.",
-                goal: .isTrue(\.isEditorOpen)
+                id: "insights", symbol: "sparkles", title: "What changes your sleep",
+                body: "On the Sleep tab tap View insights. You see how each habit and tag moves your sleep score – only once there are enough nights with and without it to be sure.",
+                macBody: "Open Insights to see how each habit and tag moves your sleep score.",
+                goal: .isTrue(\.isInsightsOpen)
+            ),
+            TourStep(
+                id: "recovery", symbol: "bolt.heart", title: "Ready for the day?",
+                body: "The Recovery tab compares last night's heart rate variability, sleeping heart rate and breathing with your own baseline, and shows your energy curve for today – when you'll feel sharp and when the dip comes.",
+                macBody: "Recovery compares last night's vitals with your baseline and shows today's energy curve.",
+                goal: .isTrue(\.onRecovery)
+            ),
+            TourStep(
+                id: "library", symbol: "headphones", title: "Wind down",
+                body: "The Library has wind-down guides, calm sounds with a sleep timer, sleep programs and your routines. Ask any AI to write a program for you and import it.",
+                macBody: "The Library has guides, sounds, programs and routines.",
+                goal: .isTrue(\.onLibrary)
             ),
             TourStep(
                 id: "everywhere", symbol: "applewatch", title: "Everywhere you are",
-                body: "Serena syncs through your iCloud with your Mac and Apple Watch. The widget shows what's next. Settings shows the sync status and where your data lives.",
-                macBody: "Serena syncs through your iCloud with your iPhone and Apple Watch. Settings (⌘,) shows the sync status and where your data lives.",
+                body: "Your diary, routines and programs sync through your iCloud with your Apple Watch and iPad. Everything Serena reads from Apple Health stays on this iPhone. Widgets show tonight's bedtime; the watch rings, ticks habits and takes your check-in.",
+                macBody: "Your diary syncs through iCloud; Health data stays on your iPhone.",
                 goal: .none
             ),
         ]
