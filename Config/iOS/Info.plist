@@ -32,6 +32,9 @@
 	<string>$(SHARED_KEYCHAIN_GROUP)</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Serena liest Schlaf, Herzfrequenz, Herzfrequenzvariabilität, Atemfrequenz, Blutsauerstoff, Handgelenkstemperatur, Atemstörungen, Trainings, Schritte, aktive Energie, Zeit im Tageslicht, Achtsamkeitsminuten, Koffein und Alkohol, um deine Nächte zu bewerten, deine Erholung zu berechnen und deine Schlafenszeit zu planen. Gesundheitsdaten bleiben auf diesem iPhone.</string>
+	<!-- Required by App Store validation because of the HealthKit entitlement, although Serena never asks to write to Health. Do not remove. -->
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Serena schreibt derzeit nichts in Apple Health. Sollte Serena einmal Nächte aus deinem Tagebuch in Apple Health sichern, fragt Serena dich vorher um Erlaubnis.</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Serena stellt deinen Wecker auf diesem iPhone, damit er auch klingelt, wenn Serena geschlossen oder das iPhone stumm ist.</string>
 	<key>NSMicrophoneUsageDescription</key>
