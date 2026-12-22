@@ -120,6 +120,9 @@ final class AppModel {
         guard !launch.isDemo else { return }
         watch.activate()
         alarms.start(analysis: analysis, watch: watch)
+        alarms.onAlarmStopped = { [weak self] _ in
+            self?.wokeByAlarm(at: Date())
+        }
         thalia.start()
         watch.onEvent = { [weak self] event in
             self?.handle(event)
@@ -141,7 +144,7 @@ final class AppModel {
         alarms.handle(event)
         switch event.kind {
         case .alarmStopped:
-            store.wakeUp(at: event.at, origin: .alarm)
+            wokeByAlarm(at: event.at)
         case .smartWake:
             store.updateExtras(wakeDay: event.wakeDay) { extras in
                 extras.smartWakeAt = event.at
@@ -166,6 +169,15 @@ final class AppModel {
             guard let self else { return }
             Task { await self.recorder.stop() }
             self.store.cancelOpenNight(night)
+        }
+    }
+
+    /// The alarm was stopped (iPhone or watch): ends the open night, stops Night sounds, offers the check-in.
+    func wokeByAlarm(at time: Date) {
+        guard let night = store.wakeUp(at: time, origin: .alarm) else { return }
+        Task { await recorder.stop() }
+        if settings.value.morningCheckIn, sheet == nil {
+            sheet = .checkIn(night.wakeDay)
         }
     }
 

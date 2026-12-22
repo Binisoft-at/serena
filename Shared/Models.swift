@@ -226,9 +226,9 @@ final class NightRecording {
     var wakeDay: String = ""
     var startedAt: Date = Date()
     var endedAt: Date?
-    /// JSON summary (SerenaCore sound summary).
+    /// JSON `NightSoundReport` (SerenaCore).
     var summaryData: Data?
-    /// JSON `[RecordingClip]`.
+    /// JSON `[NightSoundClip]` (SerenaCore).
     var clipsData: Data?
     var createdAt: Date = Date()
 

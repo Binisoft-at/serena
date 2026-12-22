@@ -1,0 +1,562 @@
+import Foundation
+import Observation
+import SwiftUI
+import UIKit
+import AlarmKit
+import UserNotifications
+import BinisoftKit
+import SerenaCore
+
+/// What Serena attaches to its AlarmKit alarms: the morning and the ring's role.
+struct SerenaAlarmMetadata: AlarmMetadata {
+    var wakeDay: String
+    var role: String
+}
+
+/// The iPhone side of Serena's alarm: rings with AlarmKit (through Silent and Focus), the wind-down
+/// reminders as local notifications, and the hand-off with the watch's smart alarm.
+///
+/// The phone's rings come from `AlarmPlanner.rings(on: .phone, …)` with the same ids (and UUIDs) the watch
+/// computes, so both devices agree without talking. Every sync diffs the wanted rings against the alarms
+/// AlarmKit already holds and only cancels or adds what changed. When the watch reports that its alarm was
+/// stopped, the iPhone backup of that morning is cancelled; when the watch couldn't arm, the iPhone rings.
+///
+/// Demo launches, the tour and previews (`isEnabled == false`) never call AlarmKit or the notification
+/// center; `nextAlarm` still follows the settings.
+@MainActor
+@Observable
+final class AlarmService {
+    static let stateKey = "serena.alarms.state.v1"
+    static let reminderPrefix = "serena.winddown."
+    /// Evenings ahead that get a wind-down reminder.
+    static let reminderDays = 7
+    /// Alarm tint (the moonlight accent `Palette.moon` at night, as a fixed colour – AlarmKit stores it).
+    static let tint = Color(hex: 0x8FD6C8)
+
+    let isEnabled: Bool
+    /// AlarmKit may ring on this iPhone.
+    private(set) var isAuthorized = false
+    /// The person said no in the system prompt (only Settings can change it now).
+    private(set) var isDenied = false
+    /// The iPhone rings AlarmKit holds for the coming mornings, in time order.
+    private(set) var phoneRings: [AlarmRing] = []
+    /// Set when the watch reported that it couldn't arm its alarm (German, for the alarm screen).
+    private(set) var watchProblem: String?
+
+    /// Called with the wake day when an iPhone alarm that was ringing has been stopped. The app ends the
+    /// open night there (`store.wakeUp(origin: .alarm)`).
+    @ObservationIgnored var onAlarmStopped: ((String) -> Void)?
+
+    @ObservationIgnored private let settings: SettingsStore
+    @ObservationIgnored private weak var analysis: AnalysisStore?
+    @ObservationIgnored private weak var watch: WatchLink?
+    @ObservationIgnored private var state = AlarmServiceState()
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var updatesTask: Task<Void, Never>?
+    @ObservationIgnored private var authorizationTask: Task<Void, Never>?
+    @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var isSyncing = false
+    @ObservationIgnored private var needsResync = false
+    @ObservationIgnored private var pendingAsk = false
+    /// Alarms that were ringing at the last update.
+    @ObservationIgnored private var alertingIDs = Set<UUID>()
+    /// Alarms this service stopped or cancelled itself (not the person pressing Stop).
+    @ObservationIgnored private var cancelledByService = Set<UUID>()
+
+    init(settings: SettingsStore, isEnabled: Bool) {
+        self.settings = settings
+        self.isEnabled = isEnabled
+        guard isEnabled else {
+            // Demo, tour and previews: nothing to allow, nothing scheduled.
+            isAuthorized = true
+            return
+        }
+        state = Self.loadState()
+        watchProblem = state.watchProblem
+        let now = Date()
+        phoneRings = state.scheduled.filter { $0.at > now }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        applyAuthorization(AlarmManager.shared.authorizationState)
+    }
+
+    // MARK: Reading
+
+    /// The next morning that rings (computed from the synced settings, also in demo launches).
+    var nextAlarm: AlarmOccurrence? {
+        AlarmPlanner.nextAlarm(settings: settings.value, now: Date(), clock: .current)
+    }
+
+    /// The iPhone should ring but AlarmKit isn't allowed yet.
+    var needsPermission: Bool {
+        isEnabled && !isAuthorized && settings.value.alarmDevices.usesPhone
+    }
+
+    /// The alarm should ring on the watch, but Serena isn't installed there.
+    var watchAppMissing: Bool {
+        guard isEnabled, let watch else { return false }
+        return settings.value.alarmDevices.usesWatch && !watch.isWatchAppInstalled
+    }
+
+    // MARK: Starting
+
+    /// Starts observing settings, day changes, the foreground and AlarmKit, then syncs once.
+    func start(analysis: AnalysisStore, watch: WatchLink) {
+        self.analysis = analysis
+        self.watch = watch
+        guard isEnabled, !started else { return }
+        started = true
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [.serenaSettingsChanged, .serenaAnalysisChanged, .NSCalendarDayChanged,
+                                          UIApplication.willEnterForegroundNotification]
+        for name in names {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleSync(ask: false) }
+            })
+        }
+        authorizationTask = Task { [weak self] in
+            for await authorization in AlarmManager.shared.authorizationUpdates {
+                self?.applyAuthorization(authorization)
+            }
+        }
+        updatesTask = Task { [weak self] in
+            for await alarms in AlarmManager.shared.alarmUpdates {
+                self?.process(alarms)
+            }
+        }
+        scheduleSync(ask: false, delay: .milliseconds(800))
+    }
+
+    // MARK: Actions
+
+    /// Asks for AlarmKit (and, with the wind-down reminder on, notification) permission, then syncs.
+    func requestAuthorization() async -> Bool {
+        guard isEnabled else { return isAuthorized }
+        do {
+            let authorization = try await AlarmManager.shared.requestAuthorization()
+            applyAuthorization(authorization)
+        } catch {
+            AppLog.warning("Alarm permission not requested: \(error.localizedDescription)", category: "alarms")
+            applyAuthorization(AlarmManager.shared.authorizationState)
+        }
+        if settings.value.windDownReminder {
+            let center = UNUserNotificationCenter.current()
+            let status = await center.notificationSettings().authorizationStatus
+            if status == .notDetermined || status == .provisional {
+                do {
+                    _ = try await center.requestAuthorization(options: [.alert, .sound])
+                } catch {
+                    AppLog.warning("Notification permission not requested: \(error.localizedDescription)", category: "alarms")
+                }
+                state.reminderSignature = []
+            }
+        }
+        AppLog.info("Alarm permission: \(isAuthorized ? "allowed" : "not allowed")", category: "alarms")
+        scheduleSync(ask: false, delay: .zero)
+        return isAuthorized
+    }
+
+    /// Brings the iPhone alarms and reminders in line with the settings. Called after "Ins Bett" and other
+    /// things the person did, so it may show the AlarmKit permission prompt once.
+    func reschedule() {
+        scheduleSync(ask: true, delay: .milliseconds(100))
+    }
+
+    /// What the watch reported about its smart alarm.
+    func handle(_ event: WatchEvent) {
+        guard isEnabled else { return }
+        let clock = DayClock.current
+        let day = event.wakeDay
+        let occurrence = AlarmPlanner.occurrence(day, settings: settings.value, clock: clock)
+        let fallbackID = Self.fallbackRingID(wakeDay: day)
+        switch event.kind {
+        case .alarmStopped, .smartWake:
+            // Stopped on the watch: the iPhone stays silent that morning.
+            var rings: [AlarmRing] = []
+            if let occurrence {
+                rings = AlarmPlanner.ringsToCancel(occurrence, stoppedOn: .watch, snooze: state.snoozes[day])
+            } else if let snooze = state.snoozes[day] {
+                rings = snooze.rings
+            }
+            let ids = rings.filter { $0.device == .phone }.map(\.id) + [fallbackID]
+            stopPhoneRings(ids, wakeDay: day)
+            state.fallbackDays.removeAll { $0 == day }
+            if event.kind == .alarmStopped { state.snoozes[day] = nil }
+            clearWatchProblem(for: day)
+            AppLog.info("Watch alarm \(event.kind.rawValue) (\(day)) – iPhone backup cancelled", category: "alarms")
+        case .alarmSnoozed:
+            guard let occurrence else { break }
+            let previous = state.snoozes[day]
+            let snooze = AlarmPlanner.snooze(occurrence, at: event.at, count: (previous?.count ?? 0) + 1, clock: clock)
+            let previousRings: [AlarmRing] = previous?.rings ?? []
+            var old = (occurrence.rings + previousRings).filter { $0.device == .phone }.map(\.id)
+            old.append(fallbackID)
+            stopPhoneRings(old, wakeDay: day)
+            state.snoozes[day] = snooze
+            AppLog.info("Watch alarm snoozed (\(day)) – \(snooze.text)", category: "alarms")
+        case .alarmFailed:
+            // The watch couldn't arm: make sure the iPhone rings that morning.
+            if !state.fallbackDays.contains(day) { state.fallbackDays.append(day) }
+            let message = "Die Apple Watch konnte den Wecker nicht stellen. Dein iPhone klingelt zur Sicherheit."
+            watchProblem = message
+            state.watchProblem = message
+            state.watchProblemDay = day
+            AppLog.warning("Watch alarm not armed (\(day)): \(event.detail ?? event.reason ?? "no reason")", category: "alarms")
+        case .alarmScheduled:
+            state.fallbackDays.removeAll { $0 == day }
+            clearWatchProblem(for: day)
+            AppLog.info("Watch alarm armed (\(day))", category: "alarms")
+        case .alarmFired:
+            AppLog.info("Watch alarm ringing (\(day))", category: "alarms")
+        }
+        saveState()
+        scheduleSync(ask: false, delay: .zero)
+    }
+
+    // MARK: Sync
+
+    private func scheduleSync(ask: Bool, delay: Duration = .milliseconds(400)) {
+        guard isEnabled else { return }
+        if ask { pendingAsk = true }
+        syncTask?.cancel()
+        syncTask = Task { [weak self] in
+            if delay > .zero {
+                try? await Task.sleep(for: delay)
+            }
+            guard !Task.isCancelled else { return }
+            self?.syncTask = nil
+            await self?.runSync()
+        }
+    }
+
+    /// One sync at a time; a request during a sync runs another one right after it.
+    private func runSync() async {
+        guard !isSyncing else {
+            needsResync = true
+            return
+        }
+        isSyncing = true
+        repeat {
+            needsResync = false
+            let ask = pendingAsk
+            pendingAsk = false
+            await performSync(ask: ask)
+        } while needsResync
+        isSyncing = false
+    }
+
+    private func performSync(ask: Bool) async {
+        let now = Date()
+        let clock = DayClock.current
+        prune(now: now, clock: clock)
+        let wanted = wantedPhoneRings(now: now, clock: clock)
+        await syncAlarms(wanted, ask: ask, now: now)
+        await syncReminders(now: now, clock: clock)
+        saveState()
+    }
+
+    /// The rings the iPhone should hold: the plan's, the snoozes' and the safety rings for mornings the
+    /// watch couldn't arm – minus everything cancelled after the watch was stopped.
+    private func wantedPhoneRings(now: Date, clock: DayClock) -> [AlarmRing] {
+        let value = settings.value
+        let excluded = Set(state.excluded.keys)
+        var rings = AlarmPlanner.rings(on: .phone, settings: value, now: now, excluding: excluded, clock: clock)
+        for snooze in state.snoozes.values {
+            rings += snooze.rings.filter { $0.device == .phone && $0.at > now && !excluded.contains($0.id) }
+        }
+        for day in state.fallbackDays {
+            guard let occurrence = AlarmPlanner.occurrence(day, settings: value, clock: clock),
+                  occurrence.ring(on: .phone) == nil else { continue }
+            let delay = Double(max(1, value.phoneBackupDelayMinutes)) * 60
+            let ring = AlarmRing(id: Self.fallbackRingID(wakeDay: day), device: .phone, role: .backup,
+                                 at: occurrence.wakeAt.addingTimeInterval(delay))
+            if ring.at > now, !excluded.contains(ring.id) { rings.append(ring) }
+        }
+        var seen = Set<String>()
+        return rings
+            .filter { seen.insert($0.id).inserted }
+            .sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+    }
+
+    private func syncAlarms(_ wanted: [AlarmRing], ask: Bool, now: Date) async {
+        let manager = AlarmManager.shared
+        if ask, !wanted.isEmpty, manager.authorizationState == .notDetermined {
+            do {
+                applyAuthorization(try await manager.requestAuthorization())
+            } catch {
+                AppLog.warning("Alarm permission not requested: \(error.localizedDescription)", category: "alarms")
+            }
+        }
+        applyAuthorization(manager.authorizationState)
+        // Scheduling without permission would show the prompt at a random moment – the alarm screen asks.
+        guard isAuthorized else {
+            phoneRings = []
+            return
+        }
+        let existing: [Alarm]
+        do {
+            existing = try manager.alarms
+        } catch {
+            AppLog.warning("Alarms not read: \(error.localizedDescription)", category: "alarms")
+            return
+        }
+        let wantedByUUID = Dictionary(wanted.map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first })
+        var scheduled: [AlarmRing] = []
+        var orphans: [UUID] = []
+        // Only alarms waiting to ring – one that is ringing right now is never touched here.
+        for alarm in existing where alarm.state == .scheduled {
+            guard var ring = wantedByUUID[alarm.id] ?? state.scheduled.first(where: { $0.uuid == alarm.id }) else {
+                orphans.append(alarm.id)
+                continue
+            }
+            if case .fixed(let date)? = alarm.schedule {
+                if abs(date.timeIntervalSince(ring.at)) >= 1 { ring.at = date }
+            } else {
+                ring.at = .distantPast
+            }
+            scheduled.append(ring)
+        }
+        let diff = AlarmPlanner.diff(scheduled: scheduled, wanted: wanted)
+        for id in orphans + diff.cancel.map(\.uuid) {
+            do {
+                try manager.cancel(id: id)
+            } catch {
+                AppLog.warning("Alarm not cancelled: \(error.localizedDescription)", category: "alarms")
+            }
+        }
+        var failed = Set<String>()
+        for ring in diff.schedule {
+            do {
+                _ = try await manager.schedule(id: ring.uuid, configuration: configuration(for: ring))
+            } catch {
+                failed.insert(ring.id)
+                AppLog.error("Alarm \(ring.id) not scheduled: \(error.localizedDescription)", category: "alarms")
+            }
+        }
+        if !diff.isEmpty || !orphans.isEmpty {
+            AppLog.info("iPhone alarms: \(diff.cancel.count + orphans.count) cancelled, "
+                        + "\(diff.schedule.count - failed.count) scheduled", category: "alarms")
+        }
+        let active = wanted.filter { !failed.contains($0.id) }
+        remember(active, now: now)
+        phoneRings = active
+    }
+
+    /// An AlarmKit alarm for one ring: a German title and a Stop button. No snooze on the iPhone in 1.0
+    /// (that's the watch's), so no countdown and no Live Activity.
+    private func configuration(for ring: AlarmRing) -> AlarmManager.AlarmConfiguration<SerenaAlarmMetadata> {
+        let title: LocalizedStringResource
+        switch ring.role {
+        case .main:
+            title = "Guten Morgen"
+        case .backup, .snooze:
+            title = "Zeit aufzustehen"
+        }
+        let stop = AlarmButton(text: "Stopp", textColor: .white, systemImageName: "stop.fill")
+        let alert = AlarmPresentation.Alert(title: title, stopButton: stop)
+        let metadata = SerenaAlarmMetadata(wakeDay: Self.wakeDay(ofRing: ring.id) ?? "", role: ring.role.rawValue)
+        let attributes = AlarmAttributes<SerenaAlarmMetadata>(presentation: AlarmPresentation(alert: alert),
+                                                              metadata: metadata, tintColor: Self.tint)
+        return AlarmManager.AlarmConfiguration<SerenaAlarmMetadata>.alarm(schedule: .fixed(ring.at), attributes: attributes)
+    }
+
+    /// Stops (ringing) or cancels (waiting) the given rings and keeps them from coming back.
+    private func stopPhoneRings(_ ids: [String], wakeDay: String) {
+        for id in ids { state.excluded[id] = wakeDay }
+        guard isAuthorized else { return }
+        let uuids = Set(ids.map { AlarmID.uuid($0) })
+        let manager = AlarmManager.shared
+        let existing: [Alarm]
+        do {
+            existing = try manager.alarms
+        } catch {
+            AppLog.warning("Alarms not read: \(error.localizedDescription)", category: "alarms")
+            return
+        }
+        for alarm in existing where uuids.contains(alarm.id) {
+            do {
+                if alarm.state == .alerting {
+                    try manager.stop(id: alarm.id)
+                    cancelledByService.insert(alarm.id)
+                } else {
+                    try manager.cancel(id: alarm.id)
+                }
+            } catch {
+                AppLog.warning("Alarm not stopped: \(error.localizedDescription)", category: "alarms")
+            }
+        }
+    }
+
+    // MARK: AlarmKit updates
+
+    /// Notices a ring that was ringing and is gone: the person pressed Stop.
+    private func process(_ alarms: [Alarm]) {
+        let alerting = Set(alarms.filter { $0.state == .alerting }.map(\.id))
+        let present = Set(alarms.map(\.id))
+        let finished = alertingIDs.subtracting(alerting).subtracting(present)
+        alertingIDs = alerting
+        for id in finished {
+            if cancelledByService.remove(id) != nil { continue }
+            guard let ring = state.scheduled.first(where: { $0.uuid == id }),
+                  let day = Self.wakeDay(ofRing: ring.id) else { continue }
+            AppLog.info("iPhone alarm stopped (\(day))", category: "alarms")
+            onAlarmStopped?(day)
+        }
+        let now = Date()
+        phoneRings = state.scheduled
+            .filter { present.contains($0.uuid) && $0.at > now }
+            .sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+    }
+
+    private func applyAuthorization(_ authorization: AlarmManager.AuthorizationState) {
+        isAuthorized = authorization == .authorized
+        isDenied = authorization == .denied
+    }
+
+    // MARK: Wind-down reminders
+
+    private struct Reminder {
+        let id: String
+        let at: Date
+        let body: String
+    }
+
+    /// "Zeit für deine Abendroutine" at the wind-down time of the coming evenings, replaced on every sync.
+    private func syncReminders(now: Date, clock: DayClock) async {
+        let wanted = settings.value.windDownReminder ? reminders(now: now, clock: clock) : []
+        let signature = wanted.map { "\($0.id)@\(Int($0.at.timeIntervalSince1970))" }
+        guard signature != state.reminderSignature else { return }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: state.reminderIDs)
+        state.reminderIDs = []
+        state.reminderSignature = []
+        guard !wanted.isEmpty else { return }
+        var status = await center.notificationSettings().authorizationStatus
+        if status == .notDetermined {
+            // Quiet delivery without a prompt until the person allows more on the alarm screen.
+            do {
+                _ = try await center.requestAuthorization(options: [.alert, .sound, .provisional])
+            } catch {
+                AppLog.warning("Notification permission not requested: \(error.localizedDescription)", category: "alarms")
+            }
+            status = await center.notificationSettings().authorizationStatus
+        }
+        guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+        for reminder in wanted {
+            let content = UNMutableNotificationContent()
+            content.title = "Zeit für deine Abendroutine"
+            content.body = reminder.body
+            content.sound = .default
+            content.threadIdentifier = "serena.winddown"
+            let parts = clock.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.at)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            let request = UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger)
+            do {
+                try await center.add(request)
+                state.reminderIDs.append(reminder.id)
+            } catch {
+                AppLog.warning("Wind-down reminder not added: \(error.localizedDescription)", category: "alarms")
+            }
+        }
+        state.reminderSignature = signature
+    }
+
+    /// Tonight's wind-down from the analysis, the evenings after it from the plan and tonight's need.
+    private func reminders(now: Date, clock: DayClock) -> [Reminder] {
+        let value = settings.value
+        let tonight = analysis?.tonight
+        let latency = analysis?.analysis?.typicalLatencyMinutes ?? BedtimeAdvisor.defaultLatencyMinutes
+        let need = Double(tonight?.need.totalMinutes ?? value.sleepGoalMinutes)
+        let first = tonight?.wakeDay ?? AlarmPlanner.comingWakeDay(settings: value, now: now, clock: clock)
+        let openNights = analysis?.logs.values.filter { $0.wokeAt == nil && $0.inBedAt != nil } ?? []
+        let openDays = Set(openNights.map(\.wakeDay))
+        var list: [Reminder] = []
+        for offset in 0..<Self.reminderDays {
+            let wakeDay = clock.day(first, adding: offset)
+            guard !openDays.contains(wakeDay) else { continue }
+            let recommendation: BedtimeRecommendation?
+            if offset == 0, let planned = tonight?.bedtime {
+                recommendation = planned
+            } else {
+                recommendation = BedtimeAdvisor.recommend(plan: value.plan(wakeDay: wakeDay, clock: clock), needMinutes: need,
+                                                          latencyMinutes: latency, settings: value, clock: clock)
+            }
+            guard let recommendation, recommendation.windDownAt > now else { continue }
+            let lightsOut = SerenaFormat.clock(recommendation.lightsOut, clock: clock)
+            let wake = SerenaFormat.clock(recommendation.wake, clock: clock)
+            list.append(Reminder(id: Self.reminderPrefix + wakeDay, at: recommendation.windDownAt,
+                                 body: "Licht aus um \(lightsOut) – dann bekommst du genug Schlaf bis \(wake)."))
+        }
+        return list
+    }
+
+    // MARK: State
+
+    private func clearWatchProblem(for day: String) {
+        guard state.watchProblemDay == nil || state.watchProblemDay == day else { return }
+        state.watchProblem = nil
+        state.watchProblemDay = nil
+        watchProblem = nil
+    }
+
+    /// Drops what belongs to mornings before yesterday.
+    private func prune(now: Date, clock: DayClock) {
+        let yesterday = clock.day(clock.day(now), adding: -1)
+        state.excluded = state.excluded.filter { $0.value >= yesterday }
+        state.snoozes = state.snoozes.filter { $0.key >= yesterday }
+        state.fallbackDays = state.fallbackDays.filter { $0 >= yesterday }
+        state.scheduled = state.scheduled.filter { $0.at > now.addingTimeInterval(-36 * 3600) }
+        if let day = state.watchProblemDay, day < yesterday {
+            state.watchProblem = nil
+            state.watchProblemDay = nil
+            watchProblem = nil
+        }
+    }
+
+    /// Keeps the rings scheduled now and the recent ones (to recognise a ringing alarm when it's stopped).
+    private func remember(_ active: [AlarmRing], now: Date) {
+        let activeIDs = Set(active.map(\.id))
+        let recent = state.scheduled.filter { !activeIDs.contains($0.id) && $0.at <= now }
+        state.scheduled = recent + active
+    }
+
+    private func saveState() {
+        guard isEnabled, let data = try? JSONEncoder().encode(state) else { return }
+        UserDefaults.standard.set(data, forKey: Self.stateKey)
+    }
+
+    private static func loadState() -> AlarmServiceState {
+        guard let data = UserDefaults.standard.data(forKey: stateKey),
+              let state = try? JSONDecoder().decode(AlarmServiceState.self, from: data) else { return AlarmServiceState() }
+        return state
+    }
+
+    /// The safety ring for a morning the watch couldn't arm (only when the plan has no iPhone ring).
+    /// `nonisolated`: pure text helpers, also used by `AlarmsText` (not main-actor-isolated).
+    nonisolated static func fallbackRingID(wakeDay: String) -> String {
+        "serena.alarm." + wakeDay + ".phone-fallback"
+    }
+
+    /// "serena.alarm.2026-11-23.phone-backup" → "2026-11-23".
+    nonisolated static func wakeDay(ofRing id: String) -> String? {
+        let prefix = "serena.alarm."
+        guard id.hasPrefix(prefix) else { return nil }
+        let day = String(id.dropFirst(prefix.count).prefix(10))
+        return BinisoftExchange.isDay(day) ? day : nil
+    }
+}
+
+/// What the alarm service keeps between launches (UserDefaults, this device only).
+private struct AlarmServiceState: Codable {
+    /// Rings handed to AlarmKit (recent ones too, to recognise a stop).
+    var scheduled: [AlarmRing] = []
+    /// Ring ids that must not ring again (watch stopped or snoozed), with their wake day.
+    var excluded: [String: String] = [:]
+    /// The current snooze per wake day.
+    var snoozes: [String: AlarmSnooze] = [:]
+    /// Mornings the watch couldn't arm.
+    var fallbackDays: [String] = []
+    var reminderIDs: [String] = []
+    var reminderSignature: [String] = []
+    var watchProblem: String?
+    var watchProblemDay: String?
+}

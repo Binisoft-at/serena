@@ -1,33 +1,21 @@
-# Serena – import format
+# Serena – import and export
 
-Import & Export (Settings, the "+" sheet, or any empty screen → Import my data) reads a CSV:
+Import & Export lives in Settings, in the "+" sheet and behind the empty states ("Meine Daten
+importieren"). It reads one CSV file that can hold diary nights, habit ticks, routines, programs
+with their days, audio guides, settings and coach notes.
 
-```csv
-id,title,notes,done,folder
-1,Water the plants,,,Home
-2,Send the invoice,"Before Friday, please",yes,Work
-```
-
-| Column | Meaning | Required |
-|---|---|---|
-| `id` | Stable id of the row (any text). Re-importing a row with the same id updates the item. | no |
-| `title` | What the item is | **yes** |
-| `notes` | Longer text, may contain line breaks (in quotes) | no |
-| `done` | `yes` / `x` / `1` / `true` / `ja` / `✓` = done | no |
-| `folder` | Folder name; created if it doesn't exist; empty = no folder | no |
-
-- Comma, semicolon, tab or `|` as separator (detected); UTF-8, UTF-16 or Windows-1252.
-- Rows without a title are skipped and listed in the preview.
-- Without an `id` column, title + folder identify a row – importing the same file twice still
-  changes nothing.
-- **Preview first**: "3 neu · 1 geändert · 5 unverändert · 1 übersprungen"; nothing changes until Import.
-- **Export** writes the same format with each item's id, so a file can be edited anywhere and
+- **The format:** [CSV_FORMAT.md](CSV_FORMAT.md): every row type, column, value rule, the stable
+  keys that make a second import of the same file change nothing, and a full example
+  ([samples/serena-import-example.csv](../samples/serena-import-example.csv)).
+- **Let an AI write it:** [AI_PROMPT.md](AI_PROMPT.md): the prompts the app copies ("Meine Daten
+  importieren", "Ein Programm erstellen", "Eine Anleitung schreiben"), how to paste them into any AI and import the answer.
+- **Preview first:** "3 neu · 1 geändert · 5 unverändert · 2 Einstellungen geändert · 1 übersprungen",
+  the settings that change (old → new) and every problem with its spreadsheet row number. Nothing
+  is saved before "Importieren".
+- **Export** writes the same format, so a file can be edited in Numbers, Excel or by an AI and
   imported again.
-- Everything is read on the device.
+- Everything is read on the device; Serena itself never talks to an AI in 1.0.
 
-## AI import
-
-"Copy Prompt for Another AI" copies a prompt with the columns, the rules, an example and the
-existing folder names. Paste it with your notes, a screenshot or a spreadsheet into any AI, paste
-the CSV it answers with into the import screen, preview, import. The prompt lives in
-`Packages/SerenaCore/Sources/SerenaCore/ItemCSV.swift` (`ItemCSV.prompt`).
+Code: `Packages/SerenaCore/Sources/SerenaCore/SerenaCSV*.swift` (parsing, preview, export) and
+`AIPrompts.swift`; the app side is `App/Sources/ImportView.swift`, `App/Sources/AIPromptView.swift`
+and `App/Sources/Import/`.

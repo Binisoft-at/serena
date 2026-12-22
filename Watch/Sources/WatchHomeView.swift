@@ -1,36 +1,252 @@
 import SwiftUI
 import SwiftData
 import BinisoftKit
+import SerenaCore
 
-/// Open items: tap to check off, add one by voice or keyboard.
+/// The watch's home: the coming alarm with its switch and status, the night button, last night from the brief,
+/// then the morning check-in, tonight's habits and the alarm details. One list, so the Digital Crown scrolls it.
 struct WatchHomeView: View {
-    @Environment(\.modelContext) private var context
-    @Query(filter: #Predicate<Item> { $0.deletedAt == nil && !$0.isDone }, sort: \Item.sortOrder)
-    private var open: [Item]
-
-    private var store: ItemStore { ItemStore(context: context) }
+    @Environment(WatchModel.self) private var model
+    @Query(filter: #Predicate<Night> { $0.deletedAt == nil && $0.wokeAt == nil && $0.inBedAt != nil },
+           sort: \Night.modifiedAt, order: .reverse)
+    private var openNights: [Night]
 
     var body: some View {
         List {
-            TextFieldLink(prompt: Text("New item")) {
-                Label("Add", systemImage: "plus")
-                    .foregroundStyle(Brand.accent)
-            } onSubmit: { text in
-                let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !title.isEmpty { store.addItem(title: title) }
+            WatchAlarmSection()
+            Section {
+                WatchNightButton(openNightStart: openNightStart)
             }
-            if open.isEmpty {
-                Text("All done")
-                    .foregroundStyle(.secondary)
+            if let last = model.brief?.lastNight {
+                Section("Letzte Nacht") {
+                    WatchLastNightRow(lastNight: last, recoveryScore: model.brief?.recoveryScore,
+                                      recoveryTitle: model.brief?.recoveryTitle)
+                }
+            } else {
+                Section {
+                    Text("Öffne Serena auf dem iPhone – dann siehst du hier deine letzte Nacht.")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSoft)
+                }
             }
-            ForEach(open) { item in
-                Button {
-                    withAnimation { store.toggle(item) }
-                } label: {
-                    Label(item.displayTitle, systemImage: "circle")
+            Section {
+                NavigationLink(value: WatchRoute.checkIn(model.checkInDay)) {
+                    Label("Morgen-Check-in", systemImage: "sun.horizon.fill")
+                }
+                NavigationLink(value: WatchRoute.habits) {
+                    Label("Gewohnheiten", systemImage: "checklist")
+                }
+                NavigationLink(value: WatchRoute.alarm) {
+                    Label("Wecker", systemImage: "alarm")
                 }
             }
         }
-        .navigationTitle(AppInfo.name)
+        .navigationTitle("Serena")
+        .containerBackground(Palette.skyTop.gradient, for: .navigation)
+        .navigationDestination(for: WatchRoute.self) { route in
+            switch route {
+            case .checkIn(let day):
+                WatchCheckInView(wakeDay: day)
+            case .habits:
+                WatchHabitsView()
+            case .alarm:
+                WatchAlarmView()
+            }
+        }
+        // The ring screen and the check-in sheet are presented by `WatchRootView`.
     }
+
+    /// Only a night that started in the last 18 hours counts as open.
+    private var openNightStart: Date? {
+        let now = Date()
+        return openNights.compactMap(\.inBedAt).first { now.timeIntervalSince($0) < 18 * 3600 }
+    }
+}
+
+// MARK: - Alarm
+
+/// The coming morning's alarm: the time, Core's text, the switch for that morning, and where the watch alarm stands.
+struct WatchAlarmSection: View {
+    @Environment(WatchModel.self) private var model
+
+    var body: some View {
+        let day = model.comingDay
+        let status = model.alarm.status
+        Section {
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Wecker", systemImage: "alarm.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.moon)
+                if let occurrence = day.occurrence {
+                    Text(SerenaFormat.clock(occurrence.wakeAt, clock: model.clock))
+                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.ink)
+                } else {
+                    Text("Aus")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .foregroundStyle(Palette.inkSoft)
+                }
+                Text(AlarmPlanner.text(day, now: model.now, clock: model.clock))
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            Toggle(isOn: Binding(get: { day.occurrence != nil }, set: { model.setAlarm($0, for: day) })) {
+                Text(toggleTitle(day))
+            }
+            .tint(Palette.moon)
+            .sensoryFeedback(.selection, trigger: day.occurrence != nil)
+            Label {
+                Text(status.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: status.symbol)
+            }
+            .font(.footnote)
+            .foregroundStyle(status.isWarning ? Palette.awake : Palette.inkSoft)
+        }
+    }
+
+    /// "Morgen wecken", "Heute wecken".
+    private func toggleTitle(_ day: AlarmDay) -> String {
+        let clock = model.clock
+        let relative = AlarmPlanner.relativeDay(day.wakeDay, now: model.now, clock: clock)
+        let offset = clock.daysBetween(clock.day(model.now), day.wakeDay)
+        return offset <= 1 ? "\(relative) wecken" : "Am \(relative) wecken"
+    }
+}
+
+// MARK: - Night button
+
+/// The big "Ins Bett" / "Ich bin wach" button.
+struct WatchNightButton: View {
+    @Environment(WatchModel.self) private var model
+    let openNightStart: Date?
+    @State private var taps = 0
+
+    var body: some View {
+        let isUp = openNightStart != nil || model.alarm.isAlarmActive
+        Button {
+            taps += 1
+            if isUp { model.wakeUp() } else { model.goingToBed() }
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: isUp ? "sun.max.fill" : "bed.double.fill")
+                    .font(.title3)
+                Text(isUp ? "Ich bin wach" : "Ins Bett")
+                    .font(.headline)
+                Text(subtitle(isUp: isUp))
+                    .font(.caption2)
+                    .opacity(0.8)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, minHeight: 72)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(isUp ? Palette.temperature : Palette.moon)
+        .foregroundStyle(Color.black.opacity(0.85))
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .sensoryFeedback(isUp ? .start : .stop, trigger: taps)
+        .accessibilityHint(isUp ? "Beendet die Nacht" : "Startet die Nacht – Serena misst, wie lange du zum Einschlafen brauchst")
+    }
+
+    private func subtitle(isUp: Bool) -> String {
+        let clock = model.clock
+        if model.alarm.isAlarmActive { return "Stoppt den Wecker" }
+        if let start = openNightStart { return "Im Bett seit \(SerenaFormat.clock(start, clock: clock))" }
+        if let lightsOut = model.brief?.tonight?.lightsOutAt, lightsOut > model.now.addingTimeInterval(-3 * 3600) {
+            return "Licht aus \(SerenaFormat.clock(lightsOut, clock: clock))"
+        }
+        return "Nacht starten"
+    }
+}
+
+// MARK: - Last night
+
+/// Last night from the brief: score ring, rating word, time asleep and the story's headline (all from Core).
+struct WatchLastNightRow: View {
+    let lastNight: SerenaBrief.LastNight
+    var recoveryScore: Int?
+    var recoveryTitle: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                WatchScoreRing(score: lastNight.score, size: 50)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(lastNight.label ?? "Schlafwert")
+                        .font(.headline)
+                        .foregroundStyle(Palette.score(lastNight.score ?? 0))
+                    Text(SerenaFormat.duration(lastNight.asleepMinutes))
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .monospacedDigit()
+                    Text("Geschlafen")
+                        .font(.caption2)
+                        .foregroundStyle(Palette.inkSoft)
+                }
+            }
+            if let headline = lastNight.headline {
+                Text(headline)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let recoveryScore {
+                Label {
+                    Text(recoveryText(recoveryScore))
+                } icon: {
+                    Image(systemName: "bolt.heart.fill")
+                }
+                .font(.caption)
+                .foregroundStyle(Palette.hrv)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Erholung 78 · Startklar" (the level's title comes from Core).
+    private func recoveryText(_ score: Int) -> String {
+        guard let recoveryTitle else { return "Erholung \(score)" }
+        return "Erholung \(score) · \(recoveryTitle)"
+    }
+}
+
+/// A small score ring with the number inside (design system ring).
+struct WatchScoreRing: View {
+    let score: Int?
+    var size: CGFloat = 50
+
+    var body: some View {
+        ZStack {
+            ScoreRing(progress: Double(score ?? 0) / 100, color: Palette.score(score ?? 0), lineWidth: size * 0.12)
+            Text(number)
+                .font(.system(size: size * 0.34, weight: .bold, design: .rounded))
+                .monospacedDigit()
+        }
+        .frame(width: size, height: size)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(spoken))
+    }
+
+    private var number: String {
+        guard let score else { return "–" }
+        return "\(score)"
+    }
+
+    private var spoken: String {
+        guard let score else { return "Noch kein Schlafwert" }
+        return "Schlafwert \(score)"
+    }
+}
+
+#Preview {
+    let model = WatchModel.preview()
+    return NavigationStack {
+        WatchHomeView()
+    }
+    .environment(model)
+    .modelContainer(model.container)
 }

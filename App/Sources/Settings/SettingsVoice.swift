@@ -11,6 +11,8 @@ struct SettingsVoiceSection: View {
     @State private var hasKey = false
     @State private var failed = false
     @State private var confirmRemove = false
+    /// Optional ElevenLabs voice for guides that name no voice of their own (read by `SoundPlayer`).
+    @AppStorage(SoundPlayer.defaultVoiceKey) private var voiceID = ""
 
     private static let keysPage = URL(string: "https://elevenlabs.io/app/settings/api-keys")
 
@@ -21,6 +23,10 @@ struct SettingsVoiceSection: View {
                     .foregroundStyle(.secondary)
             } else if hasKey {
                 LabeledContent("ElevenLabs-Schlüssel", value: "Gesichert")
+                TextField("Stimmen-ID (leer: Apple-Stimme)", text: $voiceID)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.callout.monospaced())
                 Button("Schlüssel entfernen", role: .destructive) {
                     confirmRemove = true
                 }
@@ -52,7 +58,7 @@ struct SettingsVoiceSection: View {
         } header: {
             Text("Audio-Anleitungen")
         } footer: {
-            Text("Freiwillig. Ohne Schlüssel lesen Apple-Stimmen deine Anleitungen vor; mit deinem eigenen ElevenLabs-Schlüssel klingen sie natürlicher. Der Schlüssel liegt nur in deinem iCloud-Schlüsselbund – nicht in Serenas Daten, nicht in den Einstellungen und nicht im Protokoll.")
+            Text("Freiwillig. Ohne Schlüssel lesen Apple-Stimmen deine Anleitungen vor; mit deinem eigenen ElevenLabs-Schlüssel und einer Stimmen-ID aus deiner ElevenLabs-Stimmenbibliothek klingen sie natürlicher. Der Schlüssel liegt nur in deinem iCloud-Schlüsselbund – nicht in Serenas Daten, nicht in den Einstellungen und nicht im Protokoll.")
         }
         .onAppear {
             guard !isDemo else { return }
