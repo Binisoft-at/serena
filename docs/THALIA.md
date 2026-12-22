@@ -130,8 +130,7 @@ the device.
 
 ## Open questions
 
-- The night editor starts a day that only Apple Health knows from Health's times; saving it makes those
-  times a diary night (synced, and delivered as `origin "app"`). Proposed: start such a day from the plan
-  and let "Deine Notizen → Bearbeiten" open the morning check-in there (it writes no times).
+- Settled: the night editor no longer takes Apple Health's times. A day that only Health knows starts from
+  the plan, and "Deine Notizen → Bearbeiten" opens the morning check-in there (it writes no times).
 - Nights imported from a CSV (possibly another app's export) are delivered like the diary nights
-  (docs/PLAN-1.0.md §10).
+  (docs/PLAN-1.0.md §10). Waiting for Bini's answer; the report is in [THALIA-BERICHT.md](THALIA-BERICHT.md).
