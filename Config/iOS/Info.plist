@@ -29,13 +29,13 @@
 	<key>SharedAppGroup</key>
 	<string>$(SHARED_APP_GROUP)</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Serena reads your sleep, heart rate, heart rate variability, respiratory rate, blood oxygen, wrist temperature, breathing disturbances, workouts, steps, active energy, time in daylight and mindful minutes to score your nights, work out your recovery and plan your bedtime. Health data stays on this iPhone.</string>
+	<string>Serena liest Schlaf, Herzfrequenz, Herzfrequenzvariabilität, Atemfrequenz, Blutsauerstoff, Handgelenkstemperatur, Atemstörungen, Trainings, Schritte, aktive Energie, Zeit im Tageslicht und Achtsamkeitsminuten, um deine Nächte zu bewerten, deine Erholung zu berechnen und deine Schlafenszeit zu planen. Gesundheitsdaten bleiben auf diesem iPhone.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Serena saves the nights you log in Serena and your mindful minutes from its guides to Apple Health.</string>
+	<string>Serena kann Nächte, die du in Serena einträgst, und Achtsamkeitsminuten aus den Anleitungen in Apple Health sichern.</string>
 	<key>NSAlarmKitUsageDescription</key>
-	<string>Serena sets your wake-up alarm on this iPhone, so it rings even when Serena is closed or the iPhone is on silent.</string>
+	<string>Serena stellt deinen Wecker auf diesem iPhone, damit er auch klingelt, wenn Serena geschlossen oder das iPhone stumm ist.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>If you turn on Night sounds, Serena listens for snoring, coughing and talking while you sleep. Sounds are analysed and kept on this iPhone only.</string>
+	<string>Wenn du Nachtgeräusche einschaltest, hört Serena im Schlaf auf Schnarchen, Husten und Sprechen. Die Geräusche werden nur auf diesem iPhone ausgewertet und gespeichert.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

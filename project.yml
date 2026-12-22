@@ -6,7 +6,7 @@ options:
   deploymentTarget:
     iOS: "26.0"
     watchOS: "26.0"
-  developmentLanguage: en
+  developmentLanguage: de
   createIntermediateGroups: true
   groupSortPosition: top
 
