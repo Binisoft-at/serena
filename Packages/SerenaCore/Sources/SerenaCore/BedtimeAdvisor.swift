@@ -248,7 +248,7 @@ public enum BedtimeAdvisor {
                     + "reichen."
             case .generous:
                 message += " – \(RhythmText.duration(balance)) mehr, als du brauchst. Lange Zeit im Bett macht den "
-                    + "Schlaf oft leichter und unruhiger; Licht aus um \(ClockMinutes.text(suggested)) reicht auch."
+                    + "Schlaf oft unruhiger; Licht aus um \(ClockMinutes.text(suggested)) reicht auch."
             }
             return ScheduleCheck(weekday: weekday, bedtime: day.bedtime, wake: day.wake, inBedMinutes: inBed,
                                  expectedSleepMinutes: expected, needMinutes: need, balanceMinutes: balance,

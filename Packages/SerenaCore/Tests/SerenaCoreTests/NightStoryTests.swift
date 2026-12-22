@@ -107,6 +107,23 @@ struct NightStoryTests {
         #expect(story.body.contains("Training gestern (1 h)"))
     }
 
+    @Test func unmeasuredWakeUpsAreNeverCalledRestless() throws {
+        let days = (0..<8).map { nsClock.day("2026-11-14", adding: $0) }
+        let analysis = nsAnalysis(days.map { nsNight($0, asleepHours: 7.8, awakenings: 1) }, today: "2026-11-21")
+        var night = try #require(analysis.nights["2026-11-21"])
+        // A source that wrote one unbroken block: whatever the counts say, wake-ups weren't measured.
+        night.metrics?.interruptionsMeasured = false
+        night.metrics?.awakenings = 6
+        night.metrics?.wasoMinutes = 70
+        let story = NightStory.write(for: night, history: Array(analysis.nights.values), clock: nsClock)
+        #expect(!story.headline.contains("unruhig"))
+        #expect(!story.body.contains("aufgewacht"))
+        #expect(!story.body.contains("unterbrochen"))
+        night.metrics?.interruptionsMeasured = true
+        let measured = NightStory.write(for: night, history: Array(analysis.nights.values), clock: nsClock)
+        #expect(measured.body.contains("6-mal aufgewacht"))
+    }
+
     @Test func debtClosesTheStoryWithTonightsLightsOut() throws {
         let days = (0..<6).map { nsClock.day("2026-11-16", adding: $0) }
         let nights = days.map { nsNight($0, asleepHours: 6) }

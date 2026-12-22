@@ -82,6 +82,38 @@ struct BuddyMessageTests {
         #expect(context("2026-12-22T21:00:00+01:00").phase == .evening)
     }
 
+    @Test func aPlanFromLastEveningDoesNotHoldTheMorningBack() {
+        // The app still has last evening's plan (nothing recomputed since): from 05:00 it is morning anyway.
+        #expect(phase("2026-12-23T04:59:00+01:00", woke: nil) == .night)
+        #expect(phase("2026-12-23T05:00:00+01:00", woke: nil) == .morning)
+        #expect(phase("2026-12-23T07:00:00+01:00", woke: nil) == .morning)
+        #expect(phase("2026-12-23T11:59:00+01:00", woke: nil) == .morning)
+        #expect(phase("2026-12-23T12:00:00+01:00", woke: nil) == .day)
+        // Lights out after midnight: night until 05:00, then morning.
+        let late = buddyAt("2026-12-23T01:30:00+01:00")
+        #expect(phase("2026-12-23T04:30:00+01:00", windDown: nil, lightsOut: late, woke: nil) == .night)
+        #expect(phase("2026-12-23T05:10:00+01:00", windDown: nil, lightsOut: late, woke: nil) == .morning)
+        // An open night stays night whatever the clock says.
+        #expect(phase("2026-12-23T07:00:00+01:00", open: "2026-12-22T22:40:00+01:00", woke: nil) == .night)
+    }
+
+    @Test func aNightInBedOnlyIsNamedWithItsSource() {
+        let only = BuddyContext.LastNight(wakeDay: "2026-12-22", isComplete: true, inBedOnlySource: "Sleep Cycle")
+        #expect(!only.isComplete)
+        let message = BuddyMessage.message(for: context("2026-12-22T07:30:00+01:00", lastNight: only), presence: .compact)
+        #expect(message?.kind == .incomplete)
+        #expect(message?.text
+            == "Für diese Nacht liegt nur die Zeit im Bett vor (Sleep Cycle) – ohne Schlafzeit gibt es keinen Schlafwert.")
+        #expect(message?.action == .completeNight(wakeDay: "2026-12-22"))
+        #expect(message?.pose == .supportive)
+        // "Leise": no comment; the screen shows the night's own text (`InBedOnlyNight.message`).
+        #expect(BuddyMessage.message(for: context("2026-12-22T07:30:00+01:00", lastNight: only), presence: .quiet) == nil)
+        // An older in-bed-only night doesn't speak for this morning's.
+        let older = BuddyContext.LastNight(wakeDay: "2026-12-20", isComplete: false, inBedOnlySource: "Sleep Cycle")
+        #expect(BuddyMessage.message(for: context("2026-12-22T07:30:00+01:00", lastNight: older), presence: .compact)?.text
+            == BuddyCopy.incomplete)
+    }
+
     @Test func nothingAtNight() {
         for presence in BuddyPresence.allCases {
             #expect(BuddyMessage.message(for: context("2026-12-22T23:00:00+01:00"), presence: presence) == nil)
@@ -209,7 +241,9 @@ struct BuddyMessageTests {
                 for ctx in [context(stamp, eveningAction: action), context(stamp, hasNights: false, eveningAction: action),
                             context(stamp, healthConnected: true, lastRefresh: date.addingTimeInterval(-50_000), eveningAction: action),
                             context(stamp, daysAway: 4, eveningAction: action),
-                            context(stamp, lastNight: .init(wakeDay: buddyClock.day(date), isComplete: false), eveningAction: action)] {
+                            context(stamp, lastNight: .init(wakeDay: buddyClock.day(date), isComplete: false), eveningAction: action),
+                            context(stamp, lastNight: .init(wakeDay: buddyClock.day(date), isComplete: true,
+                                                            inBedOnlySource: "Sleep Cycle"), eveningAction: action)] {
                     for presence in BuddyPresence.allCases {
                         guard let message = BuddyMessage.message(for: ctx, presence: presence) else { continue }
                         texts.append(message.text)
@@ -225,7 +259,8 @@ struct BuddyMessageTests {
         }
         texts += [BuddyCopy.empty, BuddyCopy.reentry, BuddyCopy.incomplete, BuddyCopy.offer, BuddyCopy.stale,
                   BuddyCopy.noteSaved, BuddyCopy.saveFailed, BuddyCopy.saveRetry, BuddyCopy.reduceHints,
-                  BuddyCopy.correctionSaved, BuddyCopy.evening, BuddyCopy.presenceFooter]
+                  BuddyCopy.correctionSaved, BuddyCopy.evening, BuddyCopy.presenceFooter,
+                  BuddyCopy.inBedOnly(source: "Sleep Cycle")]
         texts += [BuddyAction.openRoutine, .addNote(wakeDay: "2026-12-22"), .showNight(wakeDay: "2026-12-22"),
                   .completeNight(wakeDay: "2026-12-22"), .showDataStatus, .openSettings, .addNight].map(\.title)
         #expect(Set(texts).count >= 15)

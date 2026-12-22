@@ -64,6 +64,11 @@ public struct InBedOnlyNight: Codable, Equatable, Sendable, Identifiable {
     public var id: String { wakeDay }
     public var minutes: Double { max(0, end.timeIntervalSince(start) / 60) }
 
+    /// "Für diese Nacht liegt nur die Zeit im Bett vor (Sleep Cycle) – ohne Schlafzeit gibt es keinen
+    /// Schlafwert." – the night's own text in every Buddy presence (`BuddyCopy.inBedOnly`). Never copy the
+    /// times into the diary: they would sync to iCloud and reach Thalia.
+    public var message: String { BuddyCopy.inBedOnly(source: source.displayName) }
+
     public init(wakeDay: String, start: Date, end: Date, source: SleepSource) {
         self.wakeDay = wakeDay
         self.start = start

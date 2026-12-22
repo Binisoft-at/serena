@@ -161,6 +161,31 @@ struct ScoreCoachTests {
         #expect(advice.levers.first?.eveningText == "Licht aus ungefähr um 22:45 und aufwachen um 06:55.")
     }
 
+    /// The coach's evening line is what the Buddy row says in the evening: calm enough for
+    /// `BuddyCopy.isCalmForEvening`, so it is never swapped for the default sentence.
+    @Test func everyEveningLineReachesTheBuddyRow() throws {
+        let cases: [(parts: [SleepScore.Factor: Int], efficiency: Double)] = [
+            (parts([.duration: 40]), 0.95), (parts([.timing: 20]), 0.95), (parts([.latency: 0]), 0.95),
+            (parts([.continuity: 40]), 0.95), (parts([.continuity: 40]), 0.8), (parts([.depth: 0]), 0.95),
+            (parts([.duration: 40, .timing: 20]), 0.95), (Self.good, 0.95),
+        ]
+        let evening = clock.date(day: "2026-11-22", minutes: 21 * 60 + 30)!
+        for item in cases {
+            let advice = try #require(coach(nights(7, item.parts, efficiency: item.efficiency)))
+            #expect(advice.levers.count <= ScoreCoach.maximumLevers)
+            for text in advice.levers.map(\.eveningText) + [advice.eveningText] {
+                #expect(BuddyCopy.isCalmForEvening(text), "\(text)")
+            }
+            let context = BuddyContext(now: evening, clock: clock, windDownAt: tonight.bedtime?.windDownAt,
+                                       lightsOutAt: tonight.bedtime?.lightsOut, eveningAction: advice.eveningText)
+            #expect(context.phase == .evening)
+            let message = BuddyMessage.message(for: context, presence: .compact)
+            #expect(message?.kind == .evening)
+            #expect(message?.text == advice.eveningText)
+            #expect(message?.action == .openRoutine)
+        }
+    }
+
     @Test func coachReadsAWholeAnalysis() throws {
         let watch = SleepSource(id: "com.apple.health.watch", name: "Apple Watch", kind: .appleWatch)
         // Fourteen short nights (6 h) at a regular time.

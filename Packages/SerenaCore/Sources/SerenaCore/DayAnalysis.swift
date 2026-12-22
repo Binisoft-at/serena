@@ -25,8 +25,9 @@ public struct NightAnalysis: Codable, Equatable, Sendable, Identifiable {
 
     public var id: String { wakeDay }
     public var asleepMinutes: Double? { metrics?.asleepMinutes }
-    /// Where the night's figures come from, for the UI ("Apple Watch", "Schlaftagebuch").
-    public var sourceName: String { night?.source.name ?? "Schlaftagebuch" }
+    /// Where the night's figures come from, for the UI ("Apple Watch", "Sleep Cycle", "Schlaftagebuch"):
+    /// `SleepSource.displayName`, so an Apple device never shows its owner's name.
+    public var sourceName: String { night?.source.displayName ?? "Schlaftagebuch" }
     public var isDiaryOnly: Bool { night == nil }
 
     public init(wakeDay: String, night: HealthNight? = nil, diaryID: UUID? = nil, metrics: NightMetrics? = nil,
@@ -141,6 +142,17 @@ public struct SleepAnalysis: Sendable {
 
     /// The most recent analysed night (last night, usually).
     public var latest: NightAnalysis? { days.first.flatMap { nights[$0] } }
+
+    /// The most recent in-bed-only night when it is newer than every analysed night – e.g. this morning's,
+    /// when the only source wrote "in bed" and no sleep. Show it as incomplete (`InBedOnlyNight.message`),
+    /// never with a score; nil otherwise. A `NightAnalysis` itself is never in-bed-only: those days are
+    /// only in `inBedOnly`.
+    public var latestInBedOnly: InBedOnlyNight? {
+        let newest = inBedOnly.values.max { $0.wakeDay < $1.wakeDay }
+        guard let newest else { return nil }
+        if let latestDay = days.first, latestDay >= newest.wakeDay { return nil }
+        return newest
+    }
 
     public init(nights: [String: NightAnalysis], days: [String], rhythmNights: [RhythmNight], regularity: SleepRegularity,
                 chronotype: Chronotype?, tonight: TonightOutlook, energy: EnergyForecast?, bestSchedule: BestSchedule,

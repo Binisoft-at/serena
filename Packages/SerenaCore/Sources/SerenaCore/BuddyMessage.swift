@@ -75,14 +75,16 @@ public enum BuddyPhase: String, CaseIterable, Sendable {
     ///   - lightsOutAt: tonight's lights-out.
     ///   - wokeAt: the wake-up of the most recent night.
     ///
-    /// In order: an open night is night; after lights-out it stays night until a wake-up; a wake-up in the
-    /// last 12 hours before 12:00 is morning; from the wind-down − 60 min (18:00 without a plan) it is
-    /// evening; before 05:00 it is night; before 12:00 morning; otherwise day.
+    /// In order: an open night is night; after lights-out it stays night until a wake-up (at the latest
+    /// until the next 05:00, so a plan the app hasn't refreshed since the evening doesn't hold the morning
+    /// back); a wake-up in the last 12 hours before 12:00 is morning; from the wind-down − 60 min (18:00
+    /// without a plan) it is evening; before 05:00 it is night; before 12:00 morning; otherwise day.
     public static func phase(now: Date, openNightSince: Date?, windDownAt: Date?, lightsOutAt: Date?, wokeAt: Date?,
                              clock: DayClock) -> BuddyPhase {
         if let since = openNightSince, since <= now { return .night }
         let woke = wokeAt.flatMap { $0 <= now && now.timeIntervalSince($0) < reach ? $0 : nil }
         if let lightsOut = lightsOutAt, lightsOut <= now, now.timeIntervalSince(lightsOut) < reach,
+           morning(after: lightsOut, clock: clock).map({ now < $0 }) ?? true,
            !(woke.map { $0 >= lightsOut } ?? false) {
             return .night
         }
@@ -102,6 +104,13 @@ public enum BuddyPhase: String, CaseIterable, Sendable {
     /// Sleep debt may show (morning and day): never in the evening, when it would only add pressure, and
     /// not at night.
     public var showsSleepDebt: Bool { self == .morning || self == .day }
+
+    /// The first `morningHour` (05:00) after `date`.
+    static func morning(after date: Date, clock: DayClock) -> Date? {
+        let day = clock.day(date)
+        if let sameDay = clock.date(day: day, minutes: morningHour * 60), sameDay > date { return sameDay }
+        return clock.date(day: clock.day(day, adding: 1), minutes: morningHour * 60)
+    }
 }
 
 /// What the app knows at a moment – plain values, so the rules run anywhere.
@@ -114,11 +123,15 @@ public struct BuddyContext: Sendable {
         public var isComplete: Bool
         /// The night story's headline, for the card's title.
         public var headline: String?
+        /// The night has only a source's time in bed and no sleep (`SleepAnalysis.inBedOnly`): the source's
+        /// name to show (`SleepSource.displayName`, "Sleep Cycle"). Such a night is never complete.
+        public var inBedOnlySource: String?
 
-        public init(wakeDay: String, isComplete: Bool, headline: String? = nil) {
+        public init(wakeDay: String, isComplete: Bool, headline: String? = nil, inBedOnlySource: String? = nil) {
             self.wakeDay = wakeDay
-            self.isComplete = isComplete
+            self.isComplete = isComplete && inBedOnlySource == nil
             self.headline = headline
+            self.inBedOnlySource = inBedOnlySource
         }
     }
 
@@ -233,6 +246,10 @@ public enum BuddyCopy {
     public static let reduceHints = "Du kannst die Buddy-Hinweise jederzeit leiser stellen."
     /// After a correction, once it is saved.
     public static let correctionSaved = "Danke, ich verwende die korrigierte Angabe."
+    /// A night with only a source's time in bed (`InBedOnlyNight.message`), in every presence.
+    public static func inBedOnly(source: String) -> String {
+        "Für diese Nacht liegt nur die Zeit im Bett vor (\(source)) – ohne Schlafzeit gibt es keinen Schlafwert."
+    }
     /// The evening without a lever from the app.
     public static let evening = "Deine Abendroutine ist bereit, wann immer du magst."
     /// Settings footer for "Buddy-Hinweise".
@@ -300,7 +317,8 @@ public struct BuddyMessage: Equatable, Sendable, Identifiable {
     ///   1. night: nil (the night stays still);
     ///   2. Apple Health not read for 12 h (unknown is fine): the data-status sentence;
     ///   3. morning: no nights at all → the empty state; this morning's night complete → the offer to look at
-    ///      it or add a note; else → "keine vollständige Aufzeichnung";
+    ///      it or add a note; this morning's night in bed only → `BuddyCopy.inBedOnly`; else → "keine
+    ///      vollständige Aufzeichnung";
     ///   4. three or more days away: the re-entry sentence;
     ///   5. evening: nothing once the routine is ticked off; else the app's lever text when it is calm, or
     ///      the default sentence – never debt or points;
@@ -316,11 +334,12 @@ public struct BuddyMessage: Equatable, Sendable, Identifiable {
         let today = context.today
         if phase == .morning {
             guard context.hasNights else { return empty }
-            if let last = context.lastNight, last.wakeDay == today, last.isComplete {
+            let last = context.lastNight.flatMap { $0.wakeDay == today ? $0 : nil }
+            if let last, last.isComplete {
                 return BuddyMessage(kind: .offer, pose: .morning, text: BuddyCopy.offer, action: .showNight(wakeDay: today))
             }
-            return BuddyMessage(kind: .incomplete, pose: .supportive, text: BuddyCopy.incomplete,
-                                action: .completeNight(wakeDay: today))
+            let text = last?.inBedOnlySource.map { BuddyCopy.inBedOnly(source: $0) } ?? BuddyCopy.incomplete
+            return BuddyMessage(kind: .incomplete, pose: .supportive, text: text, action: .completeNight(wakeDay: today))
         }
         if let days = context.daysSinceLastOpen, days >= reentryDays {
             return BuddyMessage(kind: .reentry, pose: .neutral, text: BuddyCopy.reentry, action: .openRoutine)

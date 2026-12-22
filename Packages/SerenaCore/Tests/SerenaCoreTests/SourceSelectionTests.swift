@@ -189,6 +189,47 @@ struct SourceSelectionTests {
 
     // MARK: B2 – in bed only
 
+    @Test func inBedOnlyNightsSurviveTheDeviceCache() throws {
+        let only = try #require(build([s("21T22:50", "22T07:05", .inBed, sleepCycle)]).inBedOnly.first)
+        let record = HealthDayRecord(wakeDay: only.wakeDay, inBedOnly: only, updatedAt: t("2026-11-22T09:00:00+01:00"))
+        let copy = try #require(HealthDayRecord.decoded(record.encoded()))
+        #expect(copy == record)
+        #expect(copy.inBedOnly?.source.displayName == "Sleep Cycle")
+        // A cache written before the field decodes without it; a broken value doesn't lose the record.
+        #expect(HealthDayRecord.decoded(Data(#"{"wakeDay":"2026-11-22","naps":[],"updatedAt":0}"#.utf8))?.inBedOnly == nil)
+        let broken = try #require(HealthDayRecord.decoded(Data(#"{"wakeDay":"2026-11-22","inBedOnly":{"wakeDay":3}}"#.utf8)))
+        #expect(broken.inBedOnly == nil)
+        #expect(broken.wakeDay == "2026-11-22")
+
+        // The analysis input carries it; the analysis shows it as the newest, incomplete night – never scored.
+        let watchRecord = HealthDayRecord(wakeDay: "2026-11-21", night: build(watchNight("20T23:05", "21T06:50")).nights.first)
+        let input = HealthDayRecord.input([copy, watchRecord], logs: [], settings: SerenaSettings(), clock: clock,
+                                          now: t("2026-11-22T09:00:00+01:00"))
+        #expect(input.inBedOnly == [only])
+        let analysis = DayAnalysis.run(input)
+        #expect(analysis.nights["2026-11-22"] == nil)
+        #expect(analysis.latest?.wakeDay == "2026-11-21")
+        #expect(analysis.inBedOnly["2026-11-22"] == only)
+        #expect(analysis.latestInBedOnly == only)
+        #expect(only.message
+            == "Für diese Nacht liegt nur die Zeit im Bett vor (Sleep Cycle) – ohne Schlafzeit gibt es keinen Schlafwert.")
+        // Older than the latest analysed night: history, not "last night".
+        let later = HealthDayRecord(wakeDay: "2026-11-23", night: build(watchNight("22T23:05", "23T06:50")).nights.first)
+        let afterwards = DayAnalysis.run(HealthDayRecord.input([copy, watchRecord, later], logs: [], settings: SerenaSettings(),
+                                                               clock: clock, now: t("2026-11-23T09:00:00+01:00")))
+        #expect(afterwards.inBedOnly["2026-11-22"] == only)
+        #expect(afterwards.latestInBedOnly == nil)
+    }
+
+    @Test func analysedNightsNameTheirSourceByItsDisplayName() {
+        let owned = SleepSource(id: "com.apple.health.x", name: "Device of Someone", kind: .appleWatch)
+        #expect(NightAnalysis(wakeDay: "2026-11-22", night: HealthNight(wakeDay: "2026-11-22", source: owned, segments: []))
+            .sourceName == "Apple Watch")
+        #expect(NightAnalysis(wakeDay: "2026-11-22", night: HealthNight(wakeDay: "2026-11-22", source: sleepCycle, segments: []))
+            .sourceName == "Sleep Cycle")
+        #expect(NightAnalysis(wakeDay: "2026-11-22").sourceName == "Schlaftagebuch")
+    }
+
     @Test func inBedOnlyNightsAreReportedNotScored() throws {
         let result = build([s("21T22:50", "22T07:05", .inBed, sleepCycle)])
         #expect(result.nights.isEmpty)

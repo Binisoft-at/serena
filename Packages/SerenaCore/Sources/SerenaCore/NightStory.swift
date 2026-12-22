@@ -54,7 +54,9 @@ public struct NightStory: Codable, Equatable, Sendable {
         let typicalScore = TypicalRange.of(scores, minimum: typicalMinimum)
         let need = Double(night.need?.totalMinutes ?? Int(score.needMinutes))
         let short = m.asleepMinutes < need - 45
-        let broken = m.awakenings >= 4 || m.wasoMinutes >= 45
+        // Wake-ups only count when the source could see them: one unbroken "asleep" block says nothing about
+        // them (`NightMetrics.interruptionsMeasured`), so no "unruhig" and no wake-up sentence then.
+        let broken = m.interruptionsMeasured && (m.awakenings >= 4 || m.wasoMinutes >= 45)
         let debt = night.debt?.minutes ?? 0
         let ranges = SleepScore.healthyRanges(age: nil)
         let goodStages = m.hasStages && (m.share(of: .deep).map { $0 >= ranges.deep.lowerBound } ?? false)

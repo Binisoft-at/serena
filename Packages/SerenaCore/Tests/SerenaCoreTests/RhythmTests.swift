@@ -560,6 +560,9 @@ struct RhythmBedtimeTests {
         #expect(sunday.status == .generous)
         #expect(sunday.message.hasPrefix("Dein Plan für Sonntag"))
         #expect(sunday.message.contains("2 h 45 min mehr, als du brauchst."))
+        // No claim about light sleep, just a calmer night.
+        #expect(sunday.message.contains("Lange Zeit im Bett macht den Schlaf oft unruhiger; Licht aus um "))
+        #expect(!checks.contains { $0.message.lowercased().contains("leicht") })
     }
 
     @Test func bestScheduleFollowsTheChronotype() {

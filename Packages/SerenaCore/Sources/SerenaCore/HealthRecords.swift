@@ -69,13 +69,16 @@ public struct HealthDayRecord: Codable, Equatable, Sendable, Identifiable {
     /// What Health knows about the day before (caffeine, alcohol, training, steps, daylight, mindful
     /// minutes) – the "with / without" side of the insights.
     public var factors: DayFactors?
+    /// A night for which a source wrote only "in bed" and no sleep (`NightBuilder.Result.inBedOnly`); only on
+    /// days without `night`. Never scored, never copied into the diary.
+    public var inBedOnly: InBedOnlyNight?
     public var updatedAt: Date
 
     public var id: String { wakeDay }
 
     public init(wakeDay: String, night: HealthNight? = nil, naps: [Nap] = [], vitals: NightVitals? = nil,
                 strain: DayStrain? = nil, series: NightSeries? = nil, exerciseMinutes: Double? = nil,
-                factors: DayFactors? = nil, updatedAt: Date = Date()) {
+                factors: DayFactors? = nil, inBedOnly: InBedOnlyNight? = nil, updatedAt: Date = Date()) {
         self.wakeDay = wakeDay
         self.night = night
         self.naps = naps
@@ -84,11 +87,12 @@ public struct HealthDayRecord: Codable, Equatable, Sendable, Identifiable {
         self.series = series
         self.exerciseMinutes = exerciseMinutes
         self.factors = factors
+        self.inBedOnly = inBedOnly
         self.updatedAt = updatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case wakeDay, night, naps, vitals, strain, series, exerciseMinutes, factors, updatedAt
+        case wakeDay, night, naps, vitals, strain, series, exerciseMinutes, factors, inBedOnly, updatedAt
     }
 
     /// Lenient: a cache written by another version decodes with what it has.
@@ -102,6 +106,7 @@ public struct HealthDayRecord: Codable, Equatable, Sendable, Identifiable {
         series = try? c.decodeIfPresent(NightSeries.self, forKey: .series)
         exerciseMinutes = try? c.decodeIfPresent(Double.self, forKey: .exerciseMinutes)
         factors = try? c.decodeIfPresent(DayFactors.self, forKey: .factors)
+        inBedOnly = try? c.decodeIfPresent(InBedOnlyNight.self, forKey: .inBedOnly)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? Date(timeIntervalSince1970: 0)
     }
 
@@ -116,13 +121,15 @@ public struct HealthDayRecord: Codable, Equatable, Sendable, Identifiable {
         return try? JSONDecoder().decode(HealthDayRecord.self, from: data)
     }
 
-    /// The analysis input for a set of records plus the diary.
+    /// The analysis input for a set of records plus the diary (in-bed-only nights included; the analysis
+    /// keeps them only for days without a night).
     public static func input(_ records: [HealthDayRecord], logs: [NightLog], settings: SerenaSettings,
                              clock: DayClock, now: Date) -> AnalysisInput {
         var vitals: [String: NightVitals] = [:]
         for record in records { if let value = record.vitals { vitals[record.wakeDay] = value } }
         return AnalysisInput(nights: records.compactMap(\.night), naps: records.flatMap(\.naps), vitals: vitals,
-                             strain: records.compactMap(\.strain), logs: logs, settings: settings, clock: clock, now: now)
+                             strain: records.compactMap(\.strain), logs: logs, settings: settings, clock: clock, now: now,
+                             inBedOnly: records.compactMap(\.inBedOnly))
     }
 }
 
