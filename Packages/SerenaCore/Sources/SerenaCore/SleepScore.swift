@@ -1,16 +1,16 @@
 import Foundation
 
 /// One part of a score, shown as a row: what it is, how it did (0–100), how much it counts, the measured
-/// value and one plain sentence on why. Sleep Score and Recovery share it so the UI draws both alike.
+/// value and one plain sentence on why. The Sleep Score's contributors; the UI draws each one alike.
 public struct ScoreContributor: Codable, Equatable, Sendable, Identifiable {
-    /// Stable id ("duration", "hrv", …).
+    /// Stable id ("duration", "timing", …).
     public var id: String
     public var title: String
     /// 0…100.
     public var score: Int
     /// Share of the total after re-weighting (0…1); the contributors of one score add up to 1.
     public var weight: Double
-    /// The measured value, short ("7 h 20 min von 8 h", "48 ms · sonst 42 ms").
+    /// The measured value, short ("7 h 20 min von 8 h", "94 % Schlafeffizienz").
     public var valueText: String
     /// One plain sentence (German, informal "du").
     public var explanation: String
@@ -279,7 +279,7 @@ public struct SleepScore: Codable, Equatable, Sendable {
         } else if parts.efficiency <= parts.waso && parts.efficiency <= parts.awakenings {
             text = "Nur \(ScoringFormat.percent(m.efficiency)) deiner Zeit im Bett hast du geschlafen; unter 85 % fühlt sich eine Nacht meist unruhig an."
         } else if parts.waso <= parts.awakenings {
-            text = "Nach dem Einschlafen warst du insgesamt \(ScoringFormat.duration(m.wasoMinutes)) wach; mehr als 20 Minuten stören die Erholung."
+            text = "Nach dem Einschlafen warst du insgesamt \(ScoringFormat.duration(m.wasoMinutes)) wach; mehr als 20 Minuten machen die Nacht weniger erholsam."
         } else {
             text = "Du bist \(ScoringFormat.times(m.awakenings)) aufgewacht; jedes Aufwachen unterbricht einen Schlafzyklus."
         }
