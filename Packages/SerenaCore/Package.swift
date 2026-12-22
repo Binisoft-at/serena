@@ -2,7 +2,7 @@
 import PackageDescription
 
 // SerenaCore: all of Serena's logic that doesn't need Apple frameworks (Foundation only) – sleep analysis,
-// recovery, smart wake, alarms, imports, programs, the Thalia exchange, the tour.
+// smart wake, alarms, imports, programs, the Thalia exchange, the tour.
 // Tested with Swift Testing on Linux in CI, so keep UIKit/SwiftUI/SwiftData/HealthKit out of here.
 let package = Package(
     name: "SerenaCore",

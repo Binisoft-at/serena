@@ -310,8 +310,6 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
     /// Mean heart rate while asleep, bpm – reacts to alcohol and late meals more directly than the daily
     /// resting value (Pietilä et al. 2018).
     public var sleepingHR: Double?
-    /// Recovery 0…100.
-    public var recovery: Double?
     /// Diary rating of the night, 1…5.
     public var quality: Int?
     /// Morning energy, 1…5.
@@ -328,7 +326,7 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
 
     public init(wakeDay: String, sleepScore: Double? = nil, asleepMinutes: Double? = nil, latencyMinutes: Double? = nil,
                 efficiency: Double? = nil, deepShare: Double? = nil, remShare: Double? = nil, hrv: Double? = nil,
-                restingHR: Double? = nil, sleepingHR: Double? = nil, recovery: Double? = nil, quality: Int? = nil,
+                restingHR: Double? = nil, sleepingHR: Double? = nil, quality: Int? = nil,
                 energy: Int? = nil, bedtime: Int? = nil, wakeTime: Int? = nil, tags: [String] = [],
                 source: String? = nil) {
         self.wakeDay = wakeDay
@@ -341,7 +339,6 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
         self.hrv = hrv
         self.restingHR = restingHR
         self.sleepingHR = sleepingHR
-        self.recovery = recovery
         self.quality = quality
         self.energy = energy
         self.bedtime = bedtime
@@ -353,13 +350,13 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
     /// From the analysis: measured figures win, the diary fills what they don't know (a night entered by
     /// hand has only its times, rating and tags).
     public init(wakeDay: String, metrics: NightMetrics?, vitals: NightVitals? = nil, diary: NightLog? = nil,
-                sleepScore: Double? = nil, recovery: Double? = nil, source: String? = nil, clock: DayClock) {
+                sleepScore: Double? = nil, source: String? = nil, clock: DayClock) {
         let onset = metrics?.sleepOnset ?? diary?.sleepStart
         let wake = metrics?.finalWake ?? diary?.sleepEnd
         self.init(wakeDay: wakeDay, sleepScore: sleepScore, asleepMinutes: metrics?.asleepMinutes ?? diary?.sleepMinutes,
                   latencyMinutes: metrics?.latencyMinutes, efficiency: metrics?.efficiency,
                   deepShare: metrics?.share(of: .deep), remShare: metrics?.share(of: .rem), hrv: vitals?.hrv,
-                  restingHR: vitals?.restingHeartRate, sleepingHR: vitals?.heartRate, recovery: recovery, quality: diary?.qualityValue,
+                  restingHR: vitals?.restingHeartRate, sleepingHR: vitals?.heartRate, quality: diary?.qualityValue,
                   energy: diary?.energy.flatMap { $0 > 0 ? min(5, $0) : nil },
                   bedtime: onset.map(clock.minutesAfterMidnight), wakeTime: wake.map(clock.minutesAfterMidnight),
                   tags: diary?.tags ?? [], source: source ?? (metrics == nil && diary != nil ? "serena" : nil))
@@ -370,7 +367,7 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case wakeDay, sleepScore, asleepMinutes, latencyMinutes, efficiency, deepShare, remShare, hrv, restingHR, sleepingHR,
-             recovery, quality, energy, bedtime, wakeTime, tags, source
+             quality, energy, bedtime, wakeTime, tags, source
     }
 
     public init(from decoder: Decoder) throws {
@@ -392,7 +389,6 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
         hrv = number(.hrv)
         restingHR = number(.restingHR)
         sleepingHR = number(.sleepingHR)
-        recovery = number(.recovery)
         quality = whole(.quality).flatMap { $0 > 0 ? min(5, $0) : nil }
         energy = whole(.energy).flatMap { $0 > 0 ? min(5, $0) : nil }
         bedtime = clock(.bedtime)
@@ -404,8 +400,7 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
 
 /// The per-night figures insights and trends work with.
 public enum OutcomeMetric: String, Codable, CaseIterable, Sendable, Identifiable {
-    case sleepScore, asleepMinutes, latency, efficiency, deepShare, remShare, hrv, restingHR, sleepingHR, recovery, quality,
-         energy
+    case sleepScore, asleepMinutes, latency, efficiency, deepShare, remShare, hrv, restingHR, sleepingHR, quality, energy
 
     public var id: String { rawValue }
 
@@ -420,7 +415,6 @@ public enum OutcomeMetric: String, Codable, CaseIterable, Sendable, Identifiable
         case .hrv: "HRV"
         case .restingHR: "Ruhepuls"
         case .sleepingHR: "Schlafpuls"
-        case .recovery: "Erholung"
         case .quality: "Schlafbewertung"
         case .energy: "Energie am Morgen"
         }
@@ -431,8 +425,7 @@ public enum OutcomeMetric: String, Codable, CaseIterable, Sendable, Identifiable
     public var inlineTitle: String { title }
 
     /// The metric as the subject of a sentence, with "dein"/"deine" in the right gender: "dein Schlafwert",
-    /// "deine HRV", "dein Erholungswert" (recovery is a score here). Lowercase; `InsightText.capitalized`
-    /// for the start of a sentence.
+    /// "deine HRV". Lowercase; `InsightText.capitalized` for the start of a sentence.
     var yours: String {
         switch self {
         case .sleepScore: "dein Schlafwert"
@@ -444,7 +437,6 @@ public enum OutcomeMetric: String, Codable, CaseIterable, Sendable, Identifiable
         case .hrv: "deine HRV"
         case .restingHR: "dein Ruhepuls"
         case .sleepingHR: "dein Schlafpuls"
-        case .recovery: "dein Erholungswert"
         case .quality: "deine Schlafbewertung"
         case .energy: "deine Energie am Morgen"
         }
@@ -466,7 +458,6 @@ public enum OutcomeMetric: String, Codable, CaseIterable, Sendable, Identifiable
         case .hrv: outcome.hrv
         case .restingHR: outcome.restingHR
         case .sleepingHR: outcome.sleepingHR
-        case .recovery: outcome.recovery
         case .quality: outcome.quality.map(Double.init)
         case .energy: outcome.energy.map(Double.init)
         }
@@ -484,7 +475,7 @@ public enum OutcomeMetric: String, Codable, CaseIterable, Sendable, Identifiable
         return switch self {
         case .asleepMinutes: InsightText.duration(value)
         case .latency: "\(InsightText.whole(value)) min"
-        case .sleepScore, .recovery: "\(InsightText.whole(value))"
+        case .sleepScore: "\(InsightText.whole(value))"
         case .efficiency, .deepShare, .remShare: InsightText.percent(value)
         case .hrv: "\(InsightText.whole(value)) ms"
         case .restingHR, .sleepingHR: "\(InsightText.whole(value)) S/min"
@@ -507,7 +498,6 @@ public enum OutcomeMetric: String, Codable, CaseIterable, Sendable, Identifiable
         case .deepShare, .remShare: 0.015
         case .hrv: 0.05
         case .restingHR, .sleepingHR: 1.5
-        case .recovery: 4
         case .quality, .energy: 0.3
         }
     }
@@ -517,7 +507,7 @@ public enum OutcomeMetric: String, Codable, CaseIterable, Sendable, Identifiable
     var weight: Double {
         switch self {
         case .sleepScore, .asleepMinutes: 1
-        case .hrv, .recovery: 0.9
+        case .hrv: 0.9
         case .quality, .energy: 0.8
         case .efficiency, .latency, .restingHR, .sleepingHR: 0.7
         case .deepShare, .remShare: 0.5

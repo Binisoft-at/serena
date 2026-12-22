@@ -63,7 +63,6 @@ public enum SleepInsights {
         return analysis.nights.values.sorted { $0.wakeDay < $1.wakeDay }.map { night in
             DayOutcome(wakeDay: night.wakeDay, metrics: night.metrics, vitals: night.vitals, diary: diary[night.wakeDay],
                        sleepScore: night.score.map { Double($0.score) },
-                       recovery: night.recovery.flatMap { $0.isCalibrating ? nil : Double($0.score) },
                        source: night.isDiaryOnly ? "serena" : night.sourceName, clock: clock)
         }
     }

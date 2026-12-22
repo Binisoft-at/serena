@@ -58,7 +58,7 @@ enum InsightsTestData {
                     asleepMinutes: 450 + 12 * z[0] - (alcohol ? 40 : 0), latencyMinutes: max(1, 12 + 3 * z[2]),
                     efficiency: min(1, 0.9 + 0.02 * z[3]), deepShare: 0.17 + 0.02 * z[4], remShare: 0.22 + 0.02 * z[5],
                     hrv: 50 * exp(0.08 * z[6]) * (alcohol ? 0.8 : 1), restingHR: 55 + 1.5 * z[7] + (alcohol ? 2 : 0),
-                    sleepingHR: 58 + 1.5 * z[7] + (alcohol ? 4 : 0), recovery: 70 + 8 * z[8] - (alcohol ? 10 : 0),
+                    sleepingHR: 58 + 1.5 * z[7] + (alcohol ? 4 : 0),
                     quality: Int(min(5, max(1, (3.5 + 0.6 * z[9] - (alcohol ? 1 : 0)).rounded()))),
                     bedtime: 23 * 60 + Int((10 * z[2]).rounded()), tags: reading ? ["reading"] : [],
                     source: "com.example.watch"))
@@ -302,8 +302,8 @@ struct InsightsTests {
         // A new subject after "und" takes normal word order.
         #expect(sentence(.flag(.lateWorkout), [effect(.hrv, -6, relative: -0.12), effect(.asleepMinutes, -65)])
             == "Nach spätem Training ist deine HRV 12 % niedriger und du schläfst 1 h 5 min kürzer (8 gegen 21 Nächte).")
-        #expect(sentence(.tag("custom:Sauna"), [effect(.sleepScore, 6), effect(.recovery, 1)])
-            == "In Nächten mit „Sauna“ ist dein Schlafwert 6 Punkte höher und dein Erholungswert ist 1 Punkt höher (8 gegen 21 Nächte).")
+        #expect(sentence(.tag("custom:Sauna"), [effect(.sleepScore, 1)])
+            == "In Nächten mit „Sauna“ ist dein Schlafwert 1 Punkt höher (8 gegen 21 Nächte).")
         #expect(sentence(.above(.steps, 10_000), [effect(.latency, -9)])
             == "An Tagen mit mehr als 10.000 Schritten schläfst du 9 min schneller ein (8 gegen 21 Nächte).")
         #expect(sentence(.flag(.meditation), [effect(.quality, 0.6), effect(.energy, -0.4)])
@@ -692,7 +692,6 @@ struct InsightsTrendsTests {
         #expect(records[.highestHRV]?.text == "Höchste HRV: 61 ms")
         #expect(records[.bestScore]?.wakeDay == "2026-11-02")
         #expect(insightsClose(records[.highestHRV]?.value, 61))
-        #expect(records[.bestRecovery] == nil)
 
         #expect(Trends.newRecords(nights, on: "2026-11-04", minimumHistory: 3).map(\.kind) == [.longestSleep])
         #expect(Trends.newRecords(nights, on: "2026-11-04").isEmpty)

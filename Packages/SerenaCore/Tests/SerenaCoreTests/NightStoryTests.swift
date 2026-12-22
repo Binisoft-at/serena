@@ -174,7 +174,6 @@ struct NightStoryTests {
         #expect(TrendMetric.efficiency.rangeText(91...94.4) == "91–94 %")
         #expect(TrendMetric.sleepScore.text(82.4) == "82")
         #expect(TrendMetric.sleepScore.rangeText(74...87) == "74–87")
-        #expect(TrendMetric.recovery.rangeText(60.2...71.6) == "60–72")
         #expect(TrendMetric.timeAsleep.rangeText(386...450) == "6 h 26 min – 7 h 30 min")
         #expect(TrendMetric.bedtime.rangeText(652...703) == "22:52 – 23:43")
         let deep = try #require(cards.first { $0.metric == .deep })
@@ -284,7 +283,6 @@ struct DemoSleepTests {
         let asleep = latest.metrics?.asleepMinutes ?? 0
         #expect(asleep > 420 && asleep < 510)
         #expect(latest.metrics?.latencyMinutes != nil)
-        #expect(latest.recovery?.isCalibrating == false)
         let scores = analysis.nights.values.compactMap { $0.score?.score }
         #expect(scores.count == 45)
         #expect(scores.min() ?? 100 < 80)

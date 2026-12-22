@@ -1,7 +1,7 @@
 import Foundation
 
 /// One night, fully analysed: Apple Health's night (device only) and/or Serena's diary night, with its
-/// metrics, vitals, score, need, debt and the next morning's recovery.
+/// metrics, vitals, score, need and debt.
 ///
 /// Stored per wake day in the device-only cache (`HealthDay`) – never synced, because it is derived from
 /// Apple Health (App Store guideline 5.1.3(ii)).
@@ -18,8 +18,6 @@ public struct NightAnalysis: Codable, Equatable, Sendable, Identifiable {
     public var need: SleepNeed?
     /// The sleep debt after this night (the morning's debt).
     public var debt: SleepDebt?
-    /// The morning's readiness.
-    public var recovery: Recovery?
     /// Lights-out or out-of-bed came from the diary (Apple Watch no longer writes "in bed").
     public var usesDiaryTimes: Bool
     /// Naps of the day before (minutes asleep).
@@ -33,7 +31,7 @@ public struct NightAnalysis: Codable, Equatable, Sendable, Identifiable {
 
     public init(wakeDay: String, night: HealthNight? = nil, diaryID: UUID? = nil, metrics: NightMetrics? = nil,
                 vitals: NightVitals? = nil, score: SleepScore? = nil, need: SleepNeed? = nil, debt: SleepDebt? = nil,
-                recovery: Recovery? = nil, usesDiaryTimes: Bool = false, napMinutes: Double = 0) {
+                usesDiaryTimes: Bool = false, napMinutes: Double = 0) {
         self.wakeDay = wakeDay
         self.night = night
         self.diaryID = diaryID
@@ -42,13 +40,12 @@ public struct NightAnalysis: Codable, Equatable, Sendable, Identifiable {
         self.score = score
         self.need = need
         self.debt = debt
-        self.recovery = recovery
         self.usesDiaryTimes = usesDiaryTimes
         self.napMinutes = napMinutes
     }
 
     private enum CodingKeys: String, CodingKey {
-        case wakeDay, night, diaryID, metrics, vitals, score, need, debt, recovery, usesDiaryTimes, napMinutes
+        case wakeDay, night, diaryID, metrics, vitals, score, need, debt, usesDiaryTimes, napMinutes
     }
 
     public init(from decoder: Decoder) throws {
@@ -61,7 +58,6 @@ public struct NightAnalysis: Codable, Equatable, Sendable, Identifiable {
         score = try? c.decodeIfPresent(SleepScore.self, forKey: .score)
         need = try? c.decodeIfPresent(SleepNeed.self, forKey: .need)
         debt = try? c.decodeIfPresent(SleepDebt.self, forKey: .debt)
-        recovery = try? c.decodeIfPresent(Recovery.self, forKey: .recovery)
         usesDiaryTimes = (try? c.decodeIfPresent(Bool.self, forKey: .usesDiaryTimes)) ?? false
         napMinutes = (try? c.decodeIfPresent(Double.self, forKey: .napMinutes)) ?? 0
     }
@@ -156,12 +152,11 @@ public struct SleepAnalysis: Sendable {
     }
 }
 
-/// The analysis pipeline: Apple Health nights and the diary → metrics → need and debt → score → recovery,
+/// The analysis pipeline: Apple Health nights and the diary → metrics → need and debt → score,
 /// then rhythm (regularity, chronotype), tonight's bedtime and today's energy.
 ///
-/// The order matters: the score needs the night's need, the need needs the debt of the nights before,
-/// and the recovery needs the score and the morning's debt. Everything is deterministic and runs off the
-/// main thread in the app.
+/// The order matters: the score needs the night's need, and the need needs the debt of the nights before.
+/// Everything is deterministic and runs off the main thread in the app.
 public enum DayAnalysis {
     /// Diary times only count when they are this close to what the watch measured.
     public static let diaryTolerance: TimeInterval = 3 * 3600
@@ -205,10 +200,8 @@ public enum DayAnalysis {
                                            regularMidpoint: SleepScore.regularMidpoint(midpoints: midpoints, before: day),
                                            targetBedtime: plan.bedtime, age: age, clock: clock)
             let vitals = input.vitals[day]
-            let recovery = Recovery.compute(wakeDay: day, vitals: vitals, history: input.vitals, sleepScore: score.score,
-                                            debtMinutes: debt.hasData ? debt.minutes : nil)
             nights[day] = NightAnalysis(wakeDay: day, night: health[day], diaryID: logs[day]?.id, metrics: entry.metrics,
-                                        vitals: vitals, score: score, need: need, debt: debt, recovery: recovery,
+                                        vitals: vitals, score: score, need: need, debt: debt,
                                         usesDiaryTimes: entry.usesDiary, napMinutes: naps)
         }
         let days = nights.keys.sorted(by: >)

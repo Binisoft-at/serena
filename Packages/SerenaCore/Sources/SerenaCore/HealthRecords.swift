@@ -175,19 +175,15 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
 
     public var generatedAt: Date
     public var lastNight: LastNight?
-    public var recoveryScore: Int?
-    public var recoveryTitle: String?
     public var debtMinutes: Double?
     public var tonight: Tonight?
     /// The diary night in progress (Going to bed tapped), if any.
     public var inBedSince: Date?
 
-    public init(generatedAt: Date = Date(), lastNight: LastNight? = nil, recoveryScore: Int? = nil,
-                recoveryTitle: String? = nil, debtMinutes: Double? = nil, tonight: Tonight? = nil, inBedSince: Date? = nil) {
+    public init(generatedAt: Date = Date(), lastNight: LastNight? = nil, debtMinutes: Double? = nil,
+                tonight: Tonight? = nil, inBedSince: Date? = nil) {
         self.generatedAt = generatedAt
         self.lastNight = lastNight
-        self.recoveryScore = recoveryScore
-        self.recoveryTitle = recoveryTitle
         self.debtMinutes = debtMinutes
         self.tonight = tonight
         self.inBedSince = inBedSince
@@ -208,10 +204,6 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
             brief.lastNight = LastNight(wakeDay: latest.wakeDay, score: latest.score?.score,
                                         label: latest.score?.label.title, asleepMinutes: metrics.asleepMinutes,
                                         headline: story?.headline, bedtime: metrics.inBedStart, wakeTime: metrics.finalWake)
-            if let recovery = latest.recovery, !recovery.isCalibrating {
-                brief.recoveryScore = recovery.score
-                brief.recoveryTitle = recovery.level.title
-            }
             brief.debtMinutes = latest.debt?.minutes
         }
         let tonightDay = analysis?.tonight.wakeDay ?? clock.day(clock.day(now), adding: 1)
