@@ -17,7 +17,7 @@ struct SettingsScheduleSection: View {
         } header: {
             Text("Zeitplan")
         } footer: {
-            Text("Jeder Tag gilt für den Morgen, an dem du aufwachst; „Licht aus“ ist am Abend davor. Einmalige Änderungen machst du unter Wecker.")
+            Text("Jeder Tag gilt für den Morgen, an dem du aufwachst; „Licht aus“ ist am Abend davor. Einmalige Änderungen machst du unter „Wecker“.")
         }
     }
 

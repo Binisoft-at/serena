@@ -47,10 +47,10 @@ public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
     }
 
     /// The unit shown after the value ("%", "S/min" – beats per minute, "ms", "Atemzüge/min"), empty for
-    /// durations and times.
+    /// durations, times and the two scores (points from 0 to 100, written without a unit: "82").
     public var unit: String {
         switch self {
-        case .sleepScore, .heartRateDip, .efficiency, .recovery: "%"
+        case .heartRateDip, .efficiency: "%"
         case .sleepingHeartRate: "S/min"
         case .hrv: "ms"
         case .respiratoryRate: "Atemzüge/min"
@@ -92,19 +92,24 @@ public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// "7 h 57 min", "22:54", "58,1 S/min", "−1 h 6 min".
+    /// "7 h 57 min", "22:54", "58,1 S/min", "−1 h 6 min", "82" (scores).
     public func text(_ value: Double) -> String {
         switch self {
         case .timeAsleep, .rem, .deep, .latency: return SerenaFormat.duration(value)
         case .sleepBank: return SerenaFormat.signedDuration(value)
         case .bedtime, .wakeTime: return SerenaFormat.clock(Int(value.rounded()) + 12 * 60)
+        case .sleepScore, .recovery: return number(value)
         default: return "\(number(value)) \(unit)"
         }
     }
 
-    /// A range of values: "6 h 26 min – 7 h 30 min", "22:52 – 23:43", or with the unit once: "78–88 %",
-    /// "55,0–57,3 S/min".
+    /// A range of values: "6 h 26 min – 7 h 30 min", "22:52 – 23:43", "74–87" (scores), or with the unit
+    /// once: "78–88 %", "55,0–57,3 S/min".
     public func rangeText(_ range: ClosedRange<Double>) -> String {
+        switch self {
+        case .sleepScore, .recovery: return "\(number(range.lowerBound))–\(number(range.upperBound))"
+        default: break
+        }
         guard !unit.isEmpty else { return "\(text(range.lowerBound)) – \(text(range.upperBound))" }
         return "\(number(range.lowerBound))–\(number(range.upperBound)) \(unit)"
     }
@@ -165,7 +170,7 @@ public struct TrendCard: Codable, Equatable, Sendable, Identifiable {
     public var tone: TrendTone
     /// Your typical range (middle half of the earlier nights), in the metric's own value scale.
     public var band: ClosedRange<Double>?
-    /// "Typisch: 7 h 5 min – 7 h 50 min", "Typisch: 78–88 %".
+    /// "Typisch: 7 h 5 min – 7 h 50 min", "Typisch: 78–88 %", "Typisch: 74–87".
     public var bandText: String?
     /// The recent nights, oldest first, the card's night last.
     public var samples: [TrendSample]

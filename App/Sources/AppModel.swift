@@ -51,6 +51,11 @@ enum AppSheet: Identifiable {
     }
 }
 
+/// A section the night detail scrolls to when it opens (its `.id`).
+enum NightDetailAnchor: Hashable {
+    case vitals
+}
+
 struct TourRequest: Identifiable {
     let id = UUID()
     let steps: [TourStep<SerenaTourSnapshot>]
@@ -84,6 +89,10 @@ final class AppModel {
     var pendingImport: URL?
     /// The night the Sleep tab shows (nil: the latest).
     var sleepDay: String?
+    /// Where the night detail scrolls to once it opens (`-DemoScreen night-vitals`); the detail clears it.
+    var nightDetailAnchor: NightDetailAnchor?
+    /// The `-DemoScreen` whose sheet is still to open: `startServices` opens it once the window is up.
+    @ObservationIgnored private var pendingLaunchScreen: String?
 
     init(container: ModelContainer, mode: StorageMode, launch: LaunchOptions = .current, isSandbox: Bool = false) {
         self.container = container
@@ -117,6 +126,7 @@ final class AppModel {
     func startServices() {
         guard !isSandbox else { return }
         analysis.start()
+        presentLaunchSheet()
         guard !launch.isDemo else { return }
         watch.activate()
         alarms.start(analysis: analysis, watch: watch)
@@ -232,35 +242,59 @@ final class AppModel {
     // MARK: Launch arguments (screenshots in CI)
 
     /// `-Demo -DemoScreen <name>` opens a screen; `-Tour` / `-TourStep <id>` open the tour.
+    /// The tab is set right away; a sheet waits for the window (`presentLaunchSheet`).
     private func applyLaunchOptions() {
         if launch.resetTour { TourSchedule().reset() }
-        let latest = analysis.latest?.wakeDay
         switch launch.screen {
         case "tonight": tab = .tonight
-        case "sleep": tab = .sleep
+        case "sleep", "night", "night-vitals", "trends", "insights": tab = .sleep
         case "recovery": tab = .recovery
         case "library": tab = .library
-        case "night":
-            tab = .sleep
-            if let latest { sheet = .nightDetail(latest) }
-        case "night-vitals":
-            tab = .sleep
-            if let latest { sheet = .nightDetail(latest) }
-        case "trends":
-            tab = .sleep
-            sheet = .trend(.timeAsleep, nil)
-        case "insights":
-            tab = .sleep
-            sheet = .insights
-        case "alarms": sheet = .alarms
-        case "check-in":
-            if let latest { sheet = .checkIn(latest) }
-        case "create": sheet = .create
-        case "import": sheet = .importData
-        case "settings": sheet = .settings
         default: break
         }
+        if launch.screen == "night-vitals" { nightDetailAnchor = .vitals }
+        pendingLaunchScreen = launch.screen
         if launch.startTour { startTour() }
+    }
+
+    /// `-DemoScreen` names whose sheet shows the latest night: they wait for the analysis to have one.
+    private static let nightScreens: Set<String> = ["night", "night-vitals", "check-in"]
+
+    /// The sheet for a `-DemoScreen` name (nil: none, or no night analysed yet).
+    private func launchSheet(for screen: String) -> AppSheet? {
+        let latest = analysis.latest?.wakeDay
+        switch screen {
+        case "night", "night-vitals": return latest.map { AppSheet.nightDetail($0) }
+        case "check-in": return latest.map { AppSheet.checkIn($0) }
+        case "trends": return .trend(.timeAsleep, nil)
+        case "insights": return .insights
+        case "alarms": return .alarms
+        case "create": return .create
+        case "import": return .importData
+        case "settings": return .settings
+        default: return nil
+        }
+    }
+
+    /// Opens the `-DemoScreen` sheet once, shortly after the window is up: a sheet set while the app is
+    /// still launching can get lost on a slow simulator. A night's sheet also waits (up to 10 s) for the
+    /// analysis – demo data is analysed in `AnalysisStore.init`, so it's usually there at once.
+    private func presentLaunchSheet() {
+        guard let screen = pendingLaunchScreen else { return }
+        pendingLaunchScreen = nil
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            for _ in 0..<50 {
+                guard let self else { return }
+                if let sheet = self.launchSheet(for: screen) {
+                    if self.sheet == nil, self.tour == nil { self.sheet = sheet }
+                    return
+                }
+                guard AppModel.nightScreens.contains(screen) else { return }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            AppLog.notice("Demo screen \(screen): no night to open", category: "launch")
+        }
     }
 }
 

@@ -427,12 +427,12 @@ enum SleepTrendExplainer {
             return Copy(
                 what: "Wie stark dein Puls im Schlaf unter deinen Puls am Tag fällt.",
                 why: "Ein Abfall von etwa 10 bis 25 % spricht für eine ruhige Nacht. Ein kleiner Abfall passt oft zu spätem Essen, Alkohol, spätem Training oder einer beginnenden Erkältung.",
-                how: "Iss, trink und trainiere intensiv möglichst drei Stunden vor dem Schlafengehen zum letzten Mal.")
+                how: "Beende Abendessen, Alkohol und hartes Training möglichst drei Stunden vor dem Schlafengehen.")
         case .sleepBank:
             return Copy(
                 what: "Dein Schlafkonto der letzten 14 Nächte: wie viel Schlaf dir gegenüber deinem Bedarf fehlt oder wie viel du darüber liegst. Neuere Nächte zählen mehr.",
                 why: "Schlafschuld zeigt sich in Konzentration und Stimmung, auch wenn du dich an sie gewöhnt hast.",
-                how: "Zahl Schuld über einige Nächte zurück – jeweils etwas früher ins Bett statt einmal lange ausschlafen.")
+                how: "Zahl die Schlafschuld über einige Nächte zurück – jeweils etwas früher ins Bett statt einmal lange ausschlafen.")
         case .bedtime:
             return Copy(
                 what: "Wann du ins Bett gehst – laut Apple Health oder deinem Tagebuch.",
@@ -445,12 +445,12 @@ enum SleepTrendExplainer {
                 how: "Steh auch am Wochenende ungefähr zur gleichen Zeit auf und hol dir morgens Tageslicht.")
         case .latency:
             return Copy(
-                what: "Wie lange du vom Licht aus bis zum Einschlafen brauchst. Serena misst das, wenn du auf „Ins Bett“ tippst.",
+                what: "Wie lange du von „Licht aus“ bis zum Einschlafen brauchst. Serena misst das, wenn du auf „Ins Bett“ tippst.",
                 why: "5 bis 20 Minuten sind ideal. Sehr schnelles Einschlafen spricht oft für Schlafmangel, langes Wachliegen für einen unruhigen Kopf oder eine zu frühe Bettzeit.",
                 how: "Eine ruhige Abendroutine und gedimmtes Licht in der letzten Stunde helfen. Liegst du lange wach, steh kurz auf.")
         case .efficiency:
             return Copy(
-                what: "Der Anteil deiner Zeit im Bett, in dem du geschlafen hast.",
+                what: "Der Anteil deiner Zeit im Bett, in der du geschlafen hast.",
                 why: "Ab etwa 85 % gilt Schlaf als effizient. Darunter fühlt sich eine Nacht oft unruhig an.",
                 how: "Geh ins Bett, wenn du müde bist, und nutze das Bett nicht zum Wachliegen.")
         case .sleepingHeartRate:
@@ -461,7 +461,7 @@ enum SleepTrendExplainer {
         case .hrv:
             return Copy(
                 what: "Die Herzfrequenzvariabilität: wie fein dein Herzschlag von Schlag zu Schlag schwankt, gemessen in der Nacht.",
-                why: "Höhere Werte als sonst sprechen für gute Erholung. Vergleiche sie nur mit dir selbst – sie ist von Mensch zu Mensch sehr verschieden.",
+                why: "Höhere Werte als sonst sprechen für gute Erholung. Vergleiche sie nur mit deinen eigenen Werten – die HRV ist von Mensch zu Mensch sehr verschieden.",
                 how: "Genug Schlaf, regelmäßige Bewegung, wenig Alkohol und Pausen nach harten Trainingstagen.")
         case .respiratoryRate:
             return Copy(
@@ -470,7 +470,7 @@ enum SleepTrendExplainer {
                 how: "Hier geht es ums Beobachten. Bleibt der Wert länger auffällig, sprich mit deiner Ärztin oder deinem Arzt.")
         case .recovery:
             return Copy(
-                what: "Deine Erholung am Morgen: HRV, Ruhepuls, Atmung und Schlaf im Vergleich zu deinem eigenen Normalbereich.",
+                what: "Deine Erholung am Morgen: HRV, Schlafpuls, Atmung, Temperatur und Schlaf im Vergleich zu deinem eigenen Normalbereich.",
                 why: "Sie zeigt, wie viel Belastung dein Körper heute gut verträgt.",
                 how: "An Tagen mit niedriger Erholung lieber locker bewegen und früh schlafen gehen.")
         }

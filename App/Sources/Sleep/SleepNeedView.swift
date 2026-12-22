@@ -202,9 +202,9 @@ private struct SleepLightsOutCard: View {
                 .accessibilityAddTraits(.isHeader)
             if let bedtime = tonight.bedtime {
                 HStack(spacing: 12) {
-                    SleepNeedClock(title: "Abschalten", symbol: "sparkles", date: bedtime.windDownAt, clock: clock)
+                    SleepNeedClock(title: "Abendroutine", symbol: "sparkles", date: bedtime.windDownAt, clock: clock)
                     SleepNeedClock(title: "Licht aus", symbol: "moon.fill", date: bedtime.lightsOut, clock: clock)
-                    SleepNeedClock(title: tonight.plan.alarmOn ? "Wecker" : "Aufstehen", symbol: "alarm",
+                    SleepNeedClock(title: tonight.plan.alarmOn ? "Wecker" : "Aufwachen", symbol: "alarm",
                                    date: bedtime.wake, clock: clock)
                 }
                 Text(bedtime.summary)
@@ -235,9 +235,10 @@ private struct SleepNeedClock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            // Three side by side: „Abendroutine“ shrinks rather than cut off.
             CaptionLabel(title: title, symbol: symbol)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.6)
             Text(SerenaFormat.clock(date, clock: clock))
                 .font(.system(.title3, design: .rounded).weight(.bold))
                 .monospacedDigit()

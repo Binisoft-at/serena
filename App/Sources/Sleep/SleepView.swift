@@ -74,10 +74,15 @@ private struct SleepHeroSection: View {
     let day: String
     let night: NightAnalysis
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let clock = app.analysis.clock
         let metrics = night.metrics
+        // Side by side; stacked at the accessibility sizes, where half the width breaks words apart.
+        let tiles = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         VStack(spacing: 14) {
             SleepDayStrip(days: stripDays, selected: day)
                 .popoverTip(SerenaTips.DayStripTip(), arrowEdge: .top)
@@ -93,7 +98,7 @@ private struct SleepHeroSection: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Öffnet die Details der Nacht")
                 if let metrics {
-                    HStack(alignment: .top, spacing: 12) {
+                    tiles {
                         SleepMinutesTile(title: "Zeit im Bett", symbol: "bed.double", minutes: metrics.inBedMinutes,
                                          typical: app.analysis.sleepTypical(before: day) { $0.metrics?.inBedMinutes })
                         SleepMinutesTile(title: "Geschlafen", symbol: "moon.zzz", minutes: metrics.asleepMinutes,
@@ -144,6 +149,7 @@ private struct SleepNightSections: View {
     let day: String
     let night: NightAnalysis
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let clock = app.analysis.clock
@@ -179,14 +185,26 @@ private struct SleepNightSections: View {
                     app.sheet = .nightDetail(day)
                 } label: {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            CaptionLabel(title: "Schlafphasen", symbol: "chart.bar.xaxis")
-                            Spacer()
-                            if let metrics = night.metrics {
-                                Text("\(SleepText.clock(metrics.inBedStart, clock: clock)) – \(SleepText.clock(metrics.inBedEnd, clock: clock))")
-                                    .font(.caption.weight(.semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Palette.inkSoft)
+                        let caption = CaptionLabel(title: "Schlafphasen", symbol: "chart.bar.xaxis")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                        let period = night.metrics.map { metrics in
+                            Text("\(SleepText.clock(metrics.inBedStart, clock: clock)) – \(SleepText.clock(metrics.inBedEnd, clock: clock))")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.inkSoft)
+                        }
+                        if dynamicTypeSize.isAccessibilitySize {
+                            // Under each other: side by side, the title would break inside the word.
+                            VStack(alignment: .leading, spacing: 4) {
+                                caption
+                                period
+                            }
+                        } else {
+                            HStack {
+                                caption
+                                Spacer()
+                                period
                             }
                         }
                         SleepHypnogramChart(segments: segments, clock: clock, compact: true)
@@ -243,6 +261,10 @@ private struct SleepDayStrip: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 2)
             }
+            // A compact date picker, capped like the ones in Calendar and Health: up to the first
+            // accessibility size the chips grow with the text; beyond it they would show two or three days.
+            // The day stays readable in full under the strip, to VoiceOver and in the large content viewer.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .scrollIndicators(.hidden)
             .onAppear {
                 proxy.scrollTo(selected, anchor: .center)
@@ -261,6 +283,9 @@ private struct SleepDayChip: View {
     let isSelected: Bool
     let score: Int?
     let clock: DayClock
+    /// 44 × 64 pt at the default text size, growing with the day number.
+    @ScaledMetric(relativeTo: .headline) private var width: CGFloat = 44
+    @ScaledMetric(relativeTo: .headline) private var height: CGFloat = 64
 
     var body: some View {
         VStack(spacing: 4) {
@@ -275,7 +300,8 @@ private struct SleepDayChip: View {
                 .fill(score.map { Palette.score($0) } ?? Palette.hairline)
                 .frame(width: 6, height: 6)
         }
-        .frame(width: 44, height: 64)
+        // Never below 44 × 64: the smaller text sizes keep today's chips (and the 44 pt tap target).
+        .frame(width: max(44, width), height: max(64, height))
         .background(isSelected ? Palette.moon.opacity(0.28) : Palette.card.opacity(0.55),
                     in: .rect(cornerRadius: 14, style: .continuous))
         .overlay {
@@ -287,6 +313,9 @@ private struct SleepDayChip: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer {
+            Text(accessibilityText)
+        }
     }
 
     private var accessibilityText: String {
@@ -308,7 +337,10 @@ private struct SleepMinutesTile: View {
     var body: some View {
         let position = SleepRangePosition(minutes, in: typical)
         VStack(alignment: .leading, spacing: 6) {
+            // One line: a word like „Geschlafen“ shrinks a little rather than break in two.
             CaptionLabel(title: title, symbol: symbol)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(SerenaFormat.duration(minutes))
                     .font(.system(size: 22, weight: .bold, design: .rounded))
@@ -342,6 +374,8 @@ private struct SleepClockTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             CaptionLabel(title: title, symbol: symbol)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             Text(date.map { SerenaFormat.clock($0, clock: clock) } ?? "–")
                 .font(.system(size: 24, weight: .bold, design: .rounded))
                 .monospacedDigit()
@@ -357,16 +391,20 @@ private struct SleepClockTile: View {
 private struct SleepTonightSection: View {
     let tonight: TonightOutlook
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let clock = app.analysis.clock
         let lightsOut = tonight.bedtime?.lightsOut ?? tonight.plan.bedtimeDate(clock: clock)
         let windDown = tonight.bedtime?.windDownAt
             ?? lightsOut.map { $0.addingTimeInterval(-Double(app.settings.value.windDownMinutes) * 60) }
+        let tiles = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("Heute Nacht", subtitle: wakeText(clock: clock))
-            HStack(spacing: 12) {
-                SleepClockTile(title: "Abschalten", symbol: "sparkles", date: windDown, clock: clock)
+            tiles {
+                SleepClockTile(title: "Abendroutine", symbol: "sparkles", date: windDown, clock: clock)
                 SleepClockTile(title: "Licht aus", symbol: "moon.fill", date: lightsOut, clock: clock)
             }
             Button {
@@ -382,7 +420,7 @@ private struct SleepTonightSection: View {
     private func wakeText(clock: DayClock) -> String? {
         guard let wake = tonight.plan.wakeDate(clock: clock) else { return nil }
         let time = SerenaFormat.clock(wake, clock: clock)
-        return tonight.plan.alarmOn ? "Wecker um \(time)" : "Aufstehen um \(time) · Wecker aus"
+        return tonight.plan.alarmOn ? "Wecker um \(time)" : "Aufwachen um \(time) · Wecker aus"
     }
 }
 
@@ -391,6 +429,7 @@ private struct SleepTonightSection: View {
 private struct SleepTrendsSection: View {
     let day: String
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The cards the Sleep tab shows (the trend detail has every metric).
     static let metrics: [TrendMetric] = [
@@ -403,7 +442,9 @@ private struct SleepTrendsSection: View {
         if !cards.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle("Trends", subtitle: "Die letzten 14 Nächte und dein typischer Bereich")
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                // One column at the accessibility sizes, so the titles keep their words whole.
+                let columns = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns),
                           spacing: 12) {
                     ForEach(cards) { card in
                         Button {
@@ -422,11 +463,15 @@ private struct SleepTrendsSection: View {
 /// One trend card: value, status against your typical range and a sparkline over the band.
 private struct SleepTrendCardView: View {
     let card: TrendCard
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        // At the accessibility sizes long words („Herzfrequenz-Absenkung“) shrink rather than cut off.
+        let isLarge = dynamicTypeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 8) {
             CaptionLabel(title: card.metric.title, symbol: card.metric.symbol, color: Palette.metric(card.metric))
                 .lineLimit(1)
+                .minimumScaleFactor(isLarge ? 0.5 : 1)
             Text(card.valueText)
                 .font(.system(size: 22, weight: .bold, design: .rounded))
                 .monospacedDigit()
@@ -435,7 +480,7 @@ private struct SleepTrendCardView: View {
                 .minimumScaleFactor(0.7)
             StatusLabel(status: card.status, tone: card.tone)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(isLarge ? 0.5 : 0.8)
             Spacer(minLength: 0)
             BandSparkline(samples: card.samples, band: card.band, color: Palette.metric(card.metric))
                 .frame(height: 34)

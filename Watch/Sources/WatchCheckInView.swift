@@ -19,7 +19,7 @@ struct WatchCheckInView: View {
     /// The tags worth a tap in the morning; everything else stays on the iPhone.
     static let quickTagIDs = ["caffeine_late", "alcohol", "late_meal", "late_workout", "stress", "worry", "screens_late",
                               "noise"]
-    static let qualityWords = ["Sehr schlecht", "Schlecht", "Geht so", "Gut", "Sehr gut"]
+    static let qualityWords = ["Sehr schlecht", "Schlecht", "Okay", "Gut", "Sehr gut"]
     static let energyWords = ["Erschöpft", "Müde", "Okay", "Wach", "Voller Energie"]
 
     var body: some View {
@@ -33,7 +33,7 @@ struct WatchCheckInView: View {
             Section("Wie hast du geschlafen?") {
                 WatchRatingRow(value: $quality, symbol: "moon.fill", color: Palette.moon, words: Self.qualityWords)
             }
-            Section("Wie fit bist du?") {
+            Section("Wie fit fühlst du dich?") {
                 WatchRatingRow(value: $energy, symbol: "bolt.fill", color: Palette.temperature, words: Self.energyWords)
             }
             Section("Am Abend davor") {

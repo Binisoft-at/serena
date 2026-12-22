@@ -67,7 +67,7 @@ struct WatchAlarmView: View {
                 WatchInfoRow(title: "Klingelt auf", value: value.alarmDevices.title)
             }
             Section {
-                Text("Weckzeiten für jeden Tag und das Smarte Wecken stellst du in Serena auf dem iPhone ein.")
+                Text("Weckzeiten für jeden Tag und das smarte Wecken stellst du in Serena auf dem iPhone ein.")
                     .font(.footnote)
                     .foregroundStyle(Palette.inkSoft)
                     .listRowBackground(Color.clear)

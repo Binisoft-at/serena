@@ -189,7 +189,7 @@ private struct ConnectHealthItem: Identifiable {
         ConnectHealthItem(id: "hrv", symbol: "waveform.path.ecg", color: Palette.hrv, title: "Herzfrequenzvariabilität (HRV)",
                           reason: "Das feinste Zeichen dafür, wie gut sich dein Körper über Nacht erholt hat."),
         ConnectHealthItem(id: "breathing", symbol: "lungs.fill", color: Palette.breath, title: "Atemfrequenz und Atemstörungen",
-                          reason: "Sind meist sehr stabil – Abweichungen von deinem Normalwert zeigt Serena an."),
+                          reason: "Deine Atemfrequenz ist meist sehr stabil – Abweichungen von deinem Normalwert zeigt Serena an."),
         ConnectHealthItem(id: "oxygen", symbol: "drop.fill", color: Palette.oxygen, title: "Blutsauerstoff",
                           reason: "Für die Werte der Nacht im Detail."),
         ConnectHealthItem(id: "temperature", symbol: "thermometer.medium", color: Palette.temperature,

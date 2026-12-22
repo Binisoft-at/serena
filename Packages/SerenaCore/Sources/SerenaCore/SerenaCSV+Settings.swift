@@ -32,7 +32,7 @@ public extension SerenaSettings {
         case "sleep_goal_min": return "Schlafziel"
         case "smart_wake": return "Smartes Wecken"
         case "smart_window_min": return "Weckfenster"
-        case "smart_min_sleep_min": return "Smartes Wecken nach mindestens"
+        case "smart_min_sleep_min": return "Mindestens geschlafen"
         case "alarm_devices": return "Wo der Wecker klingelt"
         case "backup_delay_min": return "iPhone als Reserve nach"
         case "snooze_min": return "Schlummern"
@@ -43,6 +43,41 @@ public extension SerenaSettings {
         case "habits": return "Gewohnheiten"
         case "workdays": return "Arbeitstage"
         default: return key
+        }
+    }
+
+    /// A setting's CSV value as the app shows it, for the import preview: "yes" → "An", "480" → "8 h",
+    /// "watch_with_phone_backup" → "Watch, iPhone als Reserve", "mon|tue" → "Mo, Di", habit IDs → their
+    /// names ("Kein Alkohol · Tageslicht am Morgen"), "none" → "Keine". Times ("06:45"), empty and unknown values stay as they are. Display only:
+    /// `SettingChange` keeps the CSV value, which the import writes back.
+    static func settingValueText(_ key: String, _ value: String) -> String {
+        guard !value.isEmpty else { return value }
+        func onOff() -> String { SerenaValue.bool(value).map { $0 ? "An" : "Aus" } ?? value }
+        if let split = SettingsDays.split(key), split.days.count == 1 {
+            return split.field == "alarm" ? onOff() : value
+        }
+        switch key {
+        case "smart_wake", "wind_down_reminder", "morning_check_in":
+            return onOff()
+        case "sleep_goal_min", "smart_window_min", "smart_min_sleep_min", "backup_delay_min", "snooze_min",
+             "wind_down_min", "bedtime_grace_min":
+            return Int(value).map { SerenaFormat.duration(Double($0)) } ?? value
+        case "alarm_devices":
+            return devices(value)?.title ?? value
+        case "habits":
+            if isNone(value) { return "Keine" }
+            // " · ", since a name may hold a comma ("Kühles, dunkles Schlafzimmer").
+            return value.split(separator: "|").map { id in
+                HabitCatalog.builtIn(String(id))?.title ?? String(id)
+            }.joined(separator: " · ")
+        case "workdays":
+            if isNone(value) { return "Keine" }
+            return value.split(separator: "|").map { part in
+                SettingsDays.days(String(part)).map { days in days.map { ScheduleDay.shortNames[$0 - 1] }.joined(separator: ", ") }
+                    ?? String(part)
+            }.joined(separator: ", ")
+        default:
+            return value
         }
     }
 

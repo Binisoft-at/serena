@@ -13,13 +13,10 @@ public enum SerenaFormat {
         return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
     }
 
-    /// 477 → "7h 57min", 45 → "45min" – compact, for tiles and charts.
+    /// Same as `duration`: 477 → "7 h 57 min", 45 → "45 min" – Serena always puts a space before the unit,
+    /// in tiles and charts too.
     public static func short(_ minutes: Double) -> String {
-        let total = Int(abs(minutes).rounded())
-        let hours = total / 60
-        let rest = total % 60
-        if hours == 0 { return "\(rest)min" }
-        return rest == 0 ? "\(hours)h" : "\(hours)h \(rest)min"
+        duration(minutes)
     }
 
     /// Seconds as "4:34:23" (stage tiles).

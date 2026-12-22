@@ -316,7 +316,7 @@ struct ScoreDial: View {
             ScoreRing(progress: Double(score ?? 0) / 100, color: Palette.score(score ?? 0), lineWidth: size * 0.075)
             VStack(spacing: 2) {
                 if let score {
-                    ValueText(value: "\(score)", unit: "%", size: size * 0.24)
+                    ValueText(value: "\(score)", size: size * 0.24)
                 } else {
                     Text("–").font(.system(size: size * 0.24, weight: .bold, design: .rounded))
                 }
@@ -327,7 +327,7 @@ struct ScoreDial: View {
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(score.map { "\(caption), \($0) Prozent" } ?? "\(caption), noch kein Wert")
+        .accessibilityLabel(score.map { "\(caption), \($0) von 100" } ?? "\(caption), noch kein Wert")
     }
 }
 

@@ -102,16 +102,16 @@ struct TourTests {
         var page = Page()
         var progress = TourProgress(steps: catalog().allSteps, start: page)
         #expect(progress.step?.id == "welcome")
-        #expect(progress.primaryTitle == "Let's Go")
+        #expect(progress.primaryTitle == "Los geht\u{2019}s")
         let moved = progress.next(at: page)
         #expect(moved)
         #expect(progress.step?.id == "add")
-        #expect(progress.primaryTitle == "Skip")
+        #expect(progress.primaryTitle == "Überspringen")
         #expect(!progress.primaryIsProminent)
         page.items = 4
         let ticked = progress.observe(page)
         #expect(ticked)
-        #expect(progress.primaryTitle == "Next")
+        #expect(progress.primaryTitle == "Weiter")
         let again = progress.observe(page)
         #expect(!again)
         progress.back(at: page)
@@ -128,7 +128,7 @@ struct TourTests {
     @Test func lastStepFinishes() {
         var progress = TourProgress(steps: catalog().allSteps, start: Page(), startAt: "finish")
         #expect(progress.isLast)
-        #expect(progress.primaryTitle == "Done")
+        #expect(progress.primaryTitle == "Fertig")
         let moved = progress.next(at: Page())
         #expect(!moved)
     }
@@ -144,6 +144,34 @@ struct TourTests {
         #expect(schedule.stepsToOffer(catalog(version: 2)).map(\.id) == ["whats-new", "reorder", "edit", "finish"])
         schedule.markSeen(catalog(version: 2))
         #expect(schedule.stepsToOffer(catalog(version: 2)).isEmpty)
+    }
+
+    @Test func readOnlyMiddleStepSaysWeiter() {
+        let page = Page()
+        let steps: [TourStep<Page>] = [
+            TourStep(id: "one", symbol: "1.circle", title: "One", body: "Read."),
+            TourStep(id: "two", symbol: "2.circle", title: "Two", body: "Read more."),
+            TourStep(id: "three", symbol: "3.circle", title: "Three", body: "The end."),
+        ]
+        var progress = TourProgress(steps: steps, start: page, startAt: "two")
+        #expect(progress.primaryTitle == "Weiter")
+        #expect(progress.primaryIsProminent)
+        let moved = progress.next(at: page)
+        #expect(moved)
+        #expect(progress.primaryTitle == "Fertig")
+    }
+
+    @Test func standardTextsAreGerman() {
+        let tour = catalog()
+        #expect(tour.welcome.title == "Willkommen bei Probe")
+        #expect(tour.welcome.body.contains("deine echten Einträge"))
+        #expect(tour.whatsNew.title == "Neu in Probe")
+        #expect(tour.finish.title == "Alles bereit")
+        #expect(tour.finish.body.hasPrefix("Du kannst die Tour jederzeit unter Einstellungen (am Mac im Menü \u{201E}Hilfe\u{201C}) wiederholen."))
+        let custom = TourCatalog<Page>.standard(appName: "Probe", version: 1, practiceNoun: "Nächte",
+                                                replayHint: "Einstellungen \u{2192} Tour", steps: [])
+        #expect(custom.whatsNew.body.hasSuffix("deine echten Nächte."))
+        #expect(custom.finish.body.contains("unter Einstellungen \u{2192} Tour wiederholen"))
     }
 
     @Test func macTextFallsBackToTouchText() {

@@ -108,8 +108,8 @@ public struct SyncState: Equatable, Sendable {
             && account != .temporarilyUnavailable
     }
 
-    /// One line for Settings, e.g. "On · synced 5 minutes ago".
-    /// - Parameter relative: formats `lastSync` ("5 minutes ago"); BinisoftKit passes the system style.
+    /// One line for Settings, e.g. "An · synchronisiert vor 5 Minuten".
+    /// - Parameter relative: formats `lastSync` ("vor 5 Minuten"); BinisoftKit passes the system style.
     public func summary(relative: (Date) -> String) -> String {
         switch mode {
         case .memory: return "Aus – Daten können nicht gespeichert werden"
@@ -130,29 +130,29 @@ public struct SyncState: Equatable, Sendable {
     }
 }
 
-/// Turns CloudKit / Core Data errors into sentences people understand, with the fix.
+/// Turns CloudKit / Core Data errors into sentences people understand, with the fix (German, Serena's copy).
 public enum SyncErrorText {
     /// The error (raw or from `describe`) says the iCloud storage is full.
     public static func isStorageFull(_ text: String) -> Bool {
         let lowered = text.lowercased()
-        return lowered.contains("quota") || lowered.contains("storage is full")
+        return lowered.contains("quota") || lowered.contains("storage is full") || lowered.contains("speicher ist voll")
     }
 
     public static func describe(_ raw: String, appName: String) -> String {
         let lowered = raw.lowercased()
         if lowered.contains("schema") || lowered.contains("cannot create or modify field")
             || lowered.contains("did not find record type") || lowered.contains("unknown item") {
-            return "iCloud doesn't know \(appName)'s data types yet (the CloudKit schema isn't deployed to Production). Your data is safe on this device and syncs once that's done."
+            return "iCloud kennt die Datentypen von \(appName) noch nicht (das CloudKit-Schema ist noch nicht in Production). Deine Daten sind auf diesem Gerät sicher und werden synchronisiert, sobald das erledigt ist."
         }
-        if lowered.contains("quota") { return "Your iCloud storage is full. \(appName) syncs again once there is space." }
+        if lowered.contains("quota") { return "Dein iCloud-Speicher ist voll. \(appName) synchronisiert wieder, sobald Platz frei ist." }
         if lowered.contains("not authenticated") || lowered.contains("no account") || lowered.contains("notauthenticated") {
-            return "Sign in to iCloud in Settings to sync."
+            return "Melde dich in den Einstellungen bei iCloud an, um zu synchronisieren."
         }
         if lowered.contains("network") || lowered.contains("offline") || lowered.contains("internet") {
-            return "No network – \(appName) syncs when you're back online."
+            return "Keine Internetverbindung – \(appName) synchronisiert, sobald du wieder online bist."
         }
         if lowered.contains("zone") && lowered.contains("not found") {
-            return "iCloud is setting up \(appName)'s storage. This fixes itself after the next sync."
+            return "iCloud richtet gerade den Speicher für \(appName) ein. Das erledigt sich beim nächsten Sync von selbst."
         }
         return raw
     }

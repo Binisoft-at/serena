@@ -45,7 +45,7 @@ enum LibraryLearn {
                 "Tiefschlaf (N3) kommt vor allem in der ersten Nachthälfte. Puls und Atmung werden langsam und gleichmäßig, der Körper erholt sich, und der Schlafdruck sinkt. Bei Erwachsenen sind etwa 13 bis 23 % Tiefschlaf üblich. Mit dem Alter wird es langsam weniger.",
                 "REM-Schlaf nimmt gegen Morgen zu. Das Gehirn ist dann sehr aktiv, die meisten lebhaften Träume entstehen hier, und die Muskeln sind fast ganz entspannt. Üblich sind etwa 20 bis 25 %.",
                 "Kurze Wachphasen zwischen den Zyklen sind normal. An die meisten erinnerst du dich am Morgen nicht.",
-                "Eine Uhr misst die Phasen nicht direkt, sie schätzt sie aus Bewegung und Herzschlag. Schlaf und Wach erkennt sie gut, die einzelnen Phasen nur mäßig genau. Deshalb zählen die Phasen in Serenas Schlafwert nur wenig.",
+                "Eine Uhr misst die Phasen nicht direkt, sie schätzt sie aus Bewegung und Herzschlag. Schlaf- und Wachphasen erkennt sie gut, die einzelnen Schlafphasen nur mäßig genau. Deshalb zählen die Phasen in Serenas Schlafwert nur wenig.",
             ],
             sources: "Ohayon et al. 2004; Fogel & Smith 2011; Carskadon & Dement 2017; de Zambotti et al. 2019; Chinoy et al. 2021"
         ),

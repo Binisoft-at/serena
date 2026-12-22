@@ -116,6 +116,23 @@ struct ImportSampleTests {
         let goal = try #require(plan.settingChanges.first { $0.key == "sleep_goal_min" })
         #expect(goal.text == "Schlafziel: 480 → 465")
     }
+
+    /// The preview shows the CSV values as the app does; the change itself keeps the CSV values.
+    @Test func settingValuesReadLikeTheApp() {
+        #expect(SerenaSettings.settingValueText("sleep_goal_min", "480") == "8 h")
+        #expect(SerenaSettings.settingValueText("sleep_goal_min", "465") == "7 h 45 min")
+        #expect(SerenaSettings.settingValueText("snooze_min", "9") == "9 min")
+        #expect(SerenaSettings.settingValueText("smart_wake", "yes") == "An")
+        #expect(SerenaSettings.settingValueText("alarm.sun", "no") == "Aus")
+        #expect(SerenaSettings.settingValueText("wake.mon", "06:45") == "06:45")
+        #expect(SerenaSettings.settingValueText("alarm_devices", "watch_with_phone_backup") == AlarmDevices.watchWithPhoneBackup.title)
+        #expect(SerenaSettings.settingValueText("workdays", "mon|tue|wed") == "Mo, Di, Mi")
+        #expect(SerenaSettings.settingValueText("workdays", "none") == "Keine")
+        #expect(SerenaSettings.settingValueText("habits", "no_alcohol|morning_light") == "Kein Alkohol · Tageslicht am Morgen")
+        #expect(SerenaSettings.settingValueText("habits", "none") == "Keine")
+        #expect(SerenaSettings.settingValueText("smart_min_sleep_min", "") == "")
+        #expect(SerenaSettings.settingTitle("smart_min_sleep_min") == "Mindestens geschlafen")
+    }
 }
 
 @Suite("Import: round trip and re-import")

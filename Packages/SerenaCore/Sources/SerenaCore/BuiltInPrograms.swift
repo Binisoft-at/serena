@@ -66,7 +66,7 @@ public enum BuiltInPrograms {
                        habits: ["screens_off"]),
             ProgramDay(day: 10, title: "Bewegung bei Tageslicht",
                        instructions: "Aktivität am Tag vertieft den Schlaf in der Nacht. Ein Spaziergang draußen bringt dir Licht und Bewegung zugleich. Intensives Training ist in Ordnung – beende es mindestens eine Stunde vor dem Schlafengehen.",
-                       tasks: ["Draußen spazieren gehen", "Intensives Training mindestens eine Stunde vor dem Bett beenden"],
+                       tasks: ["Draußen spazieren gehen", "Intensives Training spätestens 1 Stunde vor dem Schlafengehen beenden"],
                        habits: ["morning_light"]),
             ProgramDay(day: 11, title: "Getränke und Abendessen",
                        instructions: "Alkohol macht müde, stört aber die zweite Hälfte der Nacht. Ein schweres, spätes Essen hält deinen Körper beschäftigt. Halte bei beidem etwas Abstand zur Schlafenszeit.",
@@ -82,7 +82,7 @@ public enum BuiltInPrograms {
                        guide: BuiltInGuides.bodyScanKey, habits: [HabitCatalog.windDown]),
             ProgramDay(day: 14, title: "Behalte, was wirkt",
                        instructions: "Zwei Wochen mit einem gleichmäßigeren Rhythmus. Behalte deine Aufwachzeit und die zwei oder drei Gewohnheiten, die am meisten geholfen haben – den Rest kannst du weglassen.",
-                       tasks: ["Die Gewohnheiten wählen, die am meisten geholfen haben", "Sie unter Gewohnheiten einschalten",
+                       tasks: ["Die Gewohnheiten wählen, die am meisten geholfen haben", "Diese Gewohnheiten in den Einstellungen einschalten",
                                "Deine Aufwachzeit beibehalten"],
                        habits: [HabitCatalog.consistentWake]),
         ]
@@ -118,9 +118,9 @@ public enum BuiltInPrograms {
                        instructions: "Probier den Body-Scan, sobald du im Bett liegst. Du musst nicht wach bleiben, bis er zu Ende ist.",
                        tasks: ["Den Body-Scan im Bett anhören"],
                        guide: BuiltInGuides.bodyScanKey, habits: [HabitCatalog.windDown]),
-            ProgramDay(day: 7, title: "Mach sie zu deiner",
+            ProgramDay(day: 7, title: "Mach sie zu deiner eigenen",
                        instructions: "Wähle die drei oder vier Schritte, die sich diese Woche am besten angefühlt haben, und mach daraus deine eigene Routine – dieselben Schritte in derselben Reihenfolge, jeden Abend.",
-                       tasks: ["Deine Routine in 3–4 Schritten aufschreiben", "Sie in Serena als Routine speichern"],
+                       tasks: ["Deine Routine in 3–4 Schritten aufschreiben", "Die Routine in der Bibliothek unter „Routinen“ anlegen"],
                        guide: BuiltInGuides.windDownKey, habits: [HabitCatalog.windDown]),
         ]
     )

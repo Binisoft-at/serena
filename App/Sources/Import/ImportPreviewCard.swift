@@ -182,22 +182,26 @@ private struct ImportTypeRow: View {
     }
 }
 
-/// "Aufwachen Montag: 06:45 → 06:30" (names and values from SerenaCore).
+/// "Aufwachzeit Montag: 06:45 → 06:30", "Smartes Wecken: An → Aus" (names and values from SerenaCore; the
+/// change keeps the CSV values, which the import writes back).
 private struct ImportSettingRow: View {
     let change: SettingChange
+
+    private var old: String { SerenaSettings.settingValueText(change.key, change.old) }
+    private var new: String { SerenaSettings.settingValueText(change.key, change.new) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(change.title)
                 .font(.subheadline.weight(.medium))
             HStack(spacing: 6) {
-                Text(change.old.isEmpty ? "–" : change.old)
+                Text(old.isEmpty ? "–" : old)
                     .foregroundStyle(Palette.inkSoft)
                 Image(systemName: "arrow.right")
                     .font(.caption)
                     .foregroundStyle(Palette.inkSoft)
                     .accessibilityHidden(true)
-                Text(change.new.isEmpty ? "–" : change.new)
+                Text(new.isEmpty ? "–" : new)
                     .foregroundStyle(Palette.moon)
             }
             .font(.subheadline.monospacedDigit())
@@ -208,8 +212,8 @@ private struct ImportSettingRow: View {
     }
 
     private var spokenText: String {
-        let before = change.old.isEmpty ? "leer" : change.old
-        let after = change.new.isEmpty ? "leer" : change.new
+        let before = old.isEmpty ? "leer" : old
+        let after = new.isEmpty ? "leer" : new
         return "\(change.title): bisher \(before), neu \(after)"
     }
 }

@@ -46,7 +46,7 @@ enum MyTour {
 ## Sync status (Core: `SyncStatus.swift`, UI: `SyncMonitor.swift`, `SyncSettings.swift`)
 
 - `SyncMonitor(mode:appName:)` watches NSPersistentCloudKitContainer events and the iCloud account
-  (CKSyncEngine apps call `recordSync(...)`); `summary` = "On · synced 5 minutes ago".
+  (CKSyncEngine apps call `recordSync(...)`); `summary` = "An · synchronisiert vor 5 Minuten".
 - Settings: `SyncStatusSection(monitor:footer:) { DataLocationView(sections: DataSection.standard(appName:dataNoun:), monitor:) }`.
 - `SyncErrorText.describe` turns schema / quota / network errors into sentences with the fix.
 
@@ -84,7 +84,7 @@ plus `.defaultLaunchBehavior(.presented)` – opens the main window if launch en
 ## Create, empty states, hints (`CreateSheet.swift`, `Tips.swift`)
 
 - `CreateSheet(options: [CreateOption(...)], footnote:)` – the central "+".
-- `EmptyStateView(title:message:symbol:createTitle:onCreate:onImport:)` – always offers "Import my data".
+- `EmptyStateView(title:message:symbol:createTitle:onCreate:onImport:)` – always offers "Meine Daten importieren".
 - `BinisoftTips.configure()` at launch; `BinisoftTips.requestReset()` for "Show hints again".
 
 ## Environment and import (Core: `AppEnvironment.swift`, `Import.swift`)
@@ -94,3 +94,26 @@ plus `.defaultLaunchBehavior(.presented)` – opens the main window if launch en
 - `SnapshotFile<T>` – small Codable files (widget snapshot); `AppGroupFolder.url(appName:)`.
 - `CSV` (parse, records, write, encodings, delimiter detection), `ImportPlan` (create / update /
   unchanged by stable key – safe re-imports), `AIImportPrompt` (the "Copy prompt for another AI" text).
+
+## Serena's copy: German texts (re-apply after a handbook sync)
+
+Serena speaks German first, so its copy of the kit carries German UI texts where the handbook has
+English ones. A sync from the handbook overwrites them – re-apply these (and their tests) afterwards.
+Log messages, `problems()`, the "Copy log" header and the `AIImportPrompt` text stay English.
+
+| File | German texts |
+|---|---|
+| `BinisoftKitCore/Tour.swift` | **`TourProgress.primaryTitle`: "Fertig" (last step), "Los geht’s" (first read-only step), "Weiter" (other read-only steps, step ticked off), "Überspringen" (not done yet)**; **`TourCatalog.standard`: "Willkommen bei …", "Neu in …", "Alles bereit" and their texts, defaults `practiceNoun: "Einträge"`, `replayHint: "Einstellungen (am Mac im Menü „Hilfe“)"`** |
+| `BinisoftKit/TourCoach.swift` | "Super, geschafft!", "Schritt x von y", "Anleitung zeigen" / "Anleitung ausblenden", "Tour beenden", "Zurück" |
+| `BinisoftKitCore/SyncStatus.swift` | `StorageMode.title`, `ICloudAccount.title`, `SyncState.summary` ("An · synchronisiert …", "Kein Upload – iCloud-Speicher voll" …); **`SyncErrorText.describe` (schema, iCloud-Speicher voll, nicht angemeldet, keine Internetverbindung, Zone wird eingerichtet) and `isStorageFull` also matching "speicher ist voll"** |
+| `BinisoftKit/SyncSettings.swift` | "iCloud-Sync", "iCloud-Account", "iCloud & Daten", "Wo deine Daten liegen", "Status auf diesem Gerät", `DataSection.standard` |
+| `BinisoftKit/ModelStore.swift` | **the `.local` / `.memory` reasons shown in Settings ("Die iCloud-Datenbank ließ sich nicht öffnen: …", "Dieser Build hat keinen iCloud-Container …", "Die Datenbank auf diesem Gerät ließ sich nicht öffnen: …"); the log lines stay English** |
+| `BinisoftKitCore/AppLog.swift` | **`LogLevel.title`: "Debug", "Info", "Hinweis", "Warnung", "Fehler"** |
+| `BinisoftKit/LogView.swift` | "App-Protokoll", "Protokoll kopieren" / "Kopiert", "Protokoll teilen", "Anzeigen", "Leeren", "Noch nichts protokolliert.", the footer; **the level filter uses `LogLevel.title`, header "1 Eintrag" / "n Einträge"** |
+| `BinisoftKitCore/Import.swift` | **`ImportPlan.summary`: "3 neu · 1 geändert · 5 unverändert · 1 übersprungen"** |
+| `BinisoftKit/CreateSheet.swift` | "Neu", "Schließen", "Meine Daten importieren" |
+| `BinisoftKit/Toasts.swift` | "Widerrufen" |
+| `BinisoftKit/Theme.swift` | `Appearance.title` ("System", "Hell", "Dunkel"), "Erscheinungsbild" |
+| `Tests/BinisoftKitCoreTests/*` | the expectations for the texts above (`TourTests`, `CoreTests`, `EncodingAndSyncTests`) |
+
+Bold: added in the second pass (tour buttons and the remaining English texts).

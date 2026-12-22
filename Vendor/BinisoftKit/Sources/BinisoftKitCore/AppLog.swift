@@ -20,6 +20,17 @@ public enum LogLevel: String, Codable, CaseIterable, Comparable, Sendable {
 
     public static func < (lhs: LogLevel, rhs: LogLevel) -> Bool { lhs.rank < rhs.rank }
 
+    /// The level's name in the log view's filter (German, Serena's copy).
+    public var title: String {
+        switch self {
+        case .debug: "Debug"
+        case .info: "Info"
+        case .notice: "Hinweis"
+        case .warning: "Warnung"
+        case .error: "Fehler"
+        }
+    }
+
     public var symbol: String {
         switch self {
         case .debug: "ladybug"

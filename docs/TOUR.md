@@ -1,34 +1,36 @@
 # Serena – tour
 
-The interactive tour runs the real Items screen on a separate practice store (in memory, never
-synced) with a coach card on top. Each step ticks itself off once the practice page shows it was done.
+The interactive tour runs Serena's real screens on a practice store (in memory, six weeks of made-up
+nights, never synced) with a coach card on top. Each step says why the feature is there and ticks itself
+off once the practice page shows it was done. The catalog is
+`Packages/SerenaCore/Sources/SerenaCore/SerenaTour.swift`; the coach card comes from BinisoftKit.
 
 - Opens by itself **once after install**; after an update that added steps it shows only those as
-  **"What's new"**; otherwise never by itself.
-- Replay: Einstellungen → Serena-Tour, the ••• menu on iPhone, Hilfe → Serena-Tour on the Mac.
-- While it is open, Mac menu commands (⌘N …) act on the practice page.
+  **„Neu in Serena“**; otherwise never by itself.
+- Replay: Einstellungen → Serena-Tour.
+- Buttons: „Los geht’s“ on the first step, „Überspringen“ until a step is done, then „Weiter“; „Fertig“
+  on the last step.
 
 ## Steps
 
-The catalog is `Packages/SerenaCore/Sources/SerenaCore/SerenaTour.swift`:
-
-| id | Teaches | Ticks off when |
+| id | Title | Ticks off when |
 |---|---|---|
-| welcome | – | Let's Go |
-| create | the central + | the create sheet is open |
-| add | New Item | an item was added |
-| done | check off | an item is done |
-| undo | delete + Undo | an item went to the trash and came back |
-| reorder | drag to reorder | the order changed |
-| edit | the editor | the editor is open |
-| everywhere | sync, Mac, watch, widget, Settings | Continue |
-| finish | where to replay | Done |
+| welcome | Willkommen bei Serena | „Los geht’s“ |
+| need | Dein Plan für heute Nacht | the sleep-need breakdown is open |
+| bed | Ins Bett | a night was started |
+| alarm | Ein sanfter, smarter Wecker | the alarms sheet is open |
+| night | Deine Nacht, erklärt | a night's detail is open |
+| check-in | Ein Check-in in 20 Sekunden | a night got a morning rating |
+| insights | Was deinen Schlaf beeinflusst | the insights sheet is open |
+| recovery | Bereit für den Tag? | the Erholung tab is shown |
+| library | Zur Ruhe kommen | the Bibliothek tab is shown |
+| everywhere | Überall dabei | „Weiter“ |
+| finish | Alles bereit | „Fertig“ |
 
 ## Adding a step for a new feature
 
-1. Add a `TourStep` with `since: SerenaTour.version + 1` at the end of its topic, with a `body`
-   (touch) and a `macBody` (pointer, menus, shortcuts) and a goal over `SerenaTourSnapshot`
-   (add a field there if needed and fill it in `TourView.PracticePage.snapshot`).
+1. Add a `TourStep` with `since: SerenaTour.version + 1` at the end of its topic, with a German `body`
+   and a goal over `SerenaTourSnapshot` (add a field there if needed and fill it in `TourView`).
 2. Bump `SerenaTour.version`.
-3. `make check` – the Core tests check the catalog.
-4. People who took the tour before see only the new steps as "What's new".
+3. Run the SerenaCore tests – they check the catalog.
+4. People who took the tour before see only the new steps as „Neu in Serena“.

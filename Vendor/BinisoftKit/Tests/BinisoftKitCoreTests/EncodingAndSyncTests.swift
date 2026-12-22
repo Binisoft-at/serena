@@ -57,7 +57,7 @@ struct SyncStateTests {
 
     @Test func aFailingExportStaysVisibleWhileImportsWork() {
         var state = SyncState(mode: .iCloud(container: "iCloud.example"), account: .available)
-        state.record(.export, finished: start, succeeded: false, error: "Your iCloud storage is full. Probe syncs again once there is space.")
+        state.record(.export, finished: start, succeeded: false, error: "Dein iCloud-Speicher ist voll. Probe synchronisiert wieder, sobald Platz frei ist.")
         state.record(.import, finished: start.addingTimeInterval(60), succeeded: true)
         #expect(!state.isHealthy)
         #expect(state.lastSync == nil)

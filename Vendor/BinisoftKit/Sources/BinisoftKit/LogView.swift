@@ -45,7 +45,7 @@ public struct LogView: View {
                 }
                 Picker("Anzeigen", selection: $minimum) {
                     ForEach(LogLevel.allCases, id: \.self) { level in
-                        Text(level.rawValue.capitalized).tag(level)
+                        Text(level.title).tag(level)
                     }
                 }
             } footer: {
@@ -61,7 +61,7 @@ public struct LogView: View {
                     LogRow(entry: entry)
                 }
             } header: {
-                Text("\(filtered.count) Einträge")
+                Text(filtered.count == 1 ? "1 Eintrag" : "\(filtered.count) Einträge")
             }
         }
         .searchable(text: $search)

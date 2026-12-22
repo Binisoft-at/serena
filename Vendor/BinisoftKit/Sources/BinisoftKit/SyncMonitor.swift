@@ -51,7 +51,7 @@ public final class SyncMonitor {
         })
     }
 
-    /// One line for Settings, e.g. "On · synced 5 minutes ago".
+    /// One line for Settings, e.g. "An · synchronisiert vor 5 Minuten".
     public var summary: String {
         state.summary { $0.formatted(.relative(presentation: .named)) }
     }

@@ -46,6 +46,10 @@ struct LogTests {
         #expect(LogLevel.debug < .info)
         #expect(LogLevel.warning < .error)
     }
+
+    @Test func levelTitlesAreGerman() {
+        #expect(LogLevel.allCases.map(\.title) == ["Debug", "Info", "Hinweis", "Warnung", "Fehler"])
+    }
 }
 
 @Suite("Sync status")
@@ -71,8 +75,23 @@ struct SyncStatusTests {
 
     @Test func schemaErrorGetsTheFix() {
         let text = SyncErrorText.describe("Cannot create or modify field 'CD_title' in record type 'CD_Item'", appName: "Probe")
-        #expect(text.contains("CloudKit schema"))
+        #expect(text.contains("CloudKit-Schema"))
+        #expect(text.hasPrefix("iCloud kennt die Datentypen von Probe noch nicht"))
         #expect(SyncErrorText.describe("Something odd", appName: "Probe") == "Something odd")
+    }
+
+    @Test func errorSentencesAreGerman() {
+        let full = SyncErrorText.describe("Quota exceeded", appName: "Probe")
+        #expect(full == "Dein iCloud-Speicher ist voll. Probe synchronisiert wieder, sobald Platz frei ist.")
+        #expect(SyncErrorText.isStorageFull(full))
+        #expect(SyncErrorText.isStorageFull("Your iCloud storage is full."))
+        #expect(!SyncErrorText.isStorageFull("Keine Internetverbindung"))
+        #expect(SyncErrorText.describe("The Internet connection appears to be offline.", appName: "Probe")
+            == "Keine Internetverbindung – Probe synchronisiert, sobald du wieder online bist.")
+        #expect(SyncErrorText.describe("Account not authenticated", appName: "Probe")
+            == "Melde dich in den Einstellungen bei iCloud an, um zu synchronisieren.")
+        #expect(SyncErrorText.describe("Zone not found", appName: "Probe")
+            == "iCloud richtet gerade den Speicher für Probe ein. Das erledigt sich beim nächsten Sync von selbst.")
     }
 
     @Test func storageModes() {
@@ -212,7 +231,7 @@ struct ImportTests {
         #expect(plan.updates == 1)
         #expect(plan.unchanged == 1)
         #expect(plan.entries.first { $0.key == "3" }?.record == "Eggs (6)")
-        #expect(plan.summary == "1 new · 1 updated · 1 unchanged · 1 skipped")
+        #expect(plan.summary == "1 neu · 1 geändert · 1 unverändert · 1 übersprungen")
         let again = ImportPlan(incoming: [("1", "Milk")], existing: existing)
         #expect(!again.hasChanges)
     }

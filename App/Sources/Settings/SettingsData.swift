@@ -3,9 +3,9 @@ import BinisoftKit
 import SerenaCore
 
 // Settings → Darstellung and iCloud und Daten. BinisoftKit's `AppearancePicker`, `SyncStatusSection`,
-// `DataLocationView` and `DataSection.standard` show English text that the app can't translate (plain
-// `String` titles), so Settings uses the same state – `Appearance.storageKey`, `SyncMonitor.state` – with
-// German words and Serena's own facts.
+// `DataLocationView` and `DataSection.standard` show the kit's generic texts (plain `String` titles the app
+// can't change), so Settings uses the same state – `Appearance.storageKey`, `SyncMonitor.state` – with
+// Serena's own words and facts.
 
 /// System / Hell / Dunkel – the same stored value as BinisoftKit's `AppearancePicker`, so
 /// `appearanceFromSettings()` follows it.
@@ -60,7 +60,7 @@ struct SettingsSyncSection: View {
         } header: {
             Text("iCloud und Daten")
         } footer: {
-            Text("Serena hat keinen Server und kein Konto. Deine Nächte, Gewohnheiten und Routinen synchronisieren über dein privates iCloud zwischen iPhone, iPad und Apple Watch. Daten aus Apple Health bleiben auf diesem iPhone.")
+            Text("Serena hat keinen Server und kein Konto. Deine Nächte, Gewohnheiten und Routinen werden über dein privates iCloud zwischen iPhone, iPad und Apple Watch synchronisiert. Daten aus Apple Health bleiben auf diesem iPhone.")
         }
         .task { await monitor.refreshAccount() }
     }
@@ -164,7 +164,7 @@ enum SettingsDataFacts {
     ]
 }
 
-/// German words for the sync state (BinisoftKit's own texts are English).
+/// Serena's words for the sync state (BinisoftKit's `SyncState.summary` has its own, more generic ones).
 enum SettingsSyncText {
     static func summary(_ state: SyncState) -> String {
         switch state.mode {

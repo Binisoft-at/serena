@@ -72,7 +72,7 @@ alarm-clock button in every top bar.
    wake-up and the big night button.
 2. **Last night** ("Letzte Nacht") card: score ring, time asleep, headline of the night story,
    recovery chip; tap → night detail.
-3. **Bedtime planner**: "Abendroutine" · "Ziel-Schlafenszeit" tiles; a **24-hour dial** (midnight top,
+3. **Bedtime planner**: "Abendroutine" · "Licht aus" tiles; a **24-hour dial** (midnight top,
    noon bottom) with the sleep arc from lights-out (bed symbol) to the wake-up (alarm symbol), the
    wind-down tick and the smart window ("Weckfenster") as a lighter arc; "Aufwachen um 06:45 ›" (opens
    the alarm); "Schlafbedarf heute Nacht 8 h 1 min ›" (opens the need breakdown: base + training +

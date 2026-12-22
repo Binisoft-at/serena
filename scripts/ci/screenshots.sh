@@ -13,6 +13,8 @@ cd "$ROOT" || exit 1
 what=${1:-all}
 shots="$LOG_DIR/shots"
 mkdir -p "$shots"
+# Seconds from a launch to its screenshot (iPhone and watch). Slow (Intel) runners need about 12.
+SCREEN_WAIT=${SCREEN_WAIT:-12}
 
 # Launch arguments for a screen name.
 args_for() {
@@ -24,6 +26,13 @@ args_for() {
 }
 
 file_name() { echo "$1" | tr ':' '-'; }
+
+# The first launch after install is slow (dyld, caches): launch once in demo mode, wait, terminate.
+warm_up() {
+  xcrun simctl launch "$1" "$2" -Demo >/dev/null 2>&1 || true
+  sleep "$SCREEN_WAIT"
+  xcrun simctl terminate "$1" "$2" 2>/dev/null || true
+}
 
 iphone() {
   local app="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/$IOS_PRODUCT.app"
@@ -74,13 +83,14 @@ print(t[-1]['identifier'] if t else '')")
   xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
   xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
   xcrun simctl install "$udid" "$app"
+  warm_up "$udid" "$bundle"
   for appearance in light dark; do
     xcrun simctl ui "$udid" appearance "$appearance"
     for screen in $SCREENSHOT_SCREENS; do
       xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
       # shellcheck disable=SC2046
       xcrun simctl launch "$udid" "$bundle" $(args_for "$screen") >/dev/null
-      sleep 8
+      sleep "$SCREEN_WAIT"
       xcrun simctl io "$udid" screenshot "$shots/iphone-$(file_name "$screen")-$appearance.png" >/dev/null 2>&1 || true
     done
   done
@@ -92,7 +102,7 @@ print(t[-1]['identifier'] if t else '')")
         xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
         # shellcheck disable=SC2046
         xcrun simctl launch "$udid" "$bundle" $(args_for "$screen") >/dev/null
-        sleep 8
+        sleep "$SCREEN_WAIT"
         xcrun simctl io "$udid" screenshot "$shots/iphone-$(file_name "$screen")-largetext.png" >/dev/null 2>&1 || true
       done
       xcrun simctl ui "$udid" content_size large || true
@@ -100,7 +110,7 @@ print(t[-1]['identifier'] if t else '')")
       echo "::warning::simctl couldn't set the text size $LARGE_TEXT_SIZE; large-text screenshots skipped"
     fi
   fi
-  xcrun simctl spawn "$udid" log show --last 5m --predicate "process == \"$IOS_PRODUCT\"" --style compact > "$shots/iphone-log.txt" 2>&1 || true
+  xcrun simctl spawn "$udid" log show --last 15m --predicate "process == \"$IOS_PRODUCT\"" --style compact > "$shots/iphone-log.txt" 2>&1 || true
 }
 
 watch() {
@@ -131,11 +141,12 @@ print(t[-1]['identifier'] if t else '')")
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b
   xcrun simctl install "$udid" "$app"
+  warm_up "$udid" "$bundle"
   for screen in $WATCH_SCREENS; do
     xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
     # shellcheck disable=SC2046
     xcrun simctl launch "$udid" "$bundle" $(args_for "$screen") >/dev/null
-    sleep 10
+    sleep "$SCREEN_WAIT"
     xcrun simctl io "$udid" screenshot "$shots/watch-$(file_name "$screen").png" >/dev/null 2>&1 || true
   done
 }

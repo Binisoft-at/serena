@@ -19,7 +19,7 @@ public struct TourMemory: Equatable, Sendable {
 
 /// What the practice page has to show before a step counts as done.
 public struct TourGoal<Snapshot> {
-    /// Read-only step: nothing to do, the button says Continue.
+    /// Read-only step: nothing to do, the button says "Weiter".
     public let isManual: Bool
     private let check: (_ baseline: Snapshot, _ now: Snapshot, _ memory: inout TourMemory) -> Bool
 
@@ -135,24 +135,25 @@ public struct TourCatalog<Snapshot> {
         self.steps = steps
     }
 
-    /// The usual welcome / What's new / finish texts around the app's own steps.
-    /// - Parameter replayHint: where the tour can be replayed, e.g. "Settings or the Help menu".
-    public static func standard(appName: String, version: Int, practiceNoun: String = "items",
-                                replayHint: String = "Settings (Help menu on the Mac)",
+    /// The usual welcome / What's new / finish texts around the app's own steps (German, Serena's copy).
+    /// - Parameter practiceNoun: what the practice page holds, in the plural, e.g. "Nächte".
+    /// - Parameter replayHint: where the tour can be replayed, after "unter", e.g. "Einstellungen → Tour".
+    public static func standard(appName: String, version: Int, practiceNoun: String = "Einträge",
+                                replayHint: String = "Einstellungen (am Mac im Menü \u{201E}Hilfe\u{201C})",
                                 steps: [TourStep<Snapshot>]) -> TourCatalog {
         TourCatalog(
             version: version,
             welcome: TourStep(
-                id: "welcome", symbol: "hand.wave", title: "Welcome to \(appName)",
-                body: "Two minutes, hands on. This is a practice page, so nothing you do here touches your real \(practiceNoun). Each step ticks itself off when you've tried it."
+                id: "welcome", symbol: "hand.wave", title: "Willkommen bei \(appName)",
+                body: "Zwei Minuten zum Ausprobieren. Das ist eine Übungsseite – nichts, was du hier tust, verändert deine echten \(practiceNoun). Jeder Schritt hakt sich von selbst ab, sobald du ihn ausprobiert hast."
             ),
             whatsNew: TourStep(
-                id: "whats-new", symbol: "sparkles", title: "What's new in \(appName)",
-                body: "A few new things to try, on a practice page. Nothing here touches your real \(practiceNoun)."
+                id: "whats-new", symbol: "sparkles", title: "Neu in \(appName)",
+                body: "Ein paar neue Dinge zum Ausprobieren, auf einer Übungsseite. Nichts hier verändert deine echten \(practiceNoun)."
             ),
             finish: TourStep(
-                id: "finish", symbol: "checkmark.seal", title: "You're all set",
-                body: "Replay this tour any time from \(replayHint). New features show up here as a short \u{201C}What's new\u{201D} tour."
+                id: "finish", symbol: "checkmark.seal", title: "Alles bereit",
+                body: "Du kannst die Tour jederzeit unter \(replayHint) wiederholen. Neue Funktionen zeigt dir \(appName) hier als kurze Tour \u{201E}Neu in \(appName)\u{201C}."
             ),
             steps: steps
         )
@@ -230,14 +231,15 @@ public struct TourProgress<Snapshot> {
     public var isFirst: Bool { index == 0 }
     public var isLast: Bool { index >= steps.count - 1 }
 
-    /// Title of the main button.
+    /// Title of the main button (German, Serena's copy): "Fertig" on the last step, "Los geht’s" on a
+    /// first read-only step, "Weiter" on other read-only steps and once a step ticked off, else "Überspringen".
     public var primaryTitle: String {
-        if isLast { return "Done" }
-        guard let step, !step.goal.isManual else { return isFirst ? "Let's Go" : "Continue" }
-        return isMet ? "Next" : "Skip"
+        if isLast { return "Fertig" }
+        guard let step, !step.goal.isManual else { return isFirst ? "Los geht\u{2019}s" : "Weiter" }
+        return isMet ? "Weiter" : "Überspringen"
     }
 
-    /// Doing the step is the main path; Skip is shown as the secondary style until it ticked off.
+    /// Doing the step is the main path; "Überspringen" is shown as the secondary style until it ticked off.
     public var primaryIsProminent: Bool {
         guard let step else { return true }
         return step.goal.isManual || isMet || isLast

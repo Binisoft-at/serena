@@ -53,12 +53,13 @@ public enum ModelStore {
                 AppLog.info("Store opened, syncing with \(containerID)", category: "store")
                 return Opened(container: container, mode: .iCloud(container: containerID))
             } catch {
-                reason = "iCloud store couldn't open: \(error.localizedDescription)"
-                AppLog.error(reason, category: "store")
+                AppLog.error("iCloud store couldn't open: \(error.localizedDescription)", category: "store")
+                // Shown in Settings (German, Serena's copy); the log stays English.
+                reason = "Die iCloud-Datenbank ließ sich nicht öffnen: \(error.localizedDescription)"
             }
         } else {
-            reason = "No iCloud container in Info.plist (AppCloudKitContainer)"
-            AppLog.notice(reason, category: "store")
+            AppLog.notice("No iCloud container in Info.plist (AppCloudKitContainer)", category: "store")
+            reason = "Dieser Build hat keinen iCloud-Container (AppCloudKitContainer in der Info.plist)."
         }
 
         do {
@@ -67,8 +68,8 @@ public enum ModelStore {
             AppLog.notice("Store opened on this device only", category: "store")
             return Opened(container: container, mode: .local(reason: reason))
         } catch {
-            let message = "Local store couldn't open: \(error.localizedDescription)"
-            AppLog.error(message, category: "store")
+            AppLog.error("Local store couldn't open: \(error.localizedDescription)", category: "store")
+            let message = "Die Datenbank auf diesem Gerät ließ sich nicht öffnen: \(error.localizedDescription)"
             return Opened(container: inMemory(name: "\(name)Memory", models: models + deviceOnlyModels, seed: nil),
                           mode: .memory(reason: message))
         }

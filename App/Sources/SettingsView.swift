@@ -168,7 +168,7 @@ private struct SettingsWakingSection: View {
                 SettingsValueRow(title: "Schlummern", value: SettingsText.minutes(value.snoozeMinutes))
             }
             Stepper(value: settings.settingsFormBinding(\.gentleRampSeconds), in: 0...300, step: 15) {
-                SettingsValueRow(title: "Sanft lauter werden", value: SettingsText.seconds(value.gentleRampSeconds))
+                SettingsValueRow(title: "Sanft stärker werden", value: SettingsText.seconds(value.gentleRampSeconds))
             }
             Picker("Weckton", selection: settings.settingsFormBinding(\.alarmSound)) {
                 ForEach(SettingsAlarmSound.choices(current: value.alarmSound)) { sound in

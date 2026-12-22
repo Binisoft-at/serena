@@ -9,6 +9,7 @@ import SerenaCore
 /// sleep need.
 struct TonightPlanCard: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let clock = app.analysis.clock
@@ -17,14 +18,18 @@ struct TonightPlanCard: View {
         let wakeDay = tonight?.wakeDay ?? AlarmPlanner.comingWakeDay(settings: settings, now: Date(), clock: clock)
         let plan = settings.plan(wakeDay: wakeDay, clock: clock)
         let bedtime = tonight?.bedtime
+        // Side by side; stacked at the accessibility sizes, where half the width breaks words apart.
+        let tiles = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle("Dein Plan für heute Nacht",
                          subtitle: "Nacht auf \(ScheduleDay.weekdayNames[max(0, min(6, clock.weekday(wakeDay) - 1))])")
-            HStack(spacing: 12) {
+            tiles {
                 TonightTimeTile(title: "Abendroutine", symbol: "moon.haze.fill",
                                 value: bedtime.map { SerenaFormat.clock($0.windDownAt, clock: clock) } ?? "–",
                                 tint: Palette.rem)
-                TonightTimeTile(title: "Ziel-Schlafenszeit", symbol: "bed.double.fill",
+                TonightTimeTile(title: "Licht aus", symbol: "bed.double.fill",
                                 value: bedtime.map { SerenaFormat.clock($0.lightsOut, clock: clock) }
                                     ?? SerenaFormat.clock(plan.bedtime),
                                 tint: Palette.moon)
@@ -87,7 +92,10 @@ struct TonightTimeTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // One line: „Abendroutine“ shrinks a little rather than break inside the word.
             CaptionLabel(title: title, symbol: symbol, color: tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             ValueText(value: value, size: 26)
         }
         .padding(12)
@@ -104,6 +112,7 @@ struct TonightLinkRow: View {
     let title: String
     var value: String?
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Button(action: action) {
@@ -112,13 +121,27 @@ struct TonightLinkRow: View {
                     .foregroundStyle(tint)
                     .frame(width: 24)
                     .accessibilityHidden(true)
-                Text(title)
+                let titleText = Text(title)
                     .foregroundStyle(Palette.ink)
-                Spacer(minLength: 8)
-                if let value {
-                    Text(value)
+                let valueText = value.map { text in
+                    Text(text)
                         .foregroundStyle(Palette.inkSoft)
                         .monospacedDigit()
+                }
+                if dynamicTypeSize.isAccessibilitySize {
+                    // The value under the title, which stays on one line: beside the value, words would
+                    // break apart.
+                    VStack(alignment: .leading, spacing: 2) {
+                        titleText
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.4)
+                        valueText
+                    }
+                    Spacer(minLength: 8)
+                } else {
+                    titleText
+                    Spacer(minLength: 8)
+                    valueText
                 }
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
@@ -138,6 +161,7 @@ struct TonightLinkRow: View {
 /// "Letzte Nacht": score ring, time asleep, the story's headline and recovery; opens the night detail.
 struct TonightLastNightCard: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         if let latest = app.analysis.latest {
@@ -173,18 +197,24 @@ struct TonightLastNightCard: View {
         let story = app.analysis.story(night.wakeDay)
         let scoreLabel: String = score.map { "Schlafwert \($0)" } ?? "Noch kein Schlafwert"
         let scoreText: String = score.map { "\($0)" } ?? "–"
+        // The ring above the words at the accessibility sizes, so „Ausgezeichnet“ keeps its line.
+        let summary = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 CaptionLabel(title: night.wakeDay == today ? "Letzte Nacht"
                                  : SerenaFormat.relativeDay(night.wakeDay, today: today, clock: clock),
                              symbol: "moon.zzz")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.inkSoft)
                     .accessibilityHidden(true)
             }
-            HStack(alignment: .center, spacing: 16) {
+            summary {
                 ZStack {
                     ScoreRing(progress: Double(score ?? 0) / 100, color: Palette.score(score ?? 0), lineWidth: 8)
                     Text(scoreText)
@@ -198,15 +228,18 @@ struct TonightLastNightCard: View {
                     Text("Geschlafen")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Palette.inkSoft)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                     TonightDurationText(minutes: night.asleepMinutes ?? 0)
                     if let label = night.score?.label.title {
                         Text(label)
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(Palette.score(score ?? 0))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                     }
                 }
                 .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
             }
             if let story {
                 Label {
@@ -388,6 +421,9 @@ struct TonightProgramCard: View {
                     .font(.footnote.weight(.semibold))
                     .tint(Palette.moon)
                 }
+                // Both words stay whole at the accessibility sizes; they shrink a little instead.
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 Text(program.title)
                     .font(.headline)
                 Text(subtitle(program, number: number, content: content))

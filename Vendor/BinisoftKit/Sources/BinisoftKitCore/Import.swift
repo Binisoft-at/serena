@@ -201,10 +201,10 @@ public struct ImportPlan<Record: Equatable> {
     public var unchanged: Int { entries.filter { $0.action == .unchanged }.count }
     public var hasChanges: Bool { creates + updates > 0 }
 
-    /// "3 new · 1 updated · 5 unchanged · 1 skipped"
+    /// "3 neu · 1 geändert · 5 unverändert · 1 übersprungen" (German, Serena's copy)
     public var summary: String {
-        var parts = ["\(creates) new", "\(updates) updated", "\(unchanged) unchanged"]
-        if !skipped.isEmpty { parts.append("\(skipped.count) skipped") }
+        var parts = ["\(creates) neu", "\(updates) geändert", "\(unchanged) unverändert"]
+        if !skipped.isEmpty { parts.append("\(skipped.count) übersprungen") }
         return parts.joined(separator: " · ")
     }
 

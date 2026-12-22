@@ -75,6 +75,7 @@ private struct SleepNightDetailContent: View {
                                      typical: app.analysis.sleepTypical(before: wakeDay) { $0.metrics?.latencyMinutes })
 
                     SleepVitalsSection(wakeDay: wakeDay, night: night)
+                        .id(NightDetailAnchor.vitals)
 
                     SleepSmartWakeCard(wakeDay: wakeDay)
 
@@ -87,6 +88,8 @@ private struct SleepNightDetailContent: View {
                             deleteDiaryNight()
                         } label: {
                             Label("Tagebucheintrag löschen", systemImage: "trash")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.4)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
@@ -94,6 +97,13 @@ private struct SleepNightDetailContent: View {
                     }
                 }
                 .padding(16)
+            }
+            .task {
+                // A `-DemoScreen night-vitals` launch: jump to the vitals once the sheet is up.
+                guard let target = app.nightDetailAnchor else { return }
+                app.nightDetailAnchor = nil
+                try? await Task.sleep(for: .milliseconds(500))
+                proxy.scrollTo(target, anchor: .top)
             }
             .safeAreaInset(edge: .bottom) {
                 if let story {
@@ -129,11 +139,21 @@ private struct SleepNightDetailContent: View {
 private struct SleepNightHeader: View {
     let night: NightAnalysis
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let clock = app.analysis.clock
+        // At the accessibility sizes the ring sits above the words and the three values stack, so no word
+        // has to break.
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let scoreLayout = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 16))
+        let valuesLayout = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 16) {
+            scoreLayout {
                 if let score = night.score {
                     ZStack {
                         ScoreRing(progress: Double(score.score) / 100, color: Palette.score(score.score), lineWidth: 8)
@@ -146,8 +166,12 @@ private struct SleepNightHeader: View {
                         Text("Schlafwert")
                             .font(.caption.weight(.medium))
                             .foregroundStyle(Palette.inkSoft)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                         Text(score.label.title)
                             .font(.title3.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                         Text(score.summary)
                             .font(.footnote)
                             .foregroundStyle(Palette.inkSoft)
@@ -163,7 +187,7 @@ private struct SleepNightHeader: View {
 
             if let m = night.metrics {
                 Divider().overlay(Palette.hairline)
-                HStack(alignment: .top, spacing: 12) {
+                valuesLayout {
                     SleepHeaderValue(title: "Schlafenszeit",
                                      value: "\(SleepText.clock(m.inBedStart, clock: clock)) – \(SleepText.clock(m.inBedEnd, clock: clock))")
                     SleepHeaderValue(title: "Zeit im Bett", value: SerenaFormat.duration(m.inBedMinutes))
@@ -184,6 +208,8 @@ private struct SleepHeaderValue: View {
             Text(title)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Palette.inkSoft)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             Text(value)
                 .font(.system(.subheadline, design: .rounded).weight(.bold))
                 .monospacedDigit()
@@ -201,8 +227,12 @@ private struct SleepHeaderValue: View {
 private struct SleepContributorGrid: View {
     let ratings: [RatedFactor]
     @Binding var expanded: NightFactor?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    /// Two columns; one at the accessibility sizes, so the titles keep their words whole.
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -217,6 +247,8 @@ private struct SleepContributorGrid: View {
                             Text(rating.title)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(Palette.inkSoft)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(.isHeader)
@@ -246,17 +278,21 @@ private struct SleepContributorGrid: View {
 private struct SleepFactorTile: View {
     let rated: RatedFactor
     let isExpanded: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 6) {
             Label(rated.factor.title, systemImage: rated.factor.symbol)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Palette.inkSoft)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(isLarge ? 0.5 : 0.8)
             Text(rated.rating.title)
                 .font(.headline)
                 .foregroundStyle(Palette.rating(rated.rating))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             RatingBar(rating: rated.rating)
             Text(rated.valueText)
                 .font(.subheadline.weight(.semibold))
@@ -268,7 +304,7 @@ private struct SleepFactorTile: View {
                 Text(typical)
                     .font(.caption)
                     .foregroundStyle(Palette.inkSoft)
-                    .lineLimit(2)
+                    .lineLimit(isLarge ? nil : 2)
             }
             Spacer(minLength: 0)
         }
@@ -291,9 +327,12 @@ private struct SleepFactorExplanation: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            // One line: „Herzfrequenz-Absenkung“ shrinks rather than break inside the word.
             Label(rated.factor.title, systemImage: rated.factor.symbol)
                 .font(.headline)
                 .foregroundStyle(Palette.rating(rated.rating))
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
             Text(rated.explanation)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
@@ -365,8 +404,12 @@ private struct SleepStagesSection: View {
     let wakeDay: String
     let night: NightAnalysis
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    /// Two columns; one at the accessibility sizes, so the tiles keep their words whole.
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
+    }
 
     var body: some View {
         let clock = app.analysis.clock
@@ -414,6 +457,7 @@ private struct SleepStageTile: View {
     let minutes: Double
     let share: Double?
     let typical: ClosedRange<Double>?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -421,19 +465,24 @@ private struct SleepStageTile: View {
                 Text(stage.title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.stage(stage))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                 Text(SerenaFormat.clockDuration(seconds: minutes * 60))
                     .font(.system(.headline, design: .rounded).weight(.bold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                 if let share {
                     Text(SerenaFormat.percent(share))
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(Palette.ink)
                 }
-                Text(typical.map { "Typisch \(SleepText.percentRange($0))" } ?? "Typisch: ab 5 Nächten")
+                // Wraps between its short words at the accessibility sizes instead of cutting off.
+                Text(typical.map { "Typisch: \(SleepText.percentRange($0))" } ?? "Typisch: ab 5 Nächten")
                     .font(.caption2)
                     .foregroundStyle(Palette.inkSoft)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     .minimumScaleFactor(0.8)
             }
             Spacer(minLength: 0)
@@ -455,6 +504,8 @@ private struct SleepLatencyCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             CaptionLabel(title: "Einschlafen", symbol: "moon.zzz")
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             if let minutes {
                 HStack(alignment: .firstTextBaseline) {
                     ValueText(value: SerenaFormat.duration(minutes), size: 26)
@@ -476,6 +527,8 @@ private struct SleepLatencyCard: View {
                 }
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(Palette.inkSoft)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .accessibilityHidden(true)
                 Text(verdict(minutes))
                     .font(.footnote)
@@ -653,9 +706,14 @@ private struct SleepVitalsSection: View {
                             Text("Durchschnitt")
                                 .font(.footnote)
                                 .foregroundStyle(Palette.inkSoft)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                         } else {
+                            // „Herzfrequenzvariabilität“ shrinks rather than break inside the word.
                             Text(current.longTitle)
                                 .font(.headline)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.4)
                         }
                         Spacer()
                     }
@@ -747,6 +805,7 @@ private struct SleepDiaryCard: View {
     let wakeDay: String
     let log: NightLog?
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The diary has its own times for this night (tapped, alarm, typed or imported).
     private var hasDiaryTimes: Bool {
@@ -762,18 +821,28 @@ private struct SleepDiaryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Deine Notizen")
-                    .font(.title3.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button("Bearbeiten") {
-                    // A night only Apple Health knows gets the check-in (rating, tags, note – no times):
-                    // Health's times must never become diary times (they would sync to iCloud and go to Thalia).
-                    app.sheet = hasDiaryTimes ? .editNight(wakeDay) : .checkIn(wakeDay)
+            let title = Text("Deine Notizen")
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            let edit = Button("Bearbeiten") {
+                // A night only Apple Health knows gets the check-in (rating, tags, note – no times):
+                // Health's times must never become diary times (they would sync to iCloud and go to Thalia).
+                app.sheet = hasDiaryTimes ? .editNight(wakeDay) : .checkIn(wakeDay)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Palette.moon)
+            if dynamicTypeSize.isAccessibilitySize {
+                // Under each other: side by side, the words would break apart.
+                VStack(alignment: .leading, spacing: 4) {
+                    title
+                    edit
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.moon)
+            } else {
+                HStack {
+                    title
+                    Spacer()
+                    edit
+                }
             }
             if let log, hasCheckIn {
                 VStack(alignment: .leading, spacing: 12) {
@@ -804,6 +873,8 @@ private struct SleepDiaryCard: View {
                     Button("Einchecken", systemImage: "sun.horizon") {
                         app.sheet = .checkIn(wakeDay)
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .buttonStyle(.borderedProminent)
                     .tint(Palette.moon)
                     .foregroundStyle(Color.black.opacity(0.85))
@@ -820,20 +891,35 @@ private struct SleepDotsRow: View {
     let value: Int
     let symbol: String
     let color: Color
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack {
-            Text(title)
-                .font(.subheadline)
-            Spacer()
-            HStack(spacing: 4) {
-                ForEach(1...5, id: \.self) { index in
-                    Image(systemName: symbol)
-                        .font(.footnote)
-                        .foregroundStyle(index <= value ? color : Palette.hairline)
+        let label = Text(title)
+            .font(.subheadline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+        let dots = HStack(spacing: 4) {
+            ForEach(1...5, id: \.self) { index in
+                Image(systemName: symbol)
+                    .font(.footnote)
+                    .foregroundStyle(index <= value ? color : Palette.hairline)
+            }
+        }
+        .accessibilityHidden(true)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // The dots under the title: beside it, they leave „Schlafqualität“ no room.
+                VStack(alignment: .leading, spacing: 6) {
+                    label
+                    dots
+                }
+            } else {
+                HStack {
+                    label
+                    Spacer()
+                    dots
                 }
             }
-            .accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -844,15 +930,20 @@ private struct SleepDotsRow: View {
 /// The night's tags as small chips.
 private struct SleepTagCloud: View {
     let tags: [String]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8, alignment: .leading)], alignment: .leading,
-                  spacing: 8) {
+        // One tag per row at the accessibility sizes, so the names are not cut off.
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let column = isLarge
+            ? GridItem(.flexible(), spacing: 8, alignment: .leading)
+            : GridItem(.adaptive(minimum: 140), spacing: 8, alignment: .leading)
+        LazyVGrid(columns: [column], alignment: .leading, spacing: 8) {
             ForEach(tags, id: \.self) { tag in
                 Label(NightTag.title(of: tag), systemImage: NightTag.named(tag)?.symbol ?? "tag")
                     .font(.footnote.weight(.medium))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(isLarge ? 0.5 : 0.8)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)

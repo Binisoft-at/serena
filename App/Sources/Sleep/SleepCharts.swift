@@ -65,6 +65,7 @@ struct SleepHypnogramChart: View {
     }
 
     var body: some View {
+        let domain = self.domain
         Group {
             if compact {
                 chart
@@ -76,7 +77,7 @@ struct SleepHypnogramChart: View {
                         AxisMarks(values: .stride(by: .hour, count: 2)) { value in
                             AxisGridLine()
                             AxisValueLabel {
-                                if let date = value.as(Date.self) {
+                                if let date = value.as(Date.self), SleepAxis.labelFits(date, in: domain, share: 0.1) {
                                     Text(SerenaFormat.clock(date, clock: clock))
                                 }
                             }
@@ -163,6 +164,25 @@ private struct SleepDateDomain: ViewModifier {
     }
 }
 
+/// X-axis helpers. Swift Charts cuts a date label that has no room before the plot's trailing edge to
+/// "…", so such a label is left out (its grid line stays).
+private enum SleepAxis {
+    /// Whether a label that starts at `date` fits: at least `share` of the axis (about the label's width)
+    /// is left after it.
+    static func labelFits(_ date: Date, in domain: ClosedRange<Date>?, share: Double) -> Bool {
+        guard let domain else { return true }
+        let total = domain.upperBound.timeIntervalSince(domain.lowerBound)
+        guard total > 0 else { return true }
+        return domain.upperBound.timeIntervalSince(date) >= total * share
+    }
+
+    /// The whole days a chart of day values spans (each value sits at its wake day's noon).
+    static func days(_ first: Date?, _ last: Date?) -> ClosedRange<Date>? {
+        guard let first, let last, last >= first else { return nil }
+        return first.addingTimeInterval(-12 * 3600)...last.addingTimeInterval(12 * 3600)
+    }
+}
+
 // MARK: - Mini stage bar
 
 /// A thin bar of the night's stages in time order (history rows).
@@ -238,6 +258,9 @@ struct SleepVitalsChart: View {
         let points = self.points
         let first = points.first?.date
         let last = points.last?.date
+        let xDomain: ClosedRange<Date>? = first.flatMap { start in
+            last.flatMap { end in end > start ? start...end : nil }
+        }
         Chart {
             if let band, let first, let last, last > first {
                 RectangleMark(xStart: .value("Beginn", first),
@@ -276,14 +299,21 @@ struct SleepVitalsChart: View {
             AxisMarks(values: .stride(by: .hour, count: 2)) { value in
                 AxisGridLine()
                 AxisValueLabel {
-                    if let date = value.as(Date.self) {
+                    if let date = value.as(Date.self), SleepAxis.labelFits(date, in: xDomain, share: 0.1) {
                         Text(SerenaFormat.clock(date, clock: clock))
                     }
                 }
             }
         }
         .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 4))
+            AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
+                AxisGridLine()
+                AxisValueLabel {
+                    if let number = value.as(Double.self) {
+                        Text(SleepTrendFormat.axisNumber(number))
+                    }
+                }
+            }
         }
         .accessibilityHidden(true)
     }
@@ -341,6 +371,10 @@ struct SleepTrendChart: View {
         let first = values.first?.date
         let last = values.last?.date
         let chosen = selected
+        let yDomain = self.yDomain
+        let yValues = SleepTrendFormat.axisValues(metric, in: yDomain)
+        let inHours = SleepTrendFormat.stepsInHours(yValues)
+        let xDomain = SleepAxis.days(first, last)
         Chart {
             if let band, let first, let last, last > first {
                 RectangleMark(xStart: .value("Beginn", first),
@@ -386,18 +420,19 @@ struct SleepTrendChart: View {
             AxisMarks(values: .stride(by: range.axisComponent, count: range.axisCount)) { value in
                 AxisGridLine()
                 AxisValueLabel {
-                    if let date = value.as(Date.self) {
+                    if let date = value.as(Date.self),
+                       SleepAxis.labelFits(date, in: xDomain, share: range.axisLabelShare) {
                         Text(SleepDates.string(date, format: range.axisFormat, clock: clock))
                     }
                 }
             }
         }
         .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
+            AxisMarks(position: .trailing, values: yValues) { value in
                 AxisGridLine()
                 AxisValueLabel {
                     if let number = value.as(Double.self) {
-                        Text(SleepTrendFormat.axis(metric, number))
+                        Text(SleepTrendFormat.axis(metric, number, hours: inHours))
                     }
                 }
             }
@@ -437,13 +472,13 @@ enum SleepTrendRange: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// "die 30 Tage davor".
+    /// The period before, in the dative for "Gegenüber …": "den 30 Tagen davor", "dem Jahr davor".
     var previousTitle: String {
         switch self {
-        case .week: "die 7 Tage davor"
-        case .month: "die 30 Tage davor"
-        case .quarter: "die 90 Tage davor"
-        case .year: "das Jahr davor"
+        case .week: "den 7 Tagen davor"
+        case .month: "den 30 Tagen davor"
+        case .quarter: "den 90 Tagen davor"
+        case .year: "dem Jahr davor"
         }
     }
 
@@ -473,28 +508,88 @@ enum SleepTrendRange: Int, CaseIterable, Identifiable {
         case .quarter, .year: "MMM"
         }
     }
+
+    /// About how much of the axis width one date label takes ("Mo", "23. Nov.", "Dez.").
+    var axisLabelShare: Double {
+        switch self {
+        case .week: 0.05
+        case .month: 0.14
+        case .quarter, .year: 0.1
+        }
+    }
 }
 
 /// Number formats of the trend screens.
 enum SleepTrendFormat {
-    /// Compact axis labels: "7 h", "22:30", "85 %", "58".
-    static func axis(_ metric: TrendMetric, _ value: Double) -> String {
+    /// Axis labels: "6 h", "15 min", "+2 h", "22:30", "85 %", "58". `hours`: the duration axis steps
+    /// in whole hours, so zero reads "0 h" (else "0 min").
+    static func axis(_ metric: TrendMetric, _ value: Double, hours: Bool = true) -> String {
         switch metric {
         case .bedtime, .wakeTime:
             return SerenaFormat.clock(Int(value.rounded()) + 12 * 60)
         case .timeAsleep, .rem, .deep, .latency:
-            return SerenaFormat.short(value)
+            return axisDuration(value, hours: hours, signed: false)
         case .sleepBank:
-            let rounded = value.rounded()
-            if rounded == 0 { return "0" }
-            return (rounded > 0 ? "+" : "−") + SerenaFormat.short(rounded)
-        case .sleepScore, .heartRateDip, .efficiency, .recovery:
-            return "\(Int(value.rounded())) %"
-        case .sleepingHeartRate, .hrv:
-            return "\(Int(value.rounded()))"
-        case .respiratoryRate:
-            return SleepText.decimal(value)
+            return axisDuration(value, hours: hours, signed: true)
+        case .heartRateDip, .efficiency:
+            return SerenaFormat.percent(value / 100)
+        case .sleepScore, .recovery, .sleepingHeartRate, .hrv, .respiratoryRate:
+            return axisNumber(value)
         }
+    }
+
+    /// Minutes on an axis: "8 h", "15 min", "−4 h" (signed: also "+2 h"); zero as "0 h" or "0 min".
+    static func axisDuration(_ minutes: Double, hours: Bool, signed: Bool) -> String {
+        let rounded = minutes.rounded()
+        if rounded == 0 { return hours ? "0 h" : "0 min" }
+        let text = SerenaFormat.duration(rounded)
+        guard signed || rounded < 0 else { return text }
+        return (rounded > 0 ? "+" : "−") + text
+    }
+
+    /// A bare axis number with a decimal comma, without a trailing ",0": 58 → "58", 14.5 → "14,5".
+    static func axisNumber(_ value: Double) -> String {
+        let text = SerenaFormat.oneDecimal(value)
+        return text.hasSuffix(",0") ? String(text.dropLast(2)) : text
+    }
+
+    /// Where a trend chart's y axis has its marks, at most five inside `domain`: whole hours for
+    /// durations (5 to 30 minute steps while the values stay under an hour), round clock times and
+    /// round numbers – "0 h, 2 h, 4 h, 6 h, 8 h", "22:00, 22:30, 23:00", "0 %, 25 %, 50 %".
+    static func axisValues(_ metric: TrendMetric, in domain: ClosedRange<Double>) -> [Double] {
+        switch metric {
+        case .timeAsleep, .rem, .deep, .latency, .sleepBank:
+            return marks(in: domain, steps: [5, 10, 15, 20, 30, 60, 120, 180, 240, 360, 480, 720, 1440]) {
+                abs($0) < 60 || $0.truncatingRemainder(dividingBy: 60) == 0
+            }
+        case .bedtime, .wakeTime:
+            let round = marks(in: domain, steps: [10, 15, 20, 30, 60, 120, 180, 240, 360])
+            // Times only a few minutes apart, with no round time between them: whole minutes rather than
+            // an axis without labels.
+            return round.isEmpty ? marks(in: domain, steps: [1, 2, 5]) : round
+        case .sleepScore, .heartRateDip, .efficiency, .recovery, .sleepingHeartRate, .hrv, .respiratoryRate:
+            return marks(in: domain, steps: [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000])
+        }
+    }
+
+    /// Whether duration marks step in whole hours (labels "0 h", not "0 min").
+    static func stepsInHours(_ values: [Double]) -> Bool {
+        guard values.count > 1 else { return values.allSatisfy { abs($0) >= 60 || $0 == 0 } }
+        return values[1] - values[0] >= 60
+    }
+
+    /// The multiples of the first step that puts at most `maxCount` marks inside `domain`, every one
+    /// passing `accept`.
+    private static func marks(in domain: ClosedRange<Double>, steps: [Double], maxCount: Int = 5,
+                              accept: (Double) -> Bool = { _ in true }) -> [Double] {
+        for step in steps {
+            let first = (domain.lowerBound / step).rounded(.up)
+            let last = (domain.upperBound / step).rounded(.down)
+            guard first.isFinite, last.isFinite, last >= first, last - first < Double(maxCount) else { continue }
+            let values = stride(from: first, through: last, by: 1).map { $0 * step }
+            if values.allSatisfy(accept) { return values }
+        }
+        return []
     }
 
     /// A difference between two averages: "+12 min", "−3 %", "15 min später".
@@ -536,8 +631,25 @@ struct SleepDebtChart: View {
         }
     }
 
+    /// Whole-hour marks that take in every bar, the line and zero: "−4 h", "−2 h", "0 h", "+2 h".
+    private static func hourScale(_ items: [Item]) -> (domain: ClosedRange<Double>, values: [Double]) {
+        let all = items.flatMap { [$0.balanceHours, $0.debtHours] }.filter(\.isFinite) + [0]
+        let low = all.min() ?? 0
+        let high = all.max() ?? 0
+        for step in [1.0, 2, 3, 4, 6, 8, 12, 24] {
+            let first = (low / step).rounded(.down)
+            var last = (high / step).rounded(.up)
+            if last == first { last += 1 }
+            guard last - first < 5 else { continue }
+            return ((first * step)...(last * step), stride(from: first, through: last, by: 1).map { $0 * step })
+        }
+        return (low...max(high, low + 1), [])
+    }
+
     var body: some View {
         let items = self.items
+        let scale = Self.hourScale(items)
+        let xDomain = SleepAxis.days(items.first?.date, items.last?.date)
         Chart {
             RuleMark(y: .value("Null", 0.0))
                 .foregroundStyle(Palette.hairline)
@@ -554,22 +666,23 @@ struct SleepDebtChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
             }
         }
+        .chartYScale(domain: scale.domain)
         .chartXAxis {
             AxisMarks(values: .stride(by: .day, count: 3)) { value in
                 AxisGridLine()
                 AxisValueLabel {
-                    if let date = value.as(Date.self) {
+                    if let date = value.as(Date.self), SleepAxis.labelFits(date, in: xDomain, share: 0.12) {
                         Text(SleepDates.string(date, format: "d.M.", clock: clock))
                     }
                 }
             }
         }
         .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
+            AxisMarks(position: .trailing, values: scale.values) { value in
                 AxisGridLine()
                 AxisValueLabel {
                     if let hours = value.as(Double.self) {
-                        Text("\(SleepText.decimal(hours)) h")
+                        Text(SleepTrendFormat.axisDuration(hours * 60, hours: true, signed: true))
                     }
                 }
             }
