@@ -81,12 +81,13 @@ hands plain values to Core, and stores the result per wake day in `HealthDay` (J
 
 ## 4. Scores (details in docs/SCIENCE.md)
 
-- **Sleep score (0–100)**: duration vs personal need (40), efficiency and continuity (20),
-  timing regularity over 14 nights (20), deep + REM share (10), latency and restfulness (10).
-  Bands: 0–40 poor, 41–60 fair, 61–80 good, 81–95 great, 96–100 excellent.
-- **Recovery (0–100)**: ln-HRV (40 %), sleeping heart rate (25 %), sleep performance (25 %),
-  7-day debt (10 %) as z-scores against a 60-night baseline; respiratory rate, wrist temperature
-  and SpO2 only subtract; no score before 7 nights, "provisional" until 21.
+- **Sleep score (0–100)**: duration vs tonight's need (40), continuity – efficiency, wake after
+  sleep onset, awakenings (25), timing against the person's regular midpoint (20), deep + REM share
+  (10), latency (5). Missing parts are re-weighted. Bands: excellent ≥ 85, good ≥ 70, fair ≥ 50, poor.
+- **Recovery (0–100)**: ln-HRV against a 30-day baseline (35), sleeping heart rate (20), last night's
+  sleep score (25), sleep debt (10), breathing rate and wrist temperature deviations (5 each). A vital
+  counts after 5 nights and gets full weight at 14; strong rises in breathing rate or temperature
+  cap the score.
 - **Sleep need**: personal base (age norm, then learned from free days) + debt repayment +
   training load − naps. **Debt**: weighted 14 nights, recent nights count more.
 - **Regularity**: Sleep Regularity Index and bedtime / wake spread; chronotype from mid-sleep on
@@ -95,8 +96,8 @@ hands plain values to Core, and stores the result per wake day in `HealthDay` (J
 ## 5. Alarms and smart wake (details in docs/SMART_WAKE.md)
 
 - The plan for each wake day comes from `SerenaSettings.plan(wakeDay:)`.
-- **Watch**: a `WKExtendedRuntimeSession` (background mode `smart-alarm`) starts at the window's
-  start, reads the accelerometer and heart rate, and `SmartWake` decides when the user is in light
+- **Watch**: a scheduled `WKExtendedRuntimeSession` (background mode `alarm`, `start(at:)`) starts at
+  the window's start, reads the accelerometer and heart rate, and `SmartWake` decides when the user is in light
   sleep or awake (activity counts over the last minutes, heart-rate rise, minimum sleep reached).
   The alarm then plays a gentle haptic ramp; at the window's end it always rings.
 - **iPhone**: an AlarmKit alarm at the latest wake time rings even in silent mode. In "watch with
@@ -104,7 +105,26 @@ hands plain values to Core, and stores the result per wake day in `HealthDay` (J
   (WatchConnectivity, and the synced night as fallback).
 - Stopping an alarm ends the open diary night ("I'm up") with the origin `alarm`.
 
-## 6. Import (docs/CSV_FORMAT.md, docs/AI_PROMPT.md)
+## 6. The Sleep screens
+
+- **Sleep** (tab): a night-sky hero with the sleep score dial and its rating word, time in bed and
+  time asleep, a written story of the night ("A strong night" with the reasons: score against the
+  typical range, sleep against need, the standout stage, awakenings, onset against usual, tags,
+  training, debt and tonight's lights-out), tonight's wind-down and lights-out, a stage timeline,
+  and trend cards with the person's typical range (25th–75th percentile of recent nights) and a
+  status (above / within / below normal, still calibrating).
+- **Night detail**: eight rated factors (time asleep, heart-rate dip, REM, deep, efficiency,
+  continuity, latency, timing) grouped as Excellent / Good / Fair / Poor with value, typical value,
+  explanation and advice; the hypnogram; stage rings; time to fall asleep; overnight heart rate,
+  HRV, breathing and SpO2 charts against the typical band; diary, sounds and sources.
+- **Insights**: "What changes your sleep" – each behaviour (Health factors such as caffeine,
+  alcohol, late training, daylight, plus every diary tag) with its impact on the sleep score in
+  percent, confirmed only after a two-level false-discovery control; early hints marked as such;
+  behaviours with too few nights shown as locked with their with/without counts (5 each). Weekday
+  pattern, streaks and what the best nights have in common. Associations, never causes.
+- **Trend detail**: 7 / 30 / 90 / 365 days, typical band, rolling average, personal records.
+
+## 7. Import (docs/CSV_FORMAT.md, docs/AI_PROMPT.md)
 
 One CSV format with a `type` column: `night`, `habit`, `routine`, `routine_step`, `program`,
 `program_day`, `program_task`, `guide`, `guide_line`, `coach_note`, `setting`, `alarm`. Rows are
@@ -112,7 +132,7 @@ matched by `key`, so importing the same file twice updates instead of duplicatin
 a preview with counts and warnings before anything is saved. The AI prompt in the app asks another
 AI for exactly this format from the user's goals.
 
-## 7. Design
+## 8. Design
 
 Calm and quiet: a deep night palette in dark mode and a dawn palette in light mode, soft gradients,
 one accent (moonlight teal), large rounded numbers, Liquid Glass for the tab bar, toolbars and
@@ -120,12 +140,12 @@ floating actions only. Every list can be grouped, filtered and searched; swipe a
 common things; the central "+" opens the create sheet. Explanations sit next to each score ("why
 this number") and in Learn.
 
-## 8. Tests
+## 9. Tests
 
 Core: every module has Linux tests (fixtures without personal data). The Thalia tests follow the
 Auftrag §10. The app is checked by CI builds and screenshots (`[screenshots]`).
 
-## 9. Open questions for Bini
+## 10. Open questions for Bini
 
 - Should nights imported from a CSV (for example an export of another app) go to Thalia like the
   diary nights? 1.0: yes, they are the user's own record.
