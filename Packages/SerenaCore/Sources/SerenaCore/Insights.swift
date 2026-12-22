@@ -1,0 +1,491 @@
+import Foundation
+
+/// What the insight analysis needs besides the data: the clock, the settings (schedule, sleep goal) and
+/// the thresholds that keep chance findings off the screen.
+public struct InsightContext: Sendable {
+    public var clock: DayClock
+    public var settings: SerenaSettings
+    /// Usual bedtime (minutes after midnight) for "late workout" and "late caffeine"; nil = the schedule's
+    /// target bedtime of each night.
+    public var usualBedtime: Int?
+    /// Fewest nights in each group (with and without a factor). Five per group is the usual floor for
+    /// self-tracking comparisons; below it one odd night decides the result.
+    public var minimumNights: Int
+    /// Smallest standardized effect shown (Hedges' g). 0.3 sits between Cohen's "small" (0.2) and
+    /// "medium" (0.5): noticeable in daily life, not just in the numbers.
+    public var minimumEffectSize: Double
+    /// Largest false-discovery rate (Benjamini & Hochberg 1995 q-value) shown. Many factors × many
+    /// metrics means many tests; 0.25 is the usual cut-off for exploratory screens (the weakest of these
+    /// show as "Early hint").
+    public var maximumFalseDiscovery: Double
+
+    public init(clock: DayClock, settings: SerenaSettings = SerenaSettings(), usualBedtime: Int? = nil,
+                minimumNights: Int = 5, minimumEffectSize: Double = 0.3, maximumFalseDiscovery: Double = 0.25) {
+        self.clock = clock
+        self.settings = settings
+        self.usualBedtime = usualBedtime
+        self.minimumNights = minimumNights
+        self.minimumEffectSize = minimumEffectSize
+        self.maximumFalseDiscovery = maximumFalseDiscovery
+    }
+
+    /// The bedtime of the night after `day` (usual bedtime, else the schedule's target for that night).
+    public func bedtime(forFactorDay day: String) -> Int {
+        usualBedtime ?? settings.plan(wakeDay: clock.day(day, adding: 1), clock: clock).bedtime
+    }
+
+    /// The usual bedtime from the person's own nights: circular mean (`ClockMinutes.mean`) of the sleep
+    /// onsets of the latest `recent` nights that have one; nil with fewer than 3. "Late" is about when this
+    /// person really goes to sleep – a schedule target nobody keeps would make every evening run "late".
+    public static func usualBedtime(_ outcomes: [DayOutcome], recent: Int = 28) -> Int? {
+        let onsets = outcomes.filter { $0.bedtime != nil }.sorted { $0.wakeDay > $1.wakeDay }
+            .prefix(max(1, recent)).compactMap(\.bedtime)
+        guard onsets.count >= 3 else { return nil }
+        return ClockMinutes.mean(Array(onsets))
+    }
+}
+
+/// A day's factors next to the night they act on: factors of day D, outcome of wake day D+1.
+public struct InsightPair: Equatable, Sendable, Identifiable {
+    public var factors: DayFactors
+    public var outcome: DayOutcome
+    /// Diary tags from either side (they are the same night's tags).
+    public var tags: Set<String>
+
+    public var id: String { outcome.wakeDay }
+
+    public init(factors: DayFactors, outcome: DayOutcome) {
+        self.factors = factors
+        self.outcome = outcome
+        tags = Set(factors.tags).union(outcome.tags)
+    }
+}
+
+/// Something about a day that may change the night after it, and how to tell whether a day had it.
+public struct InsightFactor: Hashable, Sendable, Identifiable {
+    public enum Rule: Hashable, Sendable {
+        /// The night carries this diary tag.
+        case tag(String)
+        /// A derived yes/no factor (`DayFactors.flag`).
+        case flag(FactorFlag)
+        /// value ≥ threshold
+        case atLeast(FactorQuantity, Double)
+        /// value > threshold
+        case above(FactorQuantity, Double)
+    }
+
+    public var id: String
+    /// "Alcohol", "More than 10,000 steps", "Stressed".
+    public var title: String
+    /// Opens an insight sentence: "On days with alcohol", "When you tag “Stressed”".
+    public var phrase: String
+    /// Inside a sentence: "alcohol", "at least 10,000 steps", "“Stressed”".
+    public var label: String
+    public var rule: Rule
+
+    public init(id: String, title: String, phrase: String, label: String, rule: Rule) {
+        self.id = id
+        self.title = title
+        self.phrase = phrase
+        self.label = label
+        self.rule = rule
+    }
+
+    public static func tag(_ id: String) -> InsightFactor {
+        let title = NightTag.title(of: id)
+        return InsightFactor(id: "tag." + id, title: title, phrase: "When you tag “\(title)”", label: "“\(title)”",
+                             rule: .tag(id))
+    }
+
+    public static func flag(_ flag: FactorFlag) -> InsightFactor {
+        let (title, phrase, label): (String, String, String) = switch flag {
+        case .lateWorkout: ("Late workout", "After a late workout", "a late workout")
+        case .lateCaffeine: ("Late caffeine", "On days with late caffeine", "late caffeine")
+        case .alcohol: ("Alcohol", "On days with alcohol", "alcohol")
+        case .nap: ("Daytime nap", "On days you nap", "a nap")
+        case .meditation: ("Meditation", "On days you meditate", "meditation")
+        case .workout: ("Workout", "On days you work out", "a workout")
+        }
+        return InsightFactor(id: "flag." + flag.rawValue, title: title, phrase: phrase, label: label, rule: .flag(flag))
+    }
+
+    /// A numeric split: days with at least `threshold` against the rest.
+    public static func atLeast(_ quantity: FactorQuantity, _ threshold: Double) -> InsightFactor {
+        split(quantity, threshold, strict: false)
+    }
+
+    /// A numeric split: days with more than `threshold` against the rest.
+    public static func above(_ quantity: FactorQuantity, _ threshold: Double) -> InsightFactor {
+        split(quantity, threshold, strict: true)
+    }
+
+    private static func split(_ quantity: FactorQuantity, _ threshold: Double, strict: Bool) -> InsightFactor {
+        let label = (strict ? "more than " : "at least ") + quantity.described(threshold)
+        let id = "quantity.\(quantity.rawValue).\(strict ? "above" : "atLeast").\(InsightText.number(threshold, decimals: 1, grouped: false))"
+        return InsightFactor(id: id, title: label.prefix(1).uppercased() + label.dropFirst(), phrase: "On days with " + label,
+                             label: label, rule: strict ? .above(quantity, threshold) : .atLeast(quantity, threshold))
+    }
+
+    /// The factors Serena always looks at: intake, movement, light, calm, naps. Tags come on top
+    /// (`Insights.candidateFactors`). Thresholds: caffeine above 100 mg (about one strong coffee; Drake et
+    /// al. 2013 saw dose-dependent losses), more than 10,000 steps and at least 30 min of exercise (the
+    /// usual daily activity targets; Kredlow et al. 2015 found exercise lengthens sleep a little), at least
+    /// 30 min of daylight (Wams et al. 2017: daytime light advances and consolidates sleep).
+    public static let standard: [InsightFactor] = [
+        .flag(.alcohol),
+        .above(.caffeineMg, 100),
+        .flag(.lateCaffeine),
+        .atLeast(.exerciseMinutes, 30),
+        .flag(.lateWorkout),
+        .above(.steps, 10_000),
+        .atLeast(.daylightMinutes, 30),
+        .flag(.meditation),
+        .flag(.nap),
+    ]
+
+    /// Whether the day of `pair` had this factor; nil when unknown (a quantity nobody measured).
+    public func applies(to pair: InsightPair, context: InsightContext) -> Bool? {
+        switch rule {
+        case .tag(let id): pair.tags.contains(id)
+        case .flag(let flag):
+            pair.factors.flag(flag, bedtime: context.bedtime(forFactorDay: pair.factors.day), clock: context.clock)
+                || flag.coveredTags.contains { pair.tags.contains($0) }
+        case .atLeast(let quantity, let threshold): pair.factors.value(quantity).map { $0 >= threshold }
+        case .above(let quantity, let threshold): pair.factors.value(quantity).map { $0 > threshold }
+        }
+    }
+
+    public var isTag: Bool {
+        if case .tag = rule { return true }
+        return false
+    }
+}
+
+/// How sure Serena is that a difference is real.
+public enum InsightConfidence: Int, Codable, Comparable, CaseIterable, Sendable {
+    /// Worth watching; could still be chance.
+    case low = 1
+    case moderate
+    /// Consistent over many nights.
+    case high
+
+    public var title: String {
+        switch self {
+        case .low: "Early hint"
+        case .moderate: "Likely"
+        case .high: "Clear pattern"
+        }
+    }
+
+    public static func < (a: InsightConfidence, b: InsightConfidence) -> Bool { a.rawValue < b.rawValue }
+}
+
+/// One metric compared between nights after days with and without a factor.
+public struct InsightEffect: Equatable, Sendable {
+    public var metric: OutcomeMetric
+    /// Means of both groups (HRV: geometric means, as it is compared on a log scale).
+    public var withMean: Double
+    public var withoutMean: Double
+    public var withCount: Int
+    public var withoutCount: Int
+    /// with − without, in the metric's unit (minutes, points, 0…1 shares, bpm).
+    public var difference: Double
+    /// with / without − 1 (0.12 = 12% higher); nil when "without" is 0.
+    public var relativeDifference: Double?
+    /// Hedges' g: Cohen's d with the small-sample correction (Hedges 1981), same sign as `difference`.
+    public var effectSize: Double
+    /// Two-sided Welch t-test (Welch 1947): robust to unequal group sizes and spreads.
+    public var pValue: Double
+    /// The p-value adjusted for testing many factors and metrics (`factorInsights`); `compare` leaves it at
+    /// `pValue`.
+    public var qValue: Double
+    /// nil when the effect is too small or too uncertain to show.
+    public var confidence: InsightConfidence?
+    /// The nights with the factor are better on this metric.
+    public var isImprovement: Bool
+    /// Ranking weight: effect size × metric weight × a sample-size discount × confidence.
+    public var importance: Double
+
+    public init(metric: OutcomeMetric, withMean: Double, withoutMean: Double, withCount: Int, withoutCount: Int,
+                difference: Double, relativeDifference: Double?, effectSize: Double, pValue: Double, qValue: Double,
+                confidence: InsightConfidence?, isImprovement: Bool, importance: Double) {
+        self.metric = metric
+        self.withMean = withMean
+        self.withoutMean = withoutMean
+        self.withCount = withCount
+        self.withoutCount = withoutCount
+        self.difference = difference
+        self.relativeDifference = relativeDifference
+        self.effectSize = effectSize
+        self.pValue = pValue
+        self.qValue = qValue
+        self.confidence = confidence
+        self.isImprovement = isImprovement
+        self.importance = importance
+    }
+
+    /// "you sleep 34 min less", "your HRV is 12% lower".
+    public var phrase: String { InsightText.effectPhrase(self) }
+}
+
+/// A factor with the differences worth showing, most important first.
+public struct FactorInsight: Equatable, Sendable, Identifiable {
+    public var factor: InsightFactor
+    public var effects: [InsightEffect]
+    public var importance: Double
+
+    public var id: String { factor.id }
+
+    public init(factor: InsightFactor, effects: [InsightEffect], importance: Double) {
+        self.factor = factor
+        self.effects = effects
+        self.importance = importance
+    }
+
+    public var lead: InsightEffect? { effects.first }
+    public var confidence: InsightConfidence { lead?.confidence ?? .low }
+    /// The leading difference is an improvement ("On days with daylight you sleep better").
+    public var isHelpful: Bool { lead?.isImprovement ?? false }
+    public var withCount: Int { lead?.withCount ?? 0 }
+    public var withoutCount: Int { lead?.withoutCount ?? 0 }
+
+    /// "On days with alcohol you sleep 34 min less and your HRV is 12% lower (8 vs 21 nights)."
+    public var sentence: String {
+        let phrases = effects.prefix(2).map(\.phrase)
+        guard !phrases.isEmpty else { return "" }
+        return "\(factor.phrase) \(phrases.joined(separator: " and ")) (\(withCount) vs \(withoutCount) nights)."
+    }
+}
+
+/// Looks for what goes with better and worse nights in a person's own data. Associations only – the
+/// texts never claim a cause.
+///
+/// Alignment: the factors of day D act on the night that ends on D+1. Caffeine, alcohol, workouts and
+/// daylight happen during the day and evening before a night; the night is stored under the morning it
+/// ends (`DayClock`). `pairs` puts each night next to the day before it.
+public enum Insights {
+    /// Each night (outcome of wake day D+1) next to the factors of day D. Nights without factors get an
+    /// empty day (their tags still count). One pair per wake day, by wake day.
+    public static func pairs(factors: [DayFactors], outcomes: [DayOutcome], clock: DayClock) -> [InsightPair] {
+        let byDay = Dictionary(factors.map { ($0.day, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        return outcomes.sorted { $0.wakeDay < $1.wakeDay }.compactMap { outcome in
+            guard BinisoftExchange.isDay(outcome.wakeDay), seen.insert(outcome.wakeDay).inserted else { return nil }
+            let day = DayFactors.factorDay(forWakeDay: outcome.wakeDay, clock: clock)
+            return InsightPair(factors: byDay[day] ?? DayFactors(day: day), outcome: outcome)
+        }
+    }
+
+    /// The standard factors plus every diary tag that occurs (tags a flag already covers left out).
+    public static func candidateFactors(_ pairs: [InsightPair]) -> [InsightFactor] {
+        let covered = Set(FactorFlag.allCases.flatMap(\.coveredTags))
+        let tags = Set(pairs.flatMap(\.tags)).subtracting(covered).sorted()
+        return InsightFactor.standard + tags.map(InsightFactor.tag)
+    }
+
+    /// One factor against one metric, without the multiple-testing filter (`qValue` = `pValue`, no
+    /// confidence) – for a factor's detail screen. nil below `minimumNights` in either group.
+    public static func compare(_ pairs: [InsightPair], factor: InsightFactor, metric: OutcomeMetric,
+                               context: InsightContext) -> InsightEffect? {
+        var with: [Double] = []
+        var without: [Double] = []
+        for pair in pairs {
+            guard let applies = factor.applies(to: pair, context: context), let value = metric.value(in: pair.outcome)
+            else { continue }
+            if applies { with.append(value) } else { without.append(value) }
+        }
+        return effect(metric: metric, with: with, without: without, minimumNights: context.minimumNights)
+    }
+
+    /// Every factor that goes with a noticeable, statistically supported difference, most important first.
+    ///
+    /// Per factor and metric: mean difference, Hedges' g and a Welch t-test. Trying ~15 factors on ~10
+    /// metrics would produce chance "findings", so the tests are filtered in two levels (Benjamini &
+    /// Bogomolov 2014): each factor gets one combined p-value (Simes 1986), Benjamini–Hochberg picks the
+    /// factors across all factors, and within a picked factor its metrics are adjusted again at the level
+    /// scaled by picked/tested. An effect is shown when its adjusted q ≤ `maximumFalseDiscovery`,
+    /// |g| ≥ `minimumEffectSize` and the difference is practically relevant (`minimumDifference`).
+    public static func factorInsights(_ pairs: [InsightPair], factors: [InsightFactor]? = nil,
+                                      metrics: [OutcomeMetric] = OutcomeMetric.allCases,
+                                      context: InsightContext) -> [FactorInsight] {
+        var families: [(factor: InsightFactor, effects: [InsightEffect])] = []
+        for factor in factors ?? candidateFactors(pairs) {
+            let effects = metrics.compactMap { compare(pairs, factor: factor, metric: $0, context: context) }
+            if !effects.isEmpty { families.append((factor, effects)) }
+        }
+        let familyQ = InsightMath.benjaminiHochberg(families.map { InsightMath.simes($0.effects.map(\.pValue)) })
+        let picked = familyQ.filter { $0 <= context.maximumFalseDiscovery }.count
+        guard picked > 0 else { return [] }
+        let scale = Double(families.count) / Double(picked)
+
+        var insights: [FactorInsight] = []
+        for (index, family) in families.enumerated() where familyQ[index] <= context.maximumFalseDiscovery {
+            let within = InsightMath.benjaminiHochberg(family.effects.map(\.pValue))
+            var shown: [InsightEffect] = []
+            for (position, tested) in family.effects.enumerated() {
+                var effect = tested
+                effect.qValue = min(1, within[position] * scale)
+                guard let confidence = confidence(effect, context: context) else { continue }
+                effect.confidence = confidence
+                effect.importance = importance(effect)
+                shown.append(effect)
+            }
+            guard !shown.isEmpty else { continue }
+            shown.sort { ($0.importance, $1.metric.rawValue) > ($1.importance, $0.metric.rawValue) }
+            let score = shown[0].importance + 0.5 * (shown.dropFirst().first?.importance ?? 0)
+            insights.append(FactorInsight(factor: family.factor, effects: shown, importance: score))
+        }
+        return insights.sorted { ($0.importance, $1.factor.id) > ($1.importance, $0.factor.id) }
+    }
+
+    // MARK: Internals
+
+    static func effect(metric: OutcomeMetric, with: [Double], without: [Double], minimumNights: Int) -> InsightEffect? {
+        guard with.count >= max(2, minimumNights), without.count >= max(2, minimumNights) else { return nil }
+        let a = metric.comparesLogs ? with.map(log) : with
+        let b = metric.comparesLogs ? without.map(log) : without
+        guard let test = InsightMath.welch(a, b) else { return nil }
+        let meanA = InsightMath.mean(a)
+        let meanB = InsightMath.mean(b)
+        let withMean = metric.comparesLogs ? exp(meanA) : meanA
+        let withoutMean = metric.comparesLogs ? exp(meanB) : meanB
+        let difference = withMean - withoutMean
+        return InsightEffect(
+            metric: metric, withMean: withMean, withoutMean: withoutMean, withCount: with.count,
+            withoutCount: without.count, difference: difference,
+            relativeDifference: withoutMean != 0 ? withMean / withoutMean - 1 : nil,
+            effectSize: InsightMath.hedgesG(a, b), pValue: test.p, qValue: test.p, confidence: nil,
+            isImprovement: metric.higherIsBetter ? difference > 0 : difference < 0, importance: 0)
+    }
+
+    /// The confidence of an effect after the multiple-testing correction, or nil when it isn't shown.
+    static func confidence(_ effect: InsightEffect, context: InsightContext) -> InsightConfidence? {
+        guard abs(effect.effectSize) >= context.minimumEffectSize else { return nil }
+        let practical = effect.metric.comparesLogs ? abs(effect.relativeDifference ?? 0) : abs(effect.difference)
+        guard practical + 1e-9 >= effect.metric.minimumDifference, effect.qValue <= context.maximumFalseDiscovery
+        else { return nil }
+        if effect.qValue <= 0.05 && min(effect.withCount, effect.withoutCount) >= 10 { return .high }
+        if effect.qValue <= 0.10 { return .moderate }
+        return .low
+    }
+
+    /// |g| × metric weight × n/(n + 5) (n = the groups' harmonic mean size, so that 5 vs 50 nights
+    /// counts like ~9, not 50) × a confidence factor.
+    static func importance(_ effect: InsightEffect) -> Double {
+        let n = 2 / (1 / Double(effect.withCount) + 1 / Double(effect.withoutCount))
+        let sure: Double = switch effect.confidence {
+        case .high: 1
+        case .moderate: 0.85
+        case .low, nil: 0.7
+        }
+        return abs(effect.effectSize) * effect.metric.weight * n / (n + 5) * sure
+    }
+}
+
+/// The few statistics the insights need, with no dependencies.
+enum InsightMath {
+    static func mean(_ values: [Double]) -> Double {
+        values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count)
+    }
+
+    /// Sample variance (n − 1).
+    static func variance(_ values: [Double]) -> Double {
+        guard values.count >= 2 else { return 0 }
+        let m = mean(values)
+        return values.map { ($0 - m) * ($0 - m) }.reduce(0, +) / Double(values.count - 1)
+    }
+
+    static func standardDeviation(_ values: [Double]) -> Double { variance(values).squareRoot() }
+
+    /// Cohen's d with the pooled standard deviation, times Hedges' correction J = 1 − 3 / (4(n₁+n₂) − 9).
+    static func hedgesG(_ a: [Double], _ b: [Double]) -> Double {
+        let n1 = Double(a.count), n2 = Double(b.count)
+        guard n1 >= 2, n2 >= 2 else { return 0 }
+        let pooled = (((n1 - 1) * variance(a) + (n2 - 1) * variance(b)) / (n1 + n2 - 2)).squareRoot()
+        let difference = mean(a) - mean(b)
+        guard pooled > 1e-12 else { return difference == 0 ? 0 : (difference > 0 ? 10 : -10) }
+        return difference / pooled * (1 - 3 / (4 * (n1 + n2) - 9))
+    }
+
+    /// Welch's t-test: t, Welch–Satterthwaite degrees of freedom and the two-sided p-value.
+    static func welch(_ a: [Double], _ b: [Double]) -> (t: Double, df: Double, p: Double)? {
+        let n1 = Double(a.count), n2 = Double(b.count)
+        guard n1 >= 2, n2 >= 2 else { return nil }
+        let v1 = variance(a) / n1
+        let v2 = variance(b) / n2
+        let difference = mean(a) - mean(b)
+        let se = (v1 + v2).squareRoot()
+        guard se > 1e-12 else { return (difference == 0 ? 0 : .infinity, n1 + n2 - 2, difference == 0 ? 1 : 0) }
+        let t = difference / se
+        let df = (v1 + v2) * (v1 + v2) / (v1 * v1 / (n1 - 1) + v2 * v2 / (n2 - 1))
+        return (t, df, twoSidedP(t: t, df: df))
+    }
+
+    /// P(|T| ≥ |t|) for Student's t with `df` degrees of freedom: I_{df/(df+t²)}(df/2, 1/2).
+    static func twoSidedP(t: Double, df: Double) -> Double {
+        guard t.isFinite else { return 0 }
+        guard df > 0 else { return 1 }
+        return min(1, max(0, incompleteBeta(df / 2, 0.5, df / (df + t * t))))
+    }
+
+    /// Regularized incomplete beta function I_x(a, b) (continued fraction, Numerical Recipes §6.4).
+    static func incompleteBeta(_ a: Double, _ b: Double, _ x: Double) -> Double {
+        if x <= 0 { return 0 }
+        if x >= 1 { return 1 }
+        let front = exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * log(x) + b * log(1 - x))
+        if x < (a + 1) / (a + b + 2) { return front * betaFraction(a, b, x) / a }
+        return 1 - front * betaFraction(b, a, 1 - x) / b
+    }
+
+    /// Lentz's method for the incomplete beta continued fraction.
+    private static func betaFraction(_ a: Double, _ b: Double, _ x: Double) -> Double {
+        let tiny = 1e-300
+        var c = 1.0
+        var d = 1 - (a + b) * x / (a + 1)
+        if abs(d) < tiny { d = tiny }
+        d = 1 / d
+        var h = d
+        for m in 1...300 {
+            let m = Double(m)
+            let even = m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m))
+            d = 1 + even * d
+            if abs(d) < tiny { d = tiny }
+            c = 1 + even / c
+            if abs(c) < tiny { c = tiny }
+            d = 1 / d
+            h *= d * c
+            let odd = -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1))
+            d = 1 + odd * d
+            if abs(d) < tiny { d = tiny }
+            c = 1 + odd / c
+            if abs(c) < tiny { c = tiny }
+            d = 1 / d
+            let step = d * c
+            h *= step
+            if abs(step - 1) < 1e-12 { break }
+        }
+        return h
+    }
+
+    /// Simes' (1986) combined p-value of a family: min over i of k · p₍ᵢ₎ / i (valid for positively
+    /// dependent tests, which metrics of the same night are).
+    static func simes(_ p: [Double]) -> Double {
+        let sorted = p.sorted()
+        let k = Double(sorted.count)
+        return min(1, sorted.enumerated().map { k * $0.element / Double($0.offset + 1) }.min() ?? 1)
+    }
+
+    /// Benjamini–Hochberg (1995) adjusted p-values, in the input order.
+    static func benjaminiHochberg(_ p: [Double]) -> [Double] {
+        let m = Double(p.count)
+        let order = p.indices.sorted { p[$0] > p[$1] }
+        var q = [Double](repeating: 1, count: p.count)
+        var running = 1.0
+        for (position, index) in order.enumerated() {
+            let rank = m - Double(position)
+            running = min(running, p[index] * m / rank)
+            q[index] = min(1, running)
+        }
+        return q
+    }
+}
