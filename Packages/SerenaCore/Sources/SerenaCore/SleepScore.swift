@@ -66,19 +66,23 @@ public enum ScoreLabel: String, Codable, CaseIterable, Sendable {
 }
 
 /// Serena's Sleep Score (0–100) for one night: five transparent contributors, each 0–100, weighted.
+/// docs/SCORE.md describes the whole method.
 ///
 /// Weights (of 100, when everything is known):
 /// - **Duration 40** – sleep against tonight's need. Restricted sleep degrades next-day function
 ///   dose-dependently (Van Dongen et al. 2003), so it is the largest part, as in every commercial score.
 /// - **Continuity 25** – efficiency (≥ 85 % good), wake after sleep onset (≤ 20 min good) and awakenings
 ///   (≤ 1 good), the NSF sleep-quality indicators (Ohayon et al. 2017). Fragmented sleep leaves people
-///   sleepier at the same total (Bonnet 1986; Stepanski 2002).
-/// - **Timing 20** – the night's midpoint against your regular midpoint (circular mean of recent nights),
-///   plus the target bedtime when one is set. Irregular sleep timing is linked to worse health even at
-///   equal duration (Phillips et al. 2017; Windred et al. 2024).
-/// - **Depth 10** – deep and REM shares against healthy ranges (deep ≈ 13–23 %, REM ≈ 20–25 % in adults;
+///   sleepier at the same total (Bonnet 1986; Stepanski 2002). When the source can't show wake-ups
+///   (`NightMetrics.interruptionsMeasured`), only efficiency counts.
+/// - **Timing 25** – the night's midpoint against your regular midpoint, the final wake-up against your
+///   regular wake-up (circular means of recent nights), and the target bedtime when one is set. Irregular
+///   sleep timing is linked to worse health even at equal duration (Phillips et al. 2017; Windred et al.
+///   2024), and it is the part you control most. Going to bed earlier never costs points.
+/// - **Depth 5** – deep and REM shares against healthy ranges (deep ≈ 13–23 %, REM ≈ 20–25 % in adults;
 ///   Carskadon & Dement; Ohayon et al. 2004). Small on purpose: wearable staging only moderately agrees with
-///   polysomnography (Chinoy et al. 2021). Without stages its weight goes to the others.
+///   polysomnography (Chinoy et al. 2021), and it is the part you can change least. Without stages its
+///   weight goes to the others.
 /// - **Latency 5** – 5–20 min to fall asleep is ideal; under 5 min suggests high sleep pressure (Oura's
 ///   guidance), over 30 min is the usual insomnia line. Left out when Serena doesn't know the bedtime.
 ///
@@ -123,8 +127,8 @@ public struct SleepScore: Codable, Equatable, Sendable {
             switch self {
             case .duration: 40
             case .continuity: 25
-            case .timing: 20
-            case .depth: 10
+            case .timing: 25
+            case .depth: 5
             case .latency: 5
             }
         }
@@ -175,15 +179,19 @@ public struct SleepScore: Codable, Equatable, Sendable {
     ///   - needMinutes: the night's sleep need (`SleepNeed.totalMinutes`, or the goal).
     ///   - regularMidpoint: your usual sleep midpoint, minutes after midnight (`regularMidpoint(…)`); nil in
     ///     the first nights.
+    ///   - regularWake: your usual final wake-up, minutes after midnight (`regularClockTime(…)` of recent
+    ///     wake-ups); nil in the first nights.
     ///   - targetBedtime: lights-out target, minutes after midnight (`NightPlan.bedtime`), when one is set.
     ///   - age: for age-adjusted deep/REM ranges; nil uses adult ranges.
     public static func compute(metrics m: NightMetrics, needMinutes: Double, regularMidpoint: Int?,
-                               targetBedtime: Int? = nil, age: Int? = nil, clock: DayClock) -> SleepScore {
+                               regularWake: Int? = nil, targetBedtime: Int? = nil, age: Int? = nil,
+                               clock: DayClock) -> SleepScore {
         let need = needMinutes > 0 ? needMinutes : 480
         var parts: [(Factor, Double, String, String)] = []
         parts.append(duration(asleep: m.asleepMinutes, need: need))
         parts.append(continuity(m))
-        if let timing = timing(m, regularMidpoint: regularMidpoint, targetBedtime: targetBedtime, clock: clock) {
+        if let timing = timing(m, regularMidpoint: regularMidpoint, regularWake: regularWake,
+                               targetBedtime: targetBedtime, clock: clock) {
             parts.append(timing)
         }
         if let depth = depth(m, age: age) { parts.append(depth) }
@@ -243,9 +251,26 @@ public struct SleepScore: Codable, Equatable, Sendable {
          ScoringFormat.curve(Double(awakenings), [(1, 100), (2, 85), (3, 70), (5, 40), (8, 0)]))
     }
 
+    /// Continuity when the source can't show wake-ups (one unbroken asleep block): efficiency alone, the only
+    /// part that was measured.
+    public static func continuityScore(_ m: NightMetrics) -> Double {
+        m.interruptionsMeasured
+            ? continuityScore(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings)
+            : continuityParts(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings).efficiency
+    }
+
     static func continuity(_ m: NightMetrics) -> (Factor, Double, String, String) {
         let parts = continuityParts(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings)
-        let score = continuityScore(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings)
+        let score = continuityScore(m)
+        guard m.interruptionsMeasured else {
+            let efficiency = ScoringFormat.percent(m.efficiency)
+            let value = "\(efficiency) Schlafeffizienz · Wachphasen nicht gemessen"
+            let measured = "Wachphasen hat die Quelle dieser Nacht nicht aufgezeichnet, darum zählt hier nur die Schlafeffizienz."
+            let text = parts.efficiency >= 85
+                ? "Du hast \(efficiency) deiner Zeit im Bett geschlafen. " + measured
+                : "Nur \(efficiency) deiner Zeit im Bett hast du geschlafen; unter 85 % fühlt sich eine Nacht meist unruhig an. " + measured
+            return (.continuity, score, value, text)
+        }
         let value = "\(ScoringFormat.percent(m.efficiency)) Schlafeffizienz · "
             + "\(ScoringFormat.plural(m.awakenings, "Wachphase", "Wachphasen")) · \(ScoringFormat.duration(m.wasoMinutes)) wach"
         let text: String
@@ -261,47 +286,86 @@ public struct SleepScore: Codable, Equatable, Sendable {
         return (.continuity, score, value, text)
     }
 
-    /// Timing: Gaussian on the midpoint's distance from your regular midpoint (σ = 60 min: 30 min → 88,
-    /// 1 h → 61, 2 h → 14), the shape fitted to Apple's bedtime-consistency points. With a target bedtime,
-    /// going to bed more than 15 min late also counts (40 %); being early is never penalised.
-    public static func timingScore(midpointDeviation: Int?, minutesLateForBed: Int?) -> Double? {
-        let mid = midpointDeviation.map { 100 * exp(-0.5 * pow(Double($0) / 60, 2)) }
-        let bed = minutesLateForBed.map { late -> Double in
-            late <= 15 ? 100 : 100 * exp(-0.5 * pow(Double(late - 15) / 60, 2))
-        }
-        switch (mid, bed) {
-        case let (m?, b?): return 0.6 * m + 0.4 * b
-        case let (m?, nil): return m
-        case let (nil, b?): return b
-        default: return nil
-        }
+    /// Timing, from up to three parts, each 100 at "as usual":
+    /// - **mid**: Gaussian on the midpoint's distance from your regular midpoint (σ = 60 min: 30 min → 88,
+    ///   1 h → 61, 2 h → 14), the shape fitted to Apple's bedtime-consistency points;
+    /// - **wake**: Gaussian on the final wake-up's distance from your regular wake-up beyond 15 min
+    ///   (σ = 60 min: 30 min → 97, 1 h → 75, 75 min → 61, 2 h → 22);
+    /// - **bed**: with a target bedtime, going to bed more than 15 min late (same curve); early is never
+    ///   penalised.
+    ///
+    /// Mix: mid 40 % · wake 30 % · bed 30 %; without a target bedtime mid 55 % · wake 45 %; re-weighted
+    /// over the parts that are known. Going to bed earlier never costs points: an earlier midpoint counts as
+    /// on time when the wake-up stayed within 15 min of the usual one.
+    public static func timingScore(midpointDeviation: Int?, wakeDeviation: Int? = nil,
+                                   minutesLateForBed: Int?) -> Double? {
+        let parts = timingParts(midpointDeviation: midpointDeviation, wakeDeviation: wakeDeviation,
+                                minutesLateForBed: minutesLateForBed)
+        let weighted: [(Double, Double)] = minutesLateForBed == nil
+            ? [(0.55, parts.mid), (0.45, parts.wake)].compactMap { w, v in v.map { (w, $0) } }
+            : [(0.40, parts.mid), (0.30, parts.wake), (0.30, parts.bed)].compactMap { w, v in v.map { (w, $0) } }
+        let total = weighted.map(\.0).reduce(0, +)
+        guard total > 0 else { return nil }
+        return weighted.map { $0.0 * $0.1 }.reduce(0, +) / total
     }
 
-    static func timing(_ m: NightMetrics, regularMidpoint: Int?, targetBedtime: Int?,
+    /// The three timing parts (nil = unknown), with the early-bed rule applied to the midpoint.
+    static func timingParts(midpointDeviation: Int?, wakeDeviation: Int?, minutesLateForBed: Int?)
+        -> (mid: Double?, wake: Double?, bed: Double?) {
+        func gauss(_ minutes: Int) -> Double { 100 * exp(-0.5 * pow(Double(minutes) / 60, 2)) }
+        let mid = effectiveMidpointDeviation(midpointDeviation, wakeDeviation: wakeDeviation).map(gauss)
+        let wake = wakeDeviation.map { gauss(max(0, abs($0) - 15)) }
+        let bed = minutesLateForBed.map { $0 <= 15 ? 100 : gauss($0 - 15) }
+        return (mid, wake, bed)
+    }
+
+    /// "Earlier to bed never costs points": an earlier midpoint with the usual wake-up (± 15 min) is on time.
+    static func effectiveMidpointDeviation(_ deviation: Int?, wakeDeviation: Int?) -> Int? {
+        guard let deviation else { return nil }
+        if deviation < 0, let wakeDeviation, abs(wakeDeviation) <= 15 { return 0 }
+        return deviation
+    }
+
+    static func timing(_ m: NightMetrics, regularMidpoint: Int?, regularWake: Int?, targetBedtime: Int?,
                        clock: DayClock) -> (Factor, Double, String, String)? {
         let midpoint = midpointMinutes(m, clock: clock)
+        let wake = clock.minutesAfterMidnight(m.finalWake)
         let bed = clock.minutesAfterMidnight(m.inBedStart)
         let deviation = regularMidpoint.map { ClockMinutes.signedDifference(midpoint, $0) }
+        let wakeDeviation = regularWake.map { ClockMinutes.signedDifference(wake, $0) }
         let late = targetBedtime.map { ClockMinutes.signedDifference(bed, $0) }
-        guard let score = timingScore(midpointDeviation: deviation, minutesLateForBed: late) else { return nil }
+        guard let score = timingScore(midpointDeviation: deviation, wakeDeviation: wakeDeviation,
+                                      minutesLateForBed: late) else { return nil }
 
         var values: [String] = []
         if let regularMidpoint {
             values.append("Schlafmitte \(ClockMinutes.text(midpoint)) · sonst \(ClockMinutes.text(regularMidpoint))")
         }
+        if let regularWake {
+            values.append("Aufwachen \(ClockMinutes.text(wake)) · sonst \(ClockMinutes.text(regularWake))")
+        }
         if let targetBedtime {
             values.append("Ins Bett \(ClockMinutes.text(bed)) · Ziel \(ClockMinutes.text(targetBedtime))")
         }
-        let midScore = deviation.map { 100 * exp(-0.5 * pow(Double($0) / 60, 2)) } ?? 100
-        let bedScore = late.map { $0 <= 15 ? 100 : 100 * exp(-0.5 * pow(Double($0 - 15) / 60, 2)) } ?? 100
+        let parts = timingParts(midpointDeviation: deviation, wakeDeviation: wakeDeviation, minutesLateForBed: late)
+        let midScore = parts.mid ?? 100
+        let wakeScore = parts.wake ?? 100
+        let bedScore = parts.bed ?? 100
+        let earlyBed = deviation.map { $0 < -20 } == true
+            && effectiveMidpointDeviation(deviation, wakeDeviation: wakeDeviation) == 0
         let text: String
-        if let late, late > 15, bedScore < midScore {
+        if let late, late > 15, bedScore < midScore, bedScore <= wakeScore {
             text = "Du bist \(ScoringFormat.duration(Double(late))) nach deiner Ziel-Schlafenszeit ins Bett gegangen."
+        } else if let wakeDeviation, abs(wakeDeviation) > 20, wakeScore <= midScore {
+            let direction = wakeDeviation > 0 ? "später" : "früher"
+            text = "Du bist \(ScoringFormat.duration(Double(abs(wakeDeviation)))) \(direction) aufgewacht als sonst; eine feste Aufwachzeit stabilisiert deinen Rhythmus."
+        } else if earlyBed {
+            text = "Du bist früher eingeschlafen als sonst und zur gewohnten Zeit aufgewacht; früher schlafen kostet keine Punkte."
         } else if let deviation, deviation > 20 {
             text = "Die Mitte deines Schlafs lag \(ScoringFormat.duration(Double(deviation))) später als sonst; verschobener Schlaf wirkt wie ein kleiner Jetlag."
         } else if let deviation, deviation < -20 {
             text = "Die Mitte deines Schlafs lag \(ScoringFormat.duration(Double(-deviation))) früher als sonst; verschobener Schlaf wirkt wie ein kleiner Jetlag."
-        } else if deviation != nil {
+        } else if deviation != nil || wakeDeviation != nil {
             text = "Du hast zu deiner gewohnten Zeit geschlafen; ein fester Rhythmus hält deine innere Uhr im Takt."
         } else {
             text = "Du warst rechtzeitig im Bett."
@@ -392,8 +456,15 @@ public struct SleepScore: Codable, Equatable, Sendable {
     /// this one). nil with fewer than `minimumNights`.
     public static func regularMidpoint(midpoints: [String: Int], before wakeDay: String, days: Int = 14,
                                        minimumNights: Int = 3) -> Int? {
+        regularClockTime(midpoints, before: wakeDay, days: days, minimumNights: minimumNights)
+    }
+
+    /// Your regular clock time of something (midpoint, wake-up; minutes after midnight by wake day) before
+    /// `wakeDay`: the circular mean of the nights in the `days` before it; nil with fewer than `minimumNights`.
+    public static func regularClockTime(_ times: [String: Int], before wakeDay: String, days: Int = 14,
+                                        minimumNights: Int = 3) -> Int? {
         guard let today = BinisoftExchange.civilDays(wakeDay) else { return nil }
-        let recent = midpoints.compactMap { day, minutes -> Int? in
+        let recent = times.compactMap { day, minutes -> Int? in
             guard let ordinal = BinisoftExchange.civilDays(day) else { return nil }
             let age = today - ordinal
             return age >= 1 && age <= days ? minutes : nil
