@@ -35,7 +35,7 @@ struct SerenaStore {
         return try? context.fetch(descriptor).first
     }
 
-    /// The night in progress ("Going to bed" tapped, not up yet).
+    /// The night in progress ("Ins Bett" tapped, not up yet).
     func openNight(now: Date = Date()) -> Night? {
         guard let log = NightFlow.openNight(at: now, nights: nights().map(\.log)) else { return nil }
         return night(id: log.id)
@@ -75,10 +75,11 @@ struct SerenaStore {
 
     // MARK: The night flow
 
-    /// "Going to bed": starts tonight's night, or continues the one you just got up from.
+    /// "Ins Bett" (going to bed): starts tonight's night, or continues the one you just got up from.
     @discardableResult
     func goingToBed(at now: Date = Date()) -> Night {
         let logs = nights().map(\.log)
+        let wakeDay: String
         switch NightFlow.bedAction(at: now, nights: logs, clock: clock) {
         case .continueNight(let id):
             if let record = night(id: id), let log = logs.first(where: { $0.id == id }) {
@@ -86,23 +87,24 @@ struct SerenaStore {
                 save("Back to bed")
                 return record
             }
-            fallthrough
-        case .start(let wakeDay):
-            if let existing = night(wakeDay: wakeDay), existing.inBedAt == nil, existing.wokeAt == nil {
-                existing.inBedAt = now
-                existing.modifiedAt = now
-                save("Going to bed")
-                return existing
-            }
-            let record = Night(wakeDay: wakeDay, origin: .tapped)
-            record.apply(NightFlow.startNight(at: now, wakeDay: wakeDay), now: now)
-            context.insert(record)
-            save("Going to bed")
-            return record
+            wakeDay = clock.nightDay(for: now)
+        case .start(let day):
+            wakeDay = day
         }
+        if let existing = night(wakeDay: wakeDay), existing.inBedAt == nil, existing.wokeAt == nil {
+            existing.inBedAt = now
+            existing.modifiedAt = now
+            save("Going to bed")
+            return existing
+        }
+        let record = Night(wakeDay: wakeDay, origin: .tapped)
+        record.apply(NightFlow.startNight(at: now, wakeDay: wakeDay), now: now)
+        context.insert(record)
+        save("Going to bed")
+        return record
     }
 
-    /// "I'm up" or the alarm was stopped: ends the open night. Returns nil when no night is open.
+    /// "Ich bin wach" (I'm up) or the alarm was stopped: ends the open night. Returns nil when no night is open.
     @discardableResult
     func wakeUp(at now: Date = Date(), origin: NightOrigin? = nil) -> Night? {
         guard let record = openNight(now: now) else { return nil }
@@ -111,7 +113,7 @@ struct SerenaStore {
         return record
     }
 
-    /// Undo for "Going to bed" tapped by mistake.
+    /// Undo for "Ins Bett" tapped by mistake.
     func cancelOpenNight(_ record: Night) {
         if record.wokeAt == nil, record.quality == 0, record.tags.isEmpty, record.note.isEmpty, record.parts.isEmpty {
             record.moveToTrash()

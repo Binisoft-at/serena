@@ -47,9 +47,9 @@ public struct TourCoachCard: View {
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 30)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(isMet ? "Nice, that's it!" : title)
+                    Text(isMet ? "Super, geschafft!" : title)
                         .font(.headline)
-                    Text("Step \(index + 1) of \(count)")
+                    Text("Schritt \(index + 1) von \(count)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -61,13 +61,13 @@ public struct TourCoachCard: View {
                         .frame(width: 30, height: 30)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(isFolded ? "Show Instructions" : "Hide Instructions")
+                .accessibilityLabel(isFolded ? "Anleitung zeigen" : "Anleitung ausblenden")
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .frame(width: 30, height: 30)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Close Tour")
+                .accessibilityLabel("Tour beenden")
             }
             if !isFolded {
                 Text(instructions)
@@ -77,7 +77,7 @@ public struct TourCoachCard: View {
                 HStack(spacing: 12) {
                     ProgressView(value: Double(index + 1), total: Double(max(count, 1)))
                     if let onBack {
-                        Button("Back", action: onBack)
+                        Button("Zurück", action: onBack)
                             .buttonStyle(.borderless)
                     }
                     if primaryIsProminent {

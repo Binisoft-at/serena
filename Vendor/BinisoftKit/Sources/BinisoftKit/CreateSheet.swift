@@ -36,7 +36,7 @@ public struct CreateSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    public init(title: String = "Create", options: [CreateOption], footnote: String? = nil) {
+    public init(title: String = "Neu", options: [CreateOption], footnote: String? = nil) {
         self.title = title
         self.options = options
         self.footnote = footnote
@@ -81,7 +81,7 @@ public struct CreateSheet: View {
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("Schließen") { dismiss() }
                 }
             }
         }
@@ -179,7 +179,7 @@ public struct EmptyStateView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(Brand.accent)
             }
-            Button("Import my data", systemImage: "square.and.arrow.down", action: onImport)
+            Button("Meine Daten importieren", systemImage: "square.and.arrow.down", action: onImport)
                 .buttonStyle(.bordered)
         }
     }

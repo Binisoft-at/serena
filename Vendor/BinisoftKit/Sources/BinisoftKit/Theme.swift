@@ -27,8 +27,8 @@ public enum Appearance: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .system: "System"
-        case .light: "Light"
-        case .dark: "Dark"
+        case .light: "Hell"
+        case .dark: "Dunkel"
         }
     }
 
@@ -119,7 +119,7 @@ public struct AppearancePicker: View {
     public init() {}
 
     public var body: some View {
-        Picker("Appearance", selection: $raw) {
+        Picker("Erscheinungsbild", selection: $raw) {
             ForEach(Appearance.allCases) { appearance in
                 Text(appearance.title).tag(appearance.rawValue)
             }

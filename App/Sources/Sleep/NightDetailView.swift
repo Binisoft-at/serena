@@ -1,0 +1,855 @@
+import SwiftUI
+import BinisoftKit
+import SerenaCore
+
+/// One night in full: score and period, every contributor rated against your typical range, the story,
+/// the stages, falling asleep, overnight vitals, the smart wake, night sounds and your notes.
+struct NightDetailView: View {
+    let wakeDay: String
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let night = app.analysis.night(wakeDay) {
+                    SleepNightDetailContent(wakeDay: wakeDay, night: night)
+                } else {
+                    ContentUnavailableView("Keine Daten für diese Nacht", systemImage: "moon.zzz",
+                                           description: Text("Für diese Nacht hat Serena keine Messwerte und keinen Tagebucheintrag."))
+                }
+            }
+            .background(SerenaBackground())
+            .navigationTitle(SleepDates.short(wakeDay, clock: app.analysis.clock))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Fertig") { app.sheet = nil }
+                }
+            }
+        }
+    }
+}
+
+private struct SleepNightDetailContent: View {
+    let wakeDay: String
+    let night: NightAnalysis
+    @Environment(AppModel.self) private var app
+    @State private var expanded: NightFactor?
+
+    private static let storyID = "night-story"
+
+    var body: some View {
+        let story = app.analysis.story(wakeDay)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    SleepNightHeader(night: night)
+
+                    let ratings = app.analysis.ratings(wakeDay)
+                    if !ratings.isEmpty {
+                        SectionTitle("Was die Nacht ausgemacht hat", subtitle: "Tippe auf einen Punkt für die Erklärung")
+                        SleepContributorGrid(ratings: ratings, expanded: $expanded)
+                    }
+
+                    SleepSourceLine(night: night)
+
+                    if let story {
+                        SleepStoryText(story: story)
+                            .serenaCard()
+                            .id(Self.storyID)
+                    }
+
+                    SleepStagesSection(wakeDay: wakeDay, night: night)
+
+                    if let need = night.need {
+                        Button {
+                            app.sheet = .sleepNeed(wakeDay)
+                        } label: {
+                            SleepLinkRow(title: "Schlafbedarf", symbol: "bed.double.fill",
+                                         value: SerenaFormat.duration(Double(need.totalMinutes)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    SleepLatencyCard(minutes: night.metrics?.latencyMinutes,
+                                     typical: app.analysis.sleepTypical(before: wakeDay) { $0.metrics?.latencyMinutes })
+
+                    SleepVitalsSection(wakeDay: wakeDay, night: night)
+
+                    SleepSmartWakeCard(wakeDay: wakeDay)
+
+                    NightSoundsCard(wakeDay: wakeDay)
+
+                    SleepDiaryCard(wakeDay: wakeDay, log: app.analysis.log(wakeDay))
+
+                    if night.isDiaryOnly {
+                        Button(role: .destructive) {
+                            deleteDiaryNight()
+                        } label: {
+                            Label("Tagebucheintrag löschen", systemImage: "trash")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .padding(.top, 4)
+                    }
+                }
+                .padding(16)
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let story {
+                    Button {
+                        withAnimation(.snappy) {
+                            proxy.scrollTo(Self.storyID, anchor: .top)
+                        }
+                    } label: {
+                        GlassPill {
+                            Label(story.headline, systemImage: story.mood.symbol)
+                                .lineLimit(1)
+                                .foregroundStyle(Palette.ink)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 6)
+                    .accessibilityHint("Springt zur Geschichte der Nacht")
+                }
+            }
+        }
+    }
+
+    private func deleteDiaryNight() {
+        let store = app.store
+        let toasts = app.toasts
+        app.sheet = nil
+        store.trashDiaryNight(wakeDay: wakeDay, toasts: toasts)
+    }
+}
+
+// MARK: - Header
+
+private struct SleepNightHeader: View {
+    let night: NightAnalysis
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let clock = app.analysis.clock
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 16) {
+                if let score = night.score {
+                    ZStack {
+                        ScoreRing(progress: Double(score.score) / 100, color: Palette.score(score.score), lineWidth: 8)
+                        Text("\(score.score)")
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                    }
+                    .frame(width: 68, height: 68)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Schlafwert")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Palette.inkSoft)
+                        Text(score.label.title)
+                            .font(.title3.weight(.semibold))
+                        Text(score.summary)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSoft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Text("Für diese Nacht gibt es keinen Schlafwert.")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSoft)
+                }
+            }
+            .accessibilityElement(children: .combine)
+
+            if let m = night.metrics {
+                Divider().overlay(Palette.hairline)
+                HStack(alignment: .top, spacing: 12) {
+                    SleepHeaderValue(title: "Schlafenszeit",
+                                     value: "\(SleepText.clock(m.inBedStart, clock: clock)) – \(SleepText.clock(m.inBedEnd, clock: clock))")
+                    SleepHeaderValue(title: "Zeit im Bett", value: SerenaFormat.duration(m.inBedMinutes))
+                    SleepHeaderValue(title: "Geschlafen", value: SerenaFormat.duration(m.asleepMinutes))
+                }
+            }
+        }
+        .serenaCard()
+    }
+}
+
+private struct SleepHeaderValue: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Palette.inkSoft)
+            Text(value)
+                .font(.system(.subheadline, design: .rounded).weight(.bold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Contributors
+
+/// The rated factors, grouped Excellent → Poor; a tap opens the explanation under its group.
+private struct SleepContributorGrid: View {
+    let ratings: [RatedFactor]
+    @Binding var expanded: NightFactor?
+
+    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(Rating.allCases, id: \.self) { rating in
+                let group = ratings.filter { $0.rating == rating }
+                if !group.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(Palette.rating(rating))
+                                .frame(width: 8, height: 8)
+                            Text(rating.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Palette.inkSoft)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                        LazyVGrid(columns: columns, spacing: 10) {
+                            ForEach(group) { rated in
+                                Button {
+                                    withAnimation(.snappy) {
+                                        expanded = expanded == rated.factor ? nil : rated.factor
+                                    }
+                                } label: {
+                                    SleepFactorTile(rated: rated, isExpanded: expanded == rated.factor)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        if let open = group.first(where: { $0.factor == expanded }) {
+                            SleepFactorExplanation(rated: open)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct SleepFactorTile: View {
+    let rated: RatedFactor
+    let isExpanded: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(rated.factor.title, systemImage: rated.factor.symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.inkSoft)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(rated.rating.title)
+                .font(.headline)
+                .foregroundStyle(Palette.rating(rated.rating))
+            RatingBar(rating: rated.rating)
+            Text(rated.valueText)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Palette.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+            if let typical = rated.typicalText {
+                Text(typical)
+                    .font(.caption)
+                    .foregroundStyle(Palette.inkSoft)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
+        .padding(12)
+        .background(isExpanded ? Palette.cardRaised : Palette.card, in: .rect(cornerRadius: 18, style: .continuous))
+        .overlay {
+            if isExpanded {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Palette.rating(rated.rating).opacity(0.7), lineWidth: 1.5)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(isExpanded ? "Schließt die Erklärung" : "Zeigt die Erklärung")
+    }
+}
+
+private struct SleepFactorExplanation: View {
+    let rated: RatedFactor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(rated.factor.title, systemImage: rated.factor.symbol)
+                .font(.headline)
+                .foregroundStyle(Palette.rating(rated.rating))
+            Text(rated.explanation)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+            SleepExplanationLine(title: "Der Maßstab", text: rated.factor.rule, symbol: "ruler")
+            if let typical = rated.typicalText {
+                SleepExplanationLine(title: "Dein typischer Bereich", text: typical, symbol: "chart.bar.fill")
+            }
+            SleepExplanationLine(title: "Was hilft", text: rated.factor.advice, symbol: "leaf")
+        }
+        .serenaCard(raised: true)
+    }
+}
+
+private struct SleepExplanationLine: View {
+    let title: String
+    let text: String
+    let symbol: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .foregroundStyle(Palette.moon)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.inkSoft)
+                Text(text)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Source
+
+private struct SleepSourceLine: View {
+    let night: NightAnalysis
+
+    var body: some View {
+        Label(text, systemImage: night.isDiaryOnly ? "book.closed" : "applewatch")
+            .font(.footnote)
+            .foregroundStyle(Palette.inkSoft)
+            .padding(.horizontal, 4)
+    }
+
+    /// The kind of device ("Apple Watch"), never the device's own name (it often carries a person's name).
+    private var text: String {
+        guard let health = night.night else { return "Von dir im Tagebuch eingetragen" }
+        var parts = ["Gemessen mit \(health.source.kind.title)"]
+        if night.usesDiaryTimes {
+            parts.append("Zubettgehen aus deinem Tagebuch")
+        }
+        let others = Set(health.otherSources.filter { $0.id != health.source.id }.map(\.kind.title))
+            .subtracting([health.source.kind.title])
+        if !others.isEmpty {
+            parts.append("auch aufgezeichnet von \(others.sorted().joined(separator: ", "))")
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Stages
+
+private struct SleepStagesSection: View {
+    let wakeDay: String
+    let night: NightAnalysis
+    @Environment(AppModel.self) private var app
+
+    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    var body: some View {
+        let clock = app.analysis.clock
+        let segments = SleepSegments.of(night)
+        if !segments.isEmpty, let m = night.metrics {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle("Schlafphasen",
+                             subtitle: "\(SleepText.clock(m.inBedStart, clock: clock)) – \(SleepText.clock(m.inBedEnd, clock: clock)) · \(SerenaFormat.duration(m.inBedMinutes))")
+                VStack(alignment: .leading, spacing: 10) {
+                    SleepHypnogramChart(segments: segments, clock: clock)
+                        .frame(height: 190)
+                    SleepStageLegend(hasStages: m.hasStages)
+                }
+                .serenaCard()
+
+                if m.hasStages {
+                    LazyVGrid(columns: columns, spacing: 10) {
+                        SleepStageTile(stage: .awake, minutes: m.wasoMinutes, share: SleepSegments.awakeShare(m),
+                                       typical: typicalRange({ $0.metrics.flatMap(SleepSegments.awakeShare) }))
+                        SleepStageTile(stage: .rem, minutes: m.remMinutes, share: m.share(of: .rem),
+                                       typical: typicalRange({ $0.metrics?.share(of: .rem) }))
+                        SleepStageTile(stage: .core, minutes: m.coreMinutes, share: m.share(of: .core),
+                                       typical: typicalRange({ $0.metrics?.share(of: .core) }))
+                        SleepStageTile(stage: .deep, minutes: m.deepMinutes, share: m.share(of: .deep),
+                                       typical: typicalRange({ $0.metrics?.share(of: .deep) }))
+                    }
+                } else {
+                    Text("Diese Nacht hat keine Schlafphasen – die Quelle zeichnet nur Schlaf und Wachsein auf.")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSoft)
+                        .padding(.horizontal, 4)
+                }
+            }
+        }
+    }
+
+    private func typicalRange(_ value: (NightAnalysis) -> Double?) -> ClosedRange<Double>? {
+        app.analysis.sleepTypical(before: wakeDay, value)
+    }
+}
+
+/// A stage tile: duration (h:mm:ss), share of the night with a small ring and your typical range.
+private struct SleepStageTile: View {
+    let stage: SleepStage
+    let minutes: Double
+    let share: Double?
+    let typical: ClosedRange<Double>?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(stage.title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.stage(stage))
+                Text(SerenaFormat.clockDuration(seconds: minutes * 60))
+                    .font(.system(.headline, design: .rounded).weight(.bold))
+                    .monospacedDigit()
+                if let share {
+                    Text(SerenaFormat.percent(share))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.ink)
+                }
+                Text(typical.map { "Typisch \(SleepText.percentRange($0))" } ?? "Typisch: ab 5 Nächten")
+                    .font(.caption2)
+                    .foregroundStyle(Palette.inkSoft)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
+            ShareRing(share: share ?? 0, typical: typical, color: Palette.stage(stage), size: 40)
+        }
+        .padding(12)
+        .background(Palette.card, in: .rect(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Falling asleep
+
+/// Time to fall asleep on a Fast · Normal · Slow scale (5–20 min is the healthy middle).
+private struct SleepLatencyCard: View {
+    let minutes: Double?
+    let typical: ClosedRange<Double>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CaptionLabel(title: "Einschlafen", symbol: "moon.zzz")
+            if let minutes {
+                HStack(alignment: .firstTextBaseline) {
+                    ValueText(value: SerenaFormat.duration(minutes), size: 26)
+                    Spacer()
+                    if let typical {
+                        Text(SleepText.typicalDuration(typical))
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSoft)
+                    }
+                }
+                SleepLatencyScale(minutes: minutes)
+                    .frame(height: 14)
+                HStack {
+                    Text("Schnell")
+                    Spacer()
+                    Text("Normal")
+                    Spacer()
+                    Text("Langsam")
+                }
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(Palette.inkSoft)
+                .accessibilityHidden(true)
+                Text(verdict(minutes))
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Tippe heute Abend auf „Ins Bett“, wenn du das Licht ausmachst – dann misst Serena, wie lange du zum Einschlafen brauchst.")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .serenaCard()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func verdict(_ minutes: Double) -> String {
+        if minutes < 5 { return "Sehr schnell eingeschlafen – das spricht oft für zu wenig Schlaf davor." }
+        if minutes <= 20 { return "Im ruhigen Bereich von 5 bis 20 Minuten." }
+        return "Länger als 20 Minuten. Eine ruhige Abendroutine hilft beim Abschalten."
+    }
+}
+
+/// Three equal parts: under 5 min, 5–20 min, over 20 min (up to an hour), with a marker.
+private struct SleepLatencyScale: View {
+    let minutes: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width: CGFloat = proxy.size.width
+            let third: CGFloat = (width - 6) / 3
+            let markerX: CGFloat = max(0, min(width - 14, position * width - 7))
+            ZStack(alignment: .leading) {
+                HStack(spacing: 3) {
+                    Capsule().fill(Palette.core.opacity(0.55)).frame(width: third)
+                    Capsule().fill(Palette.good).frame(width: third)
+                    Capsule().fill(Palette.awake.opacity(0.75)).frame(width: third)
+                }
+                .frame(height: 6)
+                Circle()
+                    .fill(Palette.ink)
+                    .overlay(Circle().stroke(Palette.card, lineWidth: 2))
+                    .frame(width: 14, height: 14)
+                    .offset(x: markerX)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// 0…1 along the scale.
+    private var position: CGFloat {
+        let m = max(0, minutes)
+        if m < 5 { return CGFloat(m / 5) / 3 }
+        if m <= 20 { return (1 + CGFloat((m - 5) / 15)) / 3 }
+        return (2 + CGFloat(min(1, (m - 20) / 40))) / 3
+    }
+}
+
+// MARK: - Vitals
+
+/// The overnight readings Serena can chart.
+enum SleepVitalKind: String, CaseIterable, Identifiable {
+    case heartRate, hrv, breathing, oxygen
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .heartRate: "Puls"
+        case .hrv: "HRV"
+        case .breathing: "Atmung"
+        case .oxygen: "SpO₂"
+        }
+    }
+
+    var longTitle: String {
+        switch self {
+        case .heartRate: "Puls im Schlaf"
+        case .hrv: "Herzfrequenzvariabilität"
+        case .breathing: "Atemfrequenz"
+        case .oxygen: "Blutsauerstoff"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .heartRate: Palette.heart
+        case .hrv: Palette.hrv
+        case .breathing: Palette.breath
+        case .oxygen: Palette.oxygen
+        }
+    }
+
+    /// The units Core uses for the matching trends ("S/min", "ms", "Atemzüge/min").
+    var unit: String {
+        switch self {
+        case .heartRate: TrendMetric.sleepingHeartRate.unit
+        case .hrv: TrendMetric.hrv.unit
+        case .breathing: TrendMetric.respiratoryRate.unit
+        case .oxygen: "%"
+        }
+    }
+
+    /// Display scale of the readings (SpO2 is stored 0…1).
+    var scale: Double { self == .oxygen ? 100 : 1 }
+
+    func readings(_ series: NightSeries?) -> [TimedValue] {
+        guard let series else { return [] }
+        switch self {
+        case .heartRate: return series.heartRate
+        case .hrv: return series.hrv
+        case .breathing: return series.respiratoryRate
+        case .oxygen: return series.oxygen
+        }
+    }
+
+    /// The night's average in display units.
+    func average(_ vitals: NightVitals?) -> Double? {
+        guard let vitals else { return nil }
+        switch self {
+        case .heartRate: return vitals.heartRate
+        case .hrv: return vitals.hrv
+        case .breathing: return vitals.respiratoryRate
+        case .oxygen: return vitals.oxygen.map { $0 * 100 }
+        }
+    }
+
+    func text(_ value: Double) -> String {
+        switch self {
+        case .heartRate, .breathing: SleepText.decimal(value)
+        case .hrv, .oxygen: "\(Int(value.rounded()))"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .heartRate: "Im Schlaf sinkt dein Puls deutlich unter den Wert am Tag. Bleibt er hoch, war die Nacht oft belastet – etwa durch spätes Essen, Alkohol oder Training."
+        case .hrv: "Wie fein dein Herzschlag schwankt. Höher als sonst spricht für gute Erholung; vergleiche sie nur mit dir selbst."
+        case .breathing: "Atemzüge pro Minute. Sie bleiben meist sehr gleichmäßig von Nacht zu Nacht."
+        case .oxygen: "Der Sauerstoff im Blut liegt im Schlaf meist über 90 %. Einzelne kurze Senken sind normal."
+        }
+    }
+}
+
+private struct SleepVitalsSection: View {
+    let wakeDay: String
+    let night: NightAnalysis
+    @Environment(AppModel.self) private var app
+    @State private var kind: SleepVitalKind = .heartRate
+
+    var body: some View {
+        let clock = app.analysis.clock
+        let series = app.analysis.record(wakeDay)?.series
+        let available = SleepVitalKind.allCases.filter { !$0.readings(series).isEmpty || $0.average(night.vitals) != nil }
+        if let current = available.contains(kind) ? Optional(kind) : available.first {
+            let readings = current.readings(series)
+            let average = current.average(night.vitals)
+            let band = app.analysis.sleepTypical(before: wakeDay) { current.average($0.vitals) }
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle("Vitalwerte in der Nacht")
+                VStack(alignment: .leading, spacing: 12) {
+                    if available.count > 1 {
+                        // Bound to the kind shown, so the picker never sits on a reading this night lacks.
+                        Picker("Messwert", selection: Binding<SleepVitalKind>(get: { current }, set: { kind = $0 })) {
+                            ForEach(available) { item in
+                                Text(item.title).tag(item)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    HStack(alignment: .firstTextBaseline) {
+                        if let average {
+                            ValueText(value: current.text(average), unit: current.unit, size: 30, color: current.color)
+                            Text("Durchschnitt")
+                                .font(.footnote)
+                                .foregroundStyle(Palette.inkSoft)
+                        } else {
+                            Text(current.longTitle)
+                                .font(.headline)
+                        }
+                        Spacer()
+                    }
+                    .accessibilityElement(children: .combine)
+                    if readings.count >= 2 {
+                        SleepVitalsChart(values: readings, color: current.color, clock: clock, average: average,
+                                         band: band, guide: current == .oxygen ? 90 : nil,
+                                         showsDots: current == .oxygen || current == .hrv, scale: current.scale)
+                            .frame(height: 170)
+                    } else {
+                        Text("Für diese Nacht gibt es keinen Verlauf, nur den Durchschnitt.")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSoft)
+                    }
+                    if let band {
+                        Text("Dein typischer Bereich: \(current.text(band.lowerBound))–\(current.text(band.upperBound)) \(current.unit)")
+                            .font(.caption)
+                            .foregroundStyle(Palette.inkSoft)
+                    }
+                    Text(current.explanation)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .serenaCard()
+            }
+        }
+    }
+}
+
+// MARK: - Smart wake
+
+private struct SleepSmartWakeCard: View {
+    let wakeDay: String
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let extras = app.store.night(wakeDay: wakeDay)?.extras
+        if let extras, let at = extras.smartWakeAt {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "alarm.waves.left.and.right")
+                    .font(.title3)
+                    .foregroundStyle(Palette.moon)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(headline(at: at, early: extras.smartWakeMinutesEarly))
+                        .font(.subheadline.weight(.semibold))
+                    if let reason = reasonText(extras.smartWakeReason) {
+                        Text(reason)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSoft)
+                    }
+                    if let snoozes = extras.snoozes, snoozes > 0 {
+                        Text(snoozes == 1 ? "Einmal geschlummert" : "\(snoozes)-mal geschlummert")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSoft)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .serenaCard()
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func headline(at: Date, early: Double?) -> String {
+        let time = SerenaFormat.clock(at, clock: app.analysis.clock)
+        if let early, early >= 1 {
+            return "Sanft geweckt um \(time), \(SerenaFormat.duration(early)) vor deiner Weckzeit"
+        }
+        return "Geweckt um \(time)"
+    }
+
+    /// The watch stores `SmartWakeReason.rawValue`.
+    private func reasonText(_ raw: String?) -> String? {
+        guard let raw, let reason = SmartWakeReason(rawValue: raw) else { return nil }
+        switch reason {
+        case .movement: return "Du hast dich bewegt – ein Zeichen für leichten Schlaf."
+        case .heartRate: return "Dein Puls stieg leicht an – ein Zeichen für leichten Schlaf."
+        case .alreadyAwake: return "Du warst schon wach und in Bewegung."
+        case .latest: return "Im Weckfenster gab es keinen leichten Schlaf, darum zur geplanten Zeit."
+        }
+    }
+}
+
+// MARK: - Notes
+
+private struct SleepDiaryCard: View {
+    let wakeDay: String
+    let log: NightLog?
+    @Environment(AppModel.self) private var app
+
+    private var hasCheckIn: Bool {
+        guard let log else { return false }
+        return log.qualityValue != nil || (log.energy ?? 0) > 0 || !log.tags.isEmpty
+            || !log.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Deine Notizen")
+                    .font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Bearbeiten") {
+                    app.sheet = .editNight(wakeDay)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.moon)
+            }
+            if let log, hasCheckIn {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let quality = log.qualityValue {
+                        SleepDotsRow(title: "Schlafqualität", value: quality, symbol: "moon.fill", color: Palette.moon)
+                    }
+                    if let energy = log.energy, energy > 0 {
+                        SleepDotsRow(title: "Energie am Morgen", value: min(5, energy), symbol: "bolt.fill", color: Palette.temperature)
+                    }
+                    if !log.tags.isEmpty {
+                        SleepTagCloud(tags: log.tags)
+                    }
+                    let note = log.note.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !note.isEmpty {
+                        Text(note)
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .serenaCard()
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Wie war die Nacht? Bewerte sie und füge Tags hinzu – so lernt Serena, was deinen Schlaf verändert.")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Einchecken", systemImage: "sun.horizon") {
+                        app.sheet = .checkIn(wakeDay)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Palette.moon)
+                    .foregroundStyle(Color.black.opacity(0.85))
+                }
+                .serenaCard()
+            }
+        }
+    }
+}
+
+/// "Schlafqualität ●●●●○".
+private struct SleepDotsRow: View {
+    let title: String
+    let value: Int
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        HStack {
+            Text(title)
+                .font(.subheadline)
+            Spacer()
+            HStack(spacing: 4) {
+                ForEach(1...5, id: \.self) { index in
+                    Image(systemName: symbol)
+                        .font(.footnote)
+                        .foregroundStyle(index <= value ? color : Palette.hairline)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue("\(value) von 5")
+    }
+}
+
+/// The night's tags as small chips.
+private struct SleepTagCloud: View {
+    let tags: [String]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8, alignment: .leading)], alignment: .leading,
+                  spacing: 8) {
+            ForEach(tags, id: \.self) { tag in
+                Label(NightTag.title(of: tag), systemImage: NightTag.named(tag)?.symbol ?? "tag")
+                    .font(.footnote.weight(.medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.cardRaised, in: .capsule)
+            }
+        }
+    }
+}

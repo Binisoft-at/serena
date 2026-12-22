@@ -60,7 +60,7 @@ private struct ToastView: View {
                 .lineLimit(2)
             if toast.undo != nil {
                 Spacer(minLength: 8)
-                Button("Undo", action: onUndo)
+                Button("Widerrufen", action: onUndo)
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.borderless)
             }

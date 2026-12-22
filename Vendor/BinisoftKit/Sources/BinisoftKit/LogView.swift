@@ -38,38 +38,38 @@ public struct LogView: View {
                         copied = false
                     }
                 } label: {
-                    Label(copied ? "Copied" : "Copy log", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label(copied ? "Kopiert" : "Protokoll kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 ShareLink(item: AppLog.exportText(appName: appName, mode: mode)) {
-                    Label("Share log", systemImage: "square.and.arrow.up")
+                    Label("Protokoll teilen", systemImage: "square.and.arrow.up")
                 }
-                Picker("Show", selection: $minimum) {
+                Picker("Anzeigen", selection: $minimum) {
                     ForEach(LogLevel.allCases, id: \.self) { level in
                         Text(level.rawValue.capitalized).tag(level)
                     }
                 }
             } footer: {
-                Text("The log stays on this device. When something doesn't work, copy it into the chat.")
+                Text("Das Protokoll bleibt auf diesem Gerät. Wenn etwas nicht funktioniert, kopiere es in den Chat.")
             }
 
             Section {
                 if filtered.isEmpty {
-                    Text("Nothing logged yet.")
+                    Text("Noch nichts protokolliert.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(filtered) { entry in
                     LogRow(entry: entry)
                 }
             } header: {
-                Text("\(filtered.count) entries")
+                Text("\(filtered.count) Einträge")
             }
         }
         .searchable(text: $search)
-        .navigationTitle("App Log")
+        .navigationTitle("App-Protokoll")
         .inlineNavigationTitle()
         .toolbar {
             ToolbarItem(placement: .destructiveAction) {
-                Button("Clear", role: .destructive) { AppLog.shared.clear() }
+                Button("Leeren", role: .destructive) { AppLog.shared.clear() }
             }
         }
         .onAppear { entries = AppLog.shared.entries }

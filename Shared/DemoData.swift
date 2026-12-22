@@ -33,12 +33,12 @@ enum DemoData {
                 context.insert(HabitLog(habit: HabitCatalog.windDown, wakeDay: log.wakeDay, doneAt: inBed.addingTimeInterval(-30 * 60)))
             }
         }
-        let routine = Routine(title: "Phone out of the bedroom")
+        let routine = Routine(title: "Handy raus aus dem Schlafzimmer")
         routine.symbol = "iphone.slash"
         routine.timing = .evening
-        routine.steps = ["Plug the phone in outside the bedroom", "Set the watch as your alarm"]
+        routine.steps = ["Handy außerhalb des Schlafzimmers laden", "Die Apple Watch als Wecker nutzen"]
         context.insert(routine)
-        let reading = Routine(title: "Ten pages of a paper book")
+        let reading = Routine(title: "Zehn Seiten auf Papier lesen")
         reading.symbol = "book"
         reading.timing = .evening
         reading.sortOrder = 1

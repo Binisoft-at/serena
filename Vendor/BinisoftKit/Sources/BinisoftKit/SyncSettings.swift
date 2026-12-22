@@ -17,7 +17,7 @@ public struct SyncStatusSection<DataPage: View>: View {
 
     public var body: some View {
         Section {
-            LabeledContent("iCloud sync") {
+            LabeledContent("iCloud-Sync") {
                 HStack(spacing: 6) {
                     Circle()
                         .fill(monitor.state.isHealthy ? Color.green : Color.orange)
@@ -26,7 +26,7 @@ public struct SyncStatusSection<DataPage: View>: View {
                 }
             }
             if monitor.state.mode.isSynced {
-                LabeledContent("iCloud account", value: monitor.state.account.title)
+                LabeledContent("iCloud-Account", value: monitor.state.account.title)
             }
             if let error = monitor.state.lastError {
                 Text(error)
@@ -36,10 +36,10 @@ public struct SyncStatusSection<DataPage: View>: View {
             NavigationLink {
                 dataPage
             } label: {
-                Label("Where your data lives", systemImage: "lock.icloud")
+                Label("Wo deine Daten liegen", systemImage: "lock.icloud")
             }
         } header: {
-            Text("iCloud & Data")
+            Text("iCloud & Daten")
         } footer: {
             Text(footer)
         }
@@ -75,19 +75,19 @@ public struct DataSection: Identifiable, Sendable {
     /// - Parameter dataNoun: what the app stores, e.g. "workouts", "tasks".
     public static func standard(appName: String, dataNoun: String) -> [DataSection] {
         [
-            DataSection("Your \(dataNoun)", [
-                DataFact("iphone", "On your devices", "\(appName) keeps your \(dataNoun) in a database inside the app on each device, so it works offline."),
-                DataFact("icloud.fill", "Synced through your iCloud", "Changes travel through your private iCloud database (Apple CloudKit). Only your Apple Account can read it – not Binisoft, not anyone else."),
-                DataFact("server.rack", "No \(appName) server", "There's no \(appName) server, login or analytics. Apple's iCloud is the only \u{201C}backend\u{201D}."),
-                DataFact("eurosign.circle", "Free", "Syncing costs nothing. It uses a little of your iCloud storage."),
+            DataSection("Deine \(dataNoun)", [
+                DataFact("iphone", "Auf deinen Geräten", "\(appName) speichert deine \(dataNoun) in einer Datenbank in der App auf jedem Gerät – so funktioniert alles auch offline."),
+                DataFact("icloud.fill", "Über dein iCloud abgeglichen", "Änderungen laufen über deine private iCloud-Datenbank (Apple CloudKit). Nur dein Apple Account kann sie lesen – nicht Binisoft und sonst niemand."),
+                DataFact("server.rack", "Kein \(appName)-Server", "Es gibt keinen \(appName)-Server, kein Login und keine Analyse. Apples iCloud ist das einzige \u{201E}Backend\u{201C}."),
+                DataFact("eurosign.circle", "Kostenlos", "Der Abgleich kostet nichts. Er braucht ein wenig von deinem iCloud-Speicher."),
             ]),
-            DataSection("Imports and practice data", [
-                DataFact("doc.text.magnifyingglass", "Read on this device", "Files you import are read on this device. Nothing is uploaded anywhere except into your own iCloud."),
-                DataFact("graduationcap", "Tour and demo data", "The tour's practice page and the demo data live in a separate store that never syncs."),
+            DataSection("Importe und Übungsdaten", [
+                DataFact("doc.text.magnifyingglass", "Auf diesem Gerät gelesen", "Dateien, die du importierst, werden auf diesem Gerät gelesen. Nichts wird irgendwohin hochgeladen – außer in dein eigenes iCloud."),
+                DataFact("graduationcap", "Tour und Demodaten", "Die Übungsseite der Tour und die Demodaten liegen in einem eigenen Speicher, der nie abgeglichen wird."),
             ]),
-            DataSection("Backup and deleting", [
-                DataFact("square.and.arrow.up", "Export", "Settings → Import & Export gives you a CSV of everything."),
-                DataFact("trash", "Delete", "Delete the app on every device, then remove \(appName)'s data in Settings → your name → iCloud → Manage Storage (on the Mac: System Settings → Apple Account → iCloud)."),
+            DataSection("Sichern und Löschen", [
+                DataFact("square.and.arrow.up", "Export", "Unter Einstellungen → Import & Export bekommst du alles als CSV-Datei."),
+                DataFact("trash", "Löschen", "Lösche die App auf jedem Gerät und entferne dann die Daten von \(appName) unter Einstellungen → dein Name → iCloud → Speicher verwalten (am Mac: Systemeinstellungen → Apple Account → iCloud)."),
             ]),
         ]
     }
@@ -112,11 +112,11 @@ public struct DataLocationView: View {
                     }
                 }
             }
-            Section("Status on this device") {
+            Section("Status auf diesem Gerät") {
                 LabeledContent("Sync", value: monitor.summary)
-                LabeledContent("Storage", value: monitor.state.mode.title)
+                LabeledContent("Speicher", value: monitor.state.mode.title)
                 if let container = monitor.state.mode.containerID {
-                    LabeledContent("iCloud container", value: container)
+                    LabeledContent("iCloud-Container", value: container)
                 }
                 switch monitor.state.mode {
                 case .local(let reason?), .memory(let reason?):
@@ -130,7 +130,7 @@ public struct DataLocationView: View {
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("Where Your Data Lives")
+        .navigationTitle("Wo deine Daten liegen")
         .inlineNavigationTitle()
     }
 }

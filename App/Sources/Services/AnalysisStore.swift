@@ -115,8 +115,11 @@ final class AnalysisStore {
         let count = days ?? (records.isEmpty ? Self.historyDays : Self.refreshDays)
         let from = clock.day(today, adding: -(count - 1))
         do {
-            let fresh = try await health.records(from: from, to: today, clock: clock)
-            store(fresh, from: from, to: today)
+            // Through tomorrow: today's training, caffeine and naps belong to tomorrow's wake day and feed
+            // tonight's sleep need (the source creates no night for it).
+            let through = clock.day(today, adding: 1)
+            let fresh = try await health.records(from: from, to: through, clock: clock)
+            store(fresh, from: from, to: through)
             lastRefresh = Date()
             AppLog.info("Health read: \(fresh.count) days from \(from)", category: "health")
         } catch {
@@ -169,7 +172,7 @@ final class AnalysisStore {
         return SleepTrends.summary(metric, analysis: analysis, from: from, to: to, clock: clock)
     }
 
-    /// "What changes your sleep": confirmed effects, early hints and locked behaviours.
+    /// "Was deinen Schlaf beeinflusst" (insights): confirmed effects, early hints and locked behaviours.
     var impactBoard: ImpactBoard? {
         if let boardCache { return boardCache }
         guard let analysis else { return nil }
@@ -222,8 +225,8 @@ final class AnalysisStore {
         boardCache = nil
         reportCache = nil
         revision += 1
-        let brief = self.brief
-        WidgetBridge.publish(brief)
+        // Demo and tour practice data never reach the real widgets or the watch.
+        if !isDemo { WidgetBridge.publish(brief) }
         NotificationCenter.default.post(name: .serenaAnalysisChanged, object: nil)
     }
 

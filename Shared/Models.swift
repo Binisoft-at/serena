@@ -244,7 +244,7 @@ final class NightRecording {
 
 /// Small extras of a night, stored as JSON in `Night.extrasData` (no schema change needed).
 struct NightExtras: Codable, Equatable {
-    /// When the smart alarm woke you and why ("movement", "heartRate", "latest", "awake").
+    /// When the smart alarm woke you and why (`SmartWakeReason.rawValue`: "movement", "heartRate", "alreadyAwake", "latest").
     var smartWakeAt: Date?
     var smartWakeReason: String?
     /// Minutes before the latest wake time.

@@ -1,4 +1,5 @@
 import SwiftUI
+import TipKit
 import SwiftData
 import BinisoftKit
 import SerenaCore
@@ -28,16 +29,16 @@ struct MainTabs: View {
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.tab) {
-            Tab("Tonight", systemImage: "moon.stars", value: AppTab.tonight) {
+            Tab("Heute Nacht", systemImage: "moon.stars", value: AppTab.tonight) {
                 NavigationStack { TonightView() }
             }
-            Tab("Sleep", systemImage: "bed.double", value: AppTab.sleep) {
+            Tab("Schlaf", systemImage: "bed.double", value: AppTab.sleep) {
                 NavigationStack { SleepView() }
             }
-            Tab("Recovery", systemImage: "bolt.heart", value: AppTab.recovery) {
+            Tab("Erholung", systemImage: "bolt.heart", value: AppTab.recovery) {
                 NavigationStack { RecoveryView() }
             }
-            Tab("Library", systemImage: "headphones", value: AppTab.library) {
+            Tab("Bibliothek", systemImage: "headphones", value: AppTab.library) {
                 NavigationStack { LibraryView() }
             }
         }
@@ -53,9 +54,15 @@ struct MainTabs: View {
 /// The bottom accessory: the night button and the next alarm, one tap from anywhere.
 struct NightAccessory: View {
     @Environment(AppModel.self) private var app
-    @Query(filter: #Predicate<Night> { $0.deletedAt == nil && $0.wokeAt == nil && $0.inBedAt != nil },
-           sort: \Night.modifiedAt, order: .reverse)
-    private var openNights: [Night]
+    // A single condition keeps the predicate cheap for the type checker; the rest is filtered below.
+    @Query(filter: #Predicate<Night> { $0.wokeAt == nil }, sort: \Night.modifiedAt, order: .reverse)
+    private var unfinishedNights: [Night]
+
+    init() {}
+
+    private var openNights: [Night] {
+        unfinishedNights.filter { $0.deletedAt == nil && $0.inBedAt != nil }
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -74,13 +81,14 @@ struct NightAccessory: View {
             Button {
                 if openNight == nil { app.goingToBed() } else { app.wakeUp() }
             } label: {
-                Text(openNight == nil ? "Going to bed" : "I'm up")
+                Text(openNight == nil ? "Ins Bett" : "Ich bin wach")
                     .font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.borderedProminent)
             .tint(Palette.moon)
             .foregroundStyle(Color.black.opacity(0.85))
             .sensoryFeedback(.impact(weight: .light), trigger: openNights.count)
+            .popoverTip(SerenaTips.NightButtonTip())
         }
         .padding(.horizontal, 16)
         .contentShape(.rect)
@@ -97,16 +105,16 @@ struct NightAccessory: View {
 
     private var title: String {
         if let start = openNight?.inBedAt {
-            return "In bed since \(SerenaFormat.clock(start, clock: .current))"
+            return "Im Bett seit \(SerenaFormat.clock(start, clock: .current))"
         }
-        guard let tonight = app.analysis.brief.tonight, let wake = tonight.wakeAt else { return "No alarm" }
-        return tonight.alarmOn ? "Alarm \(SerenaFormat.clock(wake, clock: .current))" : "Wake \(SerenaFormat.clock(wake, clock: .current)) · alarm off"
+        guard let tonight = app.analysis.brief.tonight, let wake = tonight.wakeAt else { return "Kein Wecker" }
+        return tonight.alarmOn ? "Wecker \(SerenaFormat.clock(wake, clock: .current))" : "Aufwachen \(SerenaFormat.clock(wake, clock: .current)) · Wecker aus"
     }
 
     private var subtitle: String {
-        if openNight != nil { return "Sleep well" }
-        guard let lightsOut = app.analysis.brief.tonight?.lightsOutAt else { return "Tap to set your alarms" }
-        return "Lights out \(SerenaFormat.clock(lightsOut, clock: .current))"
+        if openNight != nil { return "Schlaf gut" }
+        guard let lightsOut = app.analysis.brief.tonight?.lightsOutAt else { return "Tippe, um den Wecker zu stellen" }
+        return "Licht aus \(SerenaFormat.clock(lightsOut, clock: .current))"
     }
 }
 
@@ -167,41 +175,41 @@ struct SerenaCreateSheet: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        CreateSheet(title: "Add", options: options,
-                    footnote: "Serena keeps your diary, routines and programs in your iCloud. Apple Health data stays on this iPhone.")
+        CreateSheet(title: "Neu", options: options,
+                    footnote: "Serena speichert dein Schlaftagebuch, deine Routinen und Programme in deiner iCloud. Daten aus Apple Health bleiben auf diesem iPhone.")
     }
 
     private var options: [CreateOption] {
         let open = app.store.openNight() != nil
         let latest = app.analysis.latest?.wakeDay ?? DayClock.current.day(Date())
         return [
-            CreateOption(id: "bed", title: open ? "I'm up" : "Going to bed",
-                         subtitle: open ? "End the night and check in" : "Start the night – Serena measures how long you take to fall asleep",
+            CreateOption(id: "bed", title: open ? "Ich bin wach" : "Ins Bett",
+                         subtitle: open ? "Nacht beenden, dann Morgen-Check-in" : "Nacht starten – Serena misst, wie lange du zum Einschlafen brauchst",
                          symbol: open ? "sun.max.fill" : "bed.double.fill", tint: Palette.moon, isFeatured: true) {
                 app.sheet = nil
                 if open { app.wakeUp() } else { app.goingToBed() }
             },
-            CreateOption(id: "check-in", title: "Check in", subtitle: "Rate last night, add tags and a note",
+            CreateOption(id: "check-in", title: "Morgen-Check-in", subtitle: "Letzte Nacht bewerten, Tags und Notiz hinzufügen",
                          symbol: "sun.horizon.fill", tint: Palette.temperature) {
                 app.sheet = .checkIn(latest)
             },
-            CreateOption(id: "night", title: "Log a night", subtitle: "Bedtime and wake-up by hand",
+            CreateOption(id: "night", title: "Nacht eintragen", subtitle: "Schlafens- und Aufwachzeit von Hand",
                          symbol: "moon.fill", tint: Palette.core) {
                 app.sheet = .editNight(nil)
             },
-            CreateOption(id: "routine", title: "New routine", subtitle: "A habit of your own, with steps",
+            CreateOption(id: "routine", title: "Neue Routine", subtitle: "Eine eigene Gewohnheit mit Schritten",
                          symbol: "checklist", tint: Palette.good, isFeatured: false) {
                 app.sheet = .routineEditor(nil)
             },
-            CreateOption(id: "alarm", title: "Alarms", subtitle: "Wake times, smart wake, where it rings",
+            CreateOption(id: "alarm", title: "Wecker", subtitle: "Weckzeiten, Smartes Wecken, wo er klingelt",
                          symbol: "alarm.fill", tint: Palette.awake, isFeatured: false) {
                 app.sheet = .alarms
             },
-            CreateOption(id: "ai", title: "Ask an AI for a program", subtitle: "Copy a prompt, paste the answer back",
+            CreateOption(id: "ai", title: "Programm mit einer KI erstellen", subtitle: "Prompt kopieren, Antwort wieder einfügen",
                          symbol: "sparkles", tint: Palette.breath, isFeatured: false) {
                 app.sheet = .aiPrompt
             },
-            CreateOption(id: "import", title: "Import a file", subtitle: "Nights, programs, guides or settings (CSV)",
+            CreateOption(id: "import", title: "Datei importieren", subtitle: "Nächte, Programme, Anleitungen oder Einstellungen (CSV)",
                          symbol: "square.and.arrow.down", tint: Palette.oxygen, isFeatured: false) {
                 app.sheet = .importData
             },

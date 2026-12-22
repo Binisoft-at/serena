@@ -53,20 +53,20 @@ struct SyncStatusTests {
     let relative: (Date) -> String = { _ in "just now" }
 
     @Test func summaries() {
-        #expect(SyncState(mode: .local(reason: nil)).summary(relative: relative) == "Off – this device only")
-        #expect(SyncState(mode: .demo).summary(relative: relative) == "Off – demo data")
+        #expect(SyncState(mode: .local(reason: nil)).summary(relative: relative) == "Aus – nur dieses Gerät")
+        #expect(SyncState(mode: .demo).summary(relative: relative) == "Aus – Demodaten")
         var state = SyncState(mode: .iCloud(container: "iCloud.at.binisoft.probe"), account: .available)
-        #expect(state.summary(relative: relative) == "On")
+        #expect(state.summary(relative: relative) == "An")
         #expect(state.isHealthy)
         state.lastSync = Date()
-        #expect(state.summary(relative: relative) == "On · synced just now")
+        #expect(state.summary(relative: relative) == "An · synchronisiert just now")
         state.isSyncing = true
-        #expect(state.summary(relative: relative) == "Syncing…")
+        #expect(state.summary(relative: relative) == "Synchronisiert …")
         state.lastError = "boom"
-        #expect(state.summary(relative: relative) == "Not syncing")
+        #expect(state.summary(relative: relative) == "Synchronisiert nicht")
         #expect(!state.isHealthy)
         state.account = .noAccount
-        #expect(state.summary(relative: relative) == "Off – sign in to iCloud")
+        #expect(state.summary(relative: relative) == "Aus – melde dich bei iCloud an")
     }
 
     @Test func schemaErrorGetsTheFix() {

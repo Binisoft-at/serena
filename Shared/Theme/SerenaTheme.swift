@@ -211,7 +211,7 @@ extension View {
     }
 }
 
-/// A caption with an SF Symbol above a value ("🛏 Time in bed").
+/// A caption with an SF Symbol above a value ("🛏 Zeit im Bett").
 struct CaptionLabel: View {
     let title: String
     let symbol: String
@@ -225,7 +225,7 @@ struct CaptionLabel: View {
     }
 }
 
-/// A big number with a smaller unit: "7h 57m", "58.1 bpm", "95 %".
+/// A big number with a smaller unit: "7 h 57 min", "58,1 S/min", "95 %".
 struct ValueText: View {
     let value: String
     var unit: String = ""
@@ -305,7 +305,7 @@ struct ScoreRing: View {
     }
 }
 
-/// The big score ring with the number and a label inside ("88 · Great").
+/// The big score ring with the number and a label inside ("88 · Ausgezeichnet").
 struct ScoreDial: View {
     let score: Int?
     let caption: String
@@ -327,7 +327,7 @@ struct ScoreDial: View {
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(score.map { "\(caption), \($0) percent" } ?? "\(caption), no score yet")
+        .accessibilityLabel(score.map { "\(caption), \($0) Prozent" } ?? "\(caption), noch kein Wert")
     }
 }
 
@@ -358,7 +358,7 @@ struct ShareRing: View {
     }
 }
 
-/// The short bar under a rating word (Excellent / Good / Fair / Poor).
+/// The short bar under a rating word (Ausgezeichnet / Gut / Mittel / Schwach).
 struct RatingBar: View {
     let rating: Rating
 
@@ -374,7 +374,7 @@ struct RatingBar: View {
     }
 }
 
-/// "● Above normal" under a trend value.
+/// "● Über normal" under a trend value.
 struct StatusLabel: View {
     let status: TrendStatus
     let tone: TrendTone

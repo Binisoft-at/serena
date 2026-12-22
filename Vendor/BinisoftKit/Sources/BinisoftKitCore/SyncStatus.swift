@@ -17,10 +17,10 @@ public enum StorageMode: Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .iCloud: "On this device + iCloud"
-        case .local: "On this device only"
-        case .memory: "Temporary (not saved)"
-        case .demo: "Demo data (not saved)"
+        case .iCloud: "Auf diesem Gerät + iCloud"
+        case .local: "Nur auf diesem Gerät"
+        case .memory: "Vorübergehend (nicht gespeichert)"
+        case .demo: "Demodaten (nicht gespeichert)"
         }
     }
 
@@ -41,12 +41,12 @@ public enum ICloudAccount: String, Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .unknown: "Checking…"
-        case .available: "Signed in"
-        case .noAccount: "Not signed in"
-        case .restricted: "Restricted"
-        case .temporarilyUnavailable: "Temporarily unavailable"
-        case .couldNotDetermine: "Unknown"
+        case .unknown: "Wird geprüft …"
+        case .available: "Angemeldet"
+        case .noAccount: "Nicht angemeldet"
+        case .restricted: "Eingeschränkt"
+        case .temporarilyUnavailable: "Vorübergehend nicht verfügbar"
+        case .couldNotDetermine: "Unbekannt"
         }
     }
 }
@@ -112,20 +112,20 @@ public struct SyncState: Equatable, Sendable {
     /// - Parameter relative: formats `lastSync` ("5 minutes ago"); BinisoftKit passes the system style.
     public func summary(relative: (Date) -> String) -> String {
         switch mode {
-        case .memory: return "Off – data can't be saved"
-        case .demo: return "Off – demo data"
-        case .local: return "Off – this device only"
+        case .memory: return "Aus – Daten können nicht gespeichert werden"
+        case .demo: return "Aus – Demodaten"
+        case .local: return "Aus – nur dieses Gerät"
         case .iCloud:
-            if account == .noAccount { return "Off – sign in to iCloud" }
-            if account == .restricted { return "Off – iCloud is restricted" }
-            if account == .temporarilyUnavailable { return "iCloud needs attention – open Settings → your name" }
+            if account == .noAccount { return "Aus – melde dich bei iCloud an" }
+            if account == .restricted { return "Aus – iCloud ist eingeschränkt" }
+            if account == .temporarilyUnavailable { return "iCloud braucht deine Hilfe – öffne Einstellungen → dein Name" }
             if let exportError {
-                return SyncErrorText.isStorageFull(exportError) ? "Not uploading – iCloud storage full" : "Not uploading"
+                return SyncErrorText.isStorageFull(exportError) ? "Kein Upload – iCloud-Speicher voll" : "Kein Upload"
             }
-            if lastError != nil { return "Not syncing" }
-            if isSyncing { return "Syncing…" }
-            if let lastSync { return "On · synced \(relative(lastSync))" }
-            return "On"
+            if lastError != nil { return "Synchronisiert nicht" }
+            if isSyncing { return "Synchronisiert …" }
+            if let lastSync { return "An · synchronisiert \(relative(lastSync))" }
+            return "An"
         }
     }
 }

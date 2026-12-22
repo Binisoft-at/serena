@@ -61,21 +61,21 @@ struct SyncStateTests {
         state.record(.import, finished: start.addingTimeInterval(60), succeeded: true)
         #expect(!state.isHealthy)
         #expect(state.lastSync == nil)
-        #expect(state.summary { _ in "now" } == "Not uploading – iCloud storage full")
+        #expect(state.summary { _ in "now" } == "Kein Upload – iCloud-Speicher voll")
         // Only a successful export clears it.
         state.record(.export, finished: start.addingTimeInterval(120), succeeded: true)
         #expect(state.isHealthy)
         #expect(state.lastSync == start.addingTimeInterval(120))
-        #expect(state.summary { _ in "just now" } == "On · synced just now")
+        #expect(state.summary { _ in "just now" } == "An · synchronisiert just now")
     }
 
     @Test func anImportErrorDoesNotHideAnExportError() {
         var state = SyncState(mode: .iCloud(container: "iCloud.example"), account: .available)
         state.record(.import, finished: start, succeeded: false, error: "No network")
-        #expect(state.summary { _ in "" } == "Not syncing")
+        #expect(state.summary { _ in "" } == "Synchronisiert nicht")
         state.record(.export, finished: start, succeeded: false, error: "iCloud doesn't know the data types yet")
         #expect(state.lastError == "iCloud doesn't know the data types yet")
-        #expect(state.summary { _ in "" } == "Not uploading")
+        #expect(state.summary { _ in "" } == "Kein Upload")
         state.record(.import, finished: start, succeeded: true)
         #expect(state.lastError == "iCloud doesn't know the data types yet")
     }
@@ -102,6 +102,6 @@ struct SyncStateTests {
     @Test func iCloudThatNeedsAttentionIsNotGreen() {
         let state = SyncState(mode: .iCloud(container: "iCloud.example"), account: .temporarilyUnavailable)
         #expect(!state.isHealthy)
-        #expect(state.summary { _ in "" } == "iCloud needs attention – open Settings → your name")
+        #expect(state.summary { _ in "" } == "iCloud braucht deine Hilfe – öffne Einstellungen → dein Name")
     }
 }

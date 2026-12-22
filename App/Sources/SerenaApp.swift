@@ -32,24 +32,24 @@ struct SerenaCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("Add…") { app.commandTarget.sheet = .create }
+            Button("Neu …") { app.commandTarget.sheet = .create }
                 .keyboardShortcut("n")
-            Button("Log a Night…") { app.commandTarget.sheet = .editNight(nil) }
+            Button("Nacht eintragen …") { app.commandTarget.sheet = .editNight(nil) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()
-            Button("Import…") { app.commandTarget.sheet = .importData }
+            Button("Importieren …") { app.commandTarget.sheet = .importData }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
         }
-        CommandMenu("Go") {
-            Button("Tonight") { app.tab = .tonight }.keyboardShortcut("1")
-            Button("Sleep") { app.tab = .sleep }.keyboardShortcut("2")
-            Button("Recovery") { app.tab = .recovery }.keyboardShortcut("3")
-            Button("Library") { app.tab = .library }.keyboardShortcut("4")
+        CommandMenu("Gehe zu") {
+            Button("Heute Nacht") { app.tab = .tonight }.keyboardShortcut("1")
+            Button("Schlaf") { app.tab = .sleep }.keyboardShortcut("2")
+            Button("Erholung") { app.tab = .recovery }.keyboardShortcut("3")
+            Button("Bibliothek") { app.tab = .library }.keyboardShortcut("4")
             Divider()
-            Button("Alarms") { app.commandTarget.sheet = .alarms }.keyboardShortcut("a", modifiers: [.command, .option])
+            Button("Wecker") { app.commandTarget.sheet = .alarms }.keyboardShortcut("a", modifiers: [.command, .option])
         }
         CommandGroup(replacing: .help) {
-            Button("\(AppInfo.name) Tour") { app.startTour() }
+            Button("\(AppInfo.name)-Tour") { app.startTour() }
         }
     }
 }

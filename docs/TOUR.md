@@ -5,7 +5,7 @@ synced) with a coach card on top. Each step ticks itself off once the practice p
 
 - Opens by itself **once after install**; after an update that added steps it shows only those as
   **"What's new"**; otherwise never by itself.
-- Replay: Settings → Replay the Tour, the ••• menu on iPhone, Help → Serena Tour on the Mac.
+- Replay: Einstellungen → Serena-Tour, the ••• menu on iPhone, Hilfe → Serena-Tour on the Mac.
 - While it is open, Mac menu commands (⌘N …) act on the practice page.
 
 ## Steps

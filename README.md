@@ -17,7 +17,7 @@ copies it and renames everything.
 - **Import & export** – your own CSV directly, the AI import (copy a prompt → any AI writes the CSV →
   preview → import, safe to repeat) and a CSV export. Format: [docs/IMPORT.md](docs/IMPORT.md).
 - **Interactive tour** – runs on a practice page, steps tick themselves off, opens once after install,
-  later only "What's new"; replay from Settings and Help → Serena Tour. See [docs/TOUR.md](docs/TOUR.md).
+  later only "What's new"; replay from Einstellungen → Serena-Tour and, on the Mac, Hilfe → Serena-Tour. See [docs/TOUR.md](docs/TOUR.md).
 - **TipKit hints**, **in-app log with "Copy log"**, **Settings** with iCloud sync status and
   "Where your data lives".
 - **iPhone/iPad**: tab bar (sidebar on iPad) with a bottom accessory. **Mac**: split view, menu

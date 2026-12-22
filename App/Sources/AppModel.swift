@@ -104,6 +104,8 @@ final class AppModel {
         guard !isSandbox else { return }
         applyLaunchOptions()
         if !launch.isDemo { store.purgeExpired() }
+        // Health observers right away: a background launch by HealthKit may never show a window.
+        analysis.start()
     }
 
     var store: SerenaStore { SerenaStore(context: container.mainContext) }
@@ -153,28 +155,28 @@ final class AppModel {
 
     // MARK: The night
 
-    /// "Going to bed": starts the night, offers Night sounds, sets the alarm.
+    /// "Ins Bett" (going to bed): starts the night, offers Night sounds, sets the alarm.
     func goingToBed() {
         let night = store.goingToBed()
         alarms.reschedule()
         if settings.value.recordSnoring, recorder.canRecord {
             Task { await recorder.start(wakeDay: night.wakeDay) }
         }
-        toasts.show("Good night", symbol: "moon.zzz.fill") { [weak self] in
+        toasts.show("Gute Nacht", symbol: "moon.zzz.fill") { [weak self] in
             guard let self else { return }
             Task { await self.recorder.stop() }
             self.store.cancelOpenNight(night)
         }
     }
 
-    /// "I'm up": ends the night and opens the morning check-in.
+    /// "Ich bin wach" (I'm up): ends the night and opens the morning check-in.
     func wakeUp() {
         guard let night = store.wakeUp() else { return }
         Task { await recorder.stop() }
         if settings.value.morningCheckIn {
             sheet = .checkIn(night.wakeDay)
         } else {
-            toasts.show("Good morning", symbol: "sun.max.fill")
+            toasts.show("Guten Morgen", symbol: "sun.max.fill")
         }
     }
 
@@ -189,7 +191,7 @@ final class AppModel {
         tour = TourRequest(steps: steps)
     }
 
-    /// Replay from Settings → Serena Tour. A sheet has to close first.
+    /// Replay from Settings → Serena-Tour. A sheet has to close first.
     func startTour() {
         guard sheet != nil else {
             tour = TourRequest(steps: SerenaTour.catalog.allSteps)
