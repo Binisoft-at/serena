@@ -32,6 +32,8 @@ public enum VitalKind: String, Codable, CaseIterable, Sendable {
     case breathingDisturbances
     /// Apple's daily resting heart rate (estimated from the day's sedentary readings).
     case restingHeartRate
+    /// Hourly average heart rate (statistics per hour) – gives the daytime reference for the dip.
+    case heartRateHourly
 }
 
 /// Builds a night's `NightVitals` from raw readings.
@@ -107,7 +109,20 @@ public enum NightVitalsBuilder {
                                                      samples: sortedSamples, allNights: allNights)
         vitals.restingHeartRate = sortedSamples[.restingHeartRate]?
             .last { clock.day($0.start) == night.wakeDay && $0.value > 20 && $0.value < 200 }?.value
+        vitals.daytimeHeartRate = daytimeHeartRate(hourly: sortedSamples[.heartRateHourly] ?? [],
+                                                   day: clock.day(night.wakeDay, adding: -1), clock: clock)
         return vitals
+    }
+
+    /// The day's typical heart rate: the median of the hourly averages between 10:00 and 20:00 (at least
+    /// four hours) – the median keeps a workout hour from inflating it.
+    public static func daytimeHeartRate(hourly: [TimedValue], day: String, clock: DayClock) -> Double? {
+        guard let from = clock.date(day: day, minutes: 10 * 60), let to = clock.date(day: day, minutes: 20 * 60) else {
+            return nil
+        }
+        let values = hourly.filter { $0.start >= from && $0.start < to && $0.value > 30 && $0.value < 220 }.map(\.value)
+        guard values.count >= 4 else { return nil }
+        return median(values)
     }
 
     /// The asleep segments of a night, touching ones joined.

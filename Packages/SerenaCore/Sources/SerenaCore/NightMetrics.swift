@@ -19,10 +19,13 @@ public struct NightVitals: Codable, Equatable, Sendable {
     public var wristTemperature: Double?
     /// Breathing disturbances per hour (Apple's sleep apnea feature).
     public var breathingDisturbances: Double?
+    /// Typical daytime heart rate of the day before (median of hourly averages, 10:00–20:00) – the
+    /// reference for the overnight heart-rate dip.
+    public var daytimeHeartRate: Double?
 
     public init(heartRate: Double? = nil, heartRateMin: Double? = nil, restingHeartRate: Double? = nil, hrv: Double? = nil,
                 respiratoryRate: Double? = nil, oxygen: Double? = nil, oxygenMin: Double? = nil,
-                wristTemperature: Double? = nil, breathingDisturbances: Double? = nil) {
+                wristTemperature: Double? = nil, breathingDisturbances: Double? = nil, daytimeHeartRate: Double? = nil) {
         self.heartRate = heartRate
         self.heartRateMin = heartRateMin
         self.restingHeartRate = restingHeartRate
@@ -32,9 +35,18 @@ public struct NightVitals: Codable, Equatable, Sendable {
         self.oxygenMin = oxygenMin
         self.wristTemperature = wristTemperature
         self.breathingDisturbances = breathingDisturbances
+        self.daytimeHeartRate = daytimeHeartRate
     }
 
     public var isEmpty: Bool { self == NightVitals() }
+
+    /// How far the heart rate drops while asleep compared with the day (0.18 = 18 %). A healthy night
+    /// dips roughly 10–25 %; a small dip goes with late meals, alcohol, late training or illness
+    /// (nocturnal heart-rate dipping, e.g. Cuspidi et al. 2008 for the blood-pressure analogue).
+    public var heartRateDip: Double? {
+        guard let night = heartRate, let day = daytimeHeartRate, day > 0, night > 0 else { return nil }
+        return 1 - night / day
+    }
 }
 
 /// The standard per-night figures.

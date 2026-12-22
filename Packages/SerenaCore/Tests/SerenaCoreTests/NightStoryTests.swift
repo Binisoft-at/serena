@@ -1,0 +1,132 @@
+import Foundation
+import Testing
+@testable import SerenaCore
+
+private let nsClock = DayClock(timeZone: TimeZone(identifier: "Europe/Vienna")!)
+private let nsWatch = SleepSource(id: "watch", name: "Apple Watch", kind: .appleWatch)
+
+/// A staged night: `asleepHours` asleep ending at 06:45 on `day`, `awakenings` 6-minute awakenings,
+/// `deepShare` of the asleep time deep and 22 % REM.
+private func nsNight(_ day: String, asleepHours: Double = 7.5, awakenings: Int = 1, deepShare: Double = 0.18,
+                     onset: String? = nil) -> HealthNight {
+    let end = nsClock.date(day: day, minutes: 6 * 60 + 45)!
+    let asleep = asleepHours * 3600
+    let awake = Double(awakenings) * 360
+    var start = end.addingTimeInterval(-(asleep + awake))
+    if let onset, let minutes = ClockMinutes.parse(onset) {
+        start = nsClock.date(day: nsClock.day(day, adding: minutes >= 12 * 60 ? -1 : 0), minutes: minutes)!
+    }
+    let total = end.timeIntervalSince(start) - awake
+    let pieces = awakenings + 1
+    let piece = total / Double(pieces)
+    var segments: [StageSegment] = []
+    var cursor = start
+    for index in 0..<pieces {
+        let deep = piece * deepShare, rem = piece * 0.22
+        segments.append(StageSegment(start: cursor, end: cursor + deep, stage: .deep))
+        segments.append(StageSegment(start: cursor + deep, end: cursor + piece - rem, stage: .core))
+        segments.append(StageSegment(start: cursor + piece - rem, end: cursor + piece, stage: .rem))
+        cursor += piece
+        if index < awakenings {
+            segments.append(StageSegment(start: cursor, end: cursor + 360, stage: .awake))
+            cursor += 360
+        }
+    }
+    return HealthNight(wakeDay: day, source: nsWatch, segments: segments)
+}
+
+private func nsAnalysis(_ nights: [HealthNight], vitals: [String: NightVitals] = [:], logs: [NightLog] = [],
+                        today: String) -> SleepAnalysis {
+    DayAnalysis.run(AnalysisInput(nights: nights, vitals: vitals, logs: logs, clock: nsClock,
+                                  now: nsClock.date(day: today, minutes: 9 * 60)!))
+}
+
+@Suite("Night story and ratings")
+struct NightStoryTests {
+    @Test func heartRateDipNeedsTheDaytimeRate() {
+        var vitals = NightVitals(heartRate: 50)
+        #expect(vitals.heartRateDip == nil)
+        vitals.daytimeHeartRate = 62.5
+        #expect(abs((vitals.heartRateDip ?? 0) - 0.2) < 0.0001)
+        let hourly = (8..<22).map { hour in
+            TimedValue(start: nsClock.date(day: "2026-11-21", minutes: hour * 60)!, value: hour == 18 ? 140 : 70)
+        }
+        #expect(NightVitalsBuilder.daytimeHeartRate(hourly: hourly, day: "2026-11-21", clock: nsClock) == 70)
+        #expect(NightVitalsBuilder.daytimeHeartRate(hourly: Array(hourly.prefix(4)), day: "2026-11-21", clock: nsClock) == nil)
+    }
+
+    @Test func ratingsCoverEveryMeasuredAspect() throws {
+        let days = (0..<10).map { nsClock.day("2026-11-13", adding: $0) }
+        let vitals = ["2026-11-22": NightVitals(heartRate: 52, daytimeHeartRate: 66)]
+        let analysis = nsAnalysis(days.map { nsNight($0) }, vitals: vitals, today: "2026-11-22")
+        let night = try #require(analysis.nights["2026-11-22"])
+        let ratings = NightRatings.rate(night, history: Array(analysis.nights.values))
+        let factors = Set(ratings.map(\.factor))
+        #expect(factors.isSuperset(of: [.timeAsleep, .heartRateDip, .rem, .deep, .efficiency, .continuity]))
+        #expect(ratings.first { $0.factor == .heartRateDip }?.rating == .excellent)
+        #expect(ratings.first { $0.factor == .timeAsleep }?.typicalText != nil)
+        #expect(Rating(score: 86) == .excellent)
+        #expect(Rating(score: 50) == .fair)
+        #expect(Rating(score: 49.9) == .poor)
+        #expect(NightRatings.dipScore(0.03) < NightRatings.dipScore(0.15))
+    }
+
+    @Test func standoutNightAfterAWeekOfOrdinaryOnes() throws {
+        let days = (0..<8).map { nsClock.day("2026-11-14", adding: $0) }
+        var nights = days.dropLast().map { nsNight($0, asleepHours: 6.6, awakenings: 3, deepShare: 0.12) }
+        nights.append(nsNight("2026-11-21", asleepHours: 8.2, awakenings: 0, deepShare: 0.24))
+        let analysis = nsAnalysis(nights, today: "2026-11-21")
+        let night = try #require(analysis.nights["2026-11-21"])
+        let story = NightStory.write(for: night, history: Array(analysis.nights.values), clock: nsClock)
+        #expect(story.mood == .great)
+        #expect(story.headline == "A standout night" || story.headline.contains("strong"))
+        #expect(story.body.contains("up"))
+        #expect(story.body.contains("Deep sleep stood out"))
+    }
+
+    @Test func shortBrokenNightIsCalledThat() throws {
+        let days = (0..<8).map { nsClock.day("2026-11-14", adding: $0) }
+        var nights = days.dropLast().map { nsNight($0, asleepHours: 7.8, awakenings: 1) }
+        nights.append(nsNight("2026-11-21", asleepHours: 5.5, awakenings: 7))
+        let log = NightLog(wakeDay: "2026-11-21", tags: ["alcohol"], origin: .tapped)
+        let analysis = nsAnalysis(nights, logs: [log], today: "2026-11-21")
+        let night = try #require(analysis.nights["2026-11-21"])
+        let story = NightStory.write(for: night, history: Array(analysis.nights.values),
+                                     context: NightStory.Context(log: log, exerciseMinutes: 60), clock: nsClock)
+        #expect(story.headline == "Short night, broken sleep")
+        #expect(story.mood == .tough)
+        #expect(story.body.contains("short of"))
+        #expect(story.body.contains("7 times"))
+        #expect(story.body.contains("alcohol"))
+        #expect(story.body.contains("training"))
+    }
+
+    @Test func debtClosesTheStoryWithTonightsLightsOut() throws {
+        let days = (0..<6).map { nsClock.day("2026-11-16", adding: $0) }
+        let nights = days.map { nsNight($0, asleepHours: 6) }
+        let analysis = nsAnalysis(nights, today: "2026-11-21")
+        let night = try #require(analysis.nights["2026-11-21"])
+        let lightsOut = nsClock.date(day: "2026-11-21", minutes: 22 * 60 + 30)!
+        let story = NightStory.write(for: night, history: Array(analysis.nights.values),
+                                     context: NightStory.Context(tonightLightsOut: lightsOut), clock: nsClock)
+        #expect(story.body.contains("sleep bank"))
+        #expect(story.body.contains("22:30"))
+    }
+
+    @Test func typicalRangeIsTheMiddleHalf() throws {
+        let range = try #require(TypicalRange.of([1, 2, 3, 4, 5, 6, 7, 8, 9]))
+        #expect(range == 3...7)
+        #expect(TypicalRange.of([1, 2, 3]) == nil)
+    }
+
+    @Test func formatsLikePeopleSayIt() {
+        #expect(SerenaFormat.duration(477) == "7 h 57 min")
+        #expect(SerenaFormat.short(477) == "7h 57m")
+        #expect(SerenaFormat.clockDuration(seconds: 16_463) == "4:34:23")
+        #expect(SerenaFormat.signedDuration(-66) == "−1 h 6 min")
+        #expect(SerenaFormat.clock(-66) == "22:54")
+        #expect(SerenaFormat.percent(0.917) == "92 %")
+        #expect(SerenaFormat.dayTitle("2026-11-22", clock: nsClock) == "Sun 22 Nov")
+        #expect(SerenaFormat.relativeDay("2026-11-21", today: "2026-11-22", clock: nsClock) == "Yesterday")
+    }
+}
