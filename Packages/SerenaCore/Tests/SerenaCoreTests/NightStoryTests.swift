@@ -270,3 +270,27 @@ struct TourCatalogTests {
         #expect(SerenaTour.catalog.allSteps.count == 11)
     }
 }
+
+@Suite("Impact board")
+struct ImpactBoardTests {
+    @Test func demoNightsShowImpactsAndLockedTags() throws {
+        let records = DemoSleep.records(endingOn: "2026-11-22", clock: nsClock)
+        let logs = DemoSleep.logs(endingOn: "2026-11-22", clock: nsClock)
+        let now = nsClock.date(day: "2026-11-22", minutes: 9 * 60)!
+        let analysis = DayAnalysis.run(HealthDayRecord.input(records, logs: logs, settings: SerenaSettings(), clock: nsClock, now: now))
+        let board = SleepInsights.board(analysis, records: records, logs: logs, settings: SerenaSettings(), clock: nsClock)
+        #expect(board.nights >= 40)
+        #expect(!(board.confirmed + board.hints).isEmpty)
+        let all = board.confirmed + board.hints
+        #expect(all.allSatisfy { $0.withCount >= 5 && $0.withoutCount >= 5 })
+        if let alcohol = all.first(where: { $0.factor.id.contains("alcohol") }) {
+            #expect(alcohol.impactPercent < 0)
+            #expect(alcohol.impactText.hasPrefix("−"))
+        }
+        let report = SleepInsights.report(analysis, records: records, logs: logs, settings: SerenaSettings(), clock: nsClock,
+                                          today: "2026-11-22")
+        #expect(report.nights >= 40)
+        let row = ImpactRow(factor: InsightFactor.tag("reading"), impactPercent: 4.4, withCount: 6, withoutCount: 9, confidence: nil)
+        #expect(row.impactText == "+4 %")
+    }
+}

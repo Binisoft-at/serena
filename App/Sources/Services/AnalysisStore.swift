@@ -51,6 +51,8 @@ final class AnalysisStore {
     @ObservationIgnored let health: HealthSource?
     @ObservationIgnored private var stories: [String: NightStory] = [:]
     @ObservationIgnored private var ratingCache: [String: [RatedFactor]] = [:]
+    @ObservationIgnored private var boardCache: ImpactBoard?
+    @ObservationIgnored private var reportCache: InsightReport?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var recomputeTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
@@ -167,6 +169,26 @@ final class AnalysisStore {
         return SleepTrends.summary(metric, analysis: analysis, from: from, to: to, clock: clock)
     }
 
+    /// "What changes your sleep": confirmed effects, early hints and locked behaviours.
+    var impactBoard: ImpactBoard? {
+        if let boardCache { return boardCache }
+        guard let analysis else { return nil }
+        let board = SleepInsights.board(analysis, records: Array(records.values), logs: Array(logs.values),
+                                        settings: settings.value, clock: clock)
+        boardCache = board
+        return board
+    }
+
+    /// The full insights report (weekday pattern, streaks, best nights, factor effects).
+    var insightReport: InsightReport? {
+        if let reportCache { return reportCache }
+        guard let analysis else { return nil }
+        let report = SleepInsights.report(analysis, records: Array(records.values), logs: Array(logs.values),
+                                          settings: settings.value, clock: clock, today: clock.day(Date()))
+        reportCache = report
+        return report
+    }
+
     /// The brief for widgets and the watch.
     var brief: SerenaBrief {
         let openNight = logs.values.first { $0.wokeAt == nil && $0.inBedAt != nil }
@@ -197,6 +219,8 @@ final class AnalysisStore {
         analysis = DayAnalysis.run(input)
         stories = [:]
         ratingCache = [:]
+        boardCache = nil
+        reportCache = nil
         revision += 1
         let brief = self.brief
         WidgetBridge.publish(brief)

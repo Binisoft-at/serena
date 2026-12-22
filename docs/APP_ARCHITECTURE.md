@@ -70,7 +70,7 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
   in the tab's `NavigationStack`).
 - `SettingsStore` (`value`, `update(_:)`, `adopt(_:)`), `SerenaStore`, `AnalysisStore` (`analysis`,
   `days`, `latest`, `night(_:)`, `record(_:)`, `log(_:)`, `story(_:)`, `ratings(_:)`,
-  `trendCards(_:metrics:)`, `trendSummary(_:from:to:)`, `brief`, `connectHealth()`,
+  `trendCards(_:metrics:)`, `trendSummary(_:from:to:)`, `impactBoard`, `insightReport`, `brief`, `connectHealth()`,
   `refresh(days:)`, `healthAsked`, `isRefreshing`, `revision`).
 - Design system `Shared/Theme/SerenaTheme.swift`: `Palette`, `NightSky`, `serenaCard()`,
   `serenaScreen()`, `CaptionLabel`, `ValueText`, `SectionTitle`, `ScoreRing`, `ScoreDial`,

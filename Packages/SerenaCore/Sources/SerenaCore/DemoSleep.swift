@@ -154,8 +154,21 @@ public enum DemoSleep {
             naps.append(Nap(day: evening, start: start, end: start.addingTimeInterval(26 * 60), asleepMinutes: 22,
                             source: watch.name))
         }
+        let lateCaffeine = plan.tags.contains("caffeine_late")
+        let factors = DayFactors(
+            day: evening,
+            caffeineMg: lateCaffeine ? 190 : 95,
+            lastCaffeineAt: clock.date(day: evening, minutes: lateCaffeine ? 16 * 60 + 40 : 9 * 60 + 15),
+            alcoholDrinks: alcohol ? 2 : 0,
+            exerciseMinutes: plan.exercise,
+            activeEnergyKcal: 300 + plan.exercise * 8,
+            lastWorkoutEnd: plan.exercise > 0 ? clock.date(day: evening, minutes: plan.tags.contains("late_workout") ? 20 * 60 + 30 : 18 * 60) : nil,
+            steps: Double(5200 + random.int(8000)),
+            daylightMinutes: Double(15 + random.int(100)),
+            mindfulMinutes: plan.tags.contains("meditated") ? 10 : 0,
+            napMinutes: naps.isEmpty ? 0 : 22)
         return HealthDayRecord(wakeDay: wakeDay, night: night, naps: naps, vitals: vitals, strain: strain, series: series,
-                               exerciseMinutes: plan.exercise, updatedAt: plan.wake)
+                               exerciseMinutes: plan.exercise, factors: factors, updatedAt: plan.wake)
     }
 }
 

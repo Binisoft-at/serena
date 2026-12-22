@@ -66,13 +66,16 @@ public struct HealthDayRecord: Codable, Equatable, Sendable, Identifiable {
     public var series: NightSeries?
     /// Exercise minutes of the day before, for the night story.
     public var exerciseMinutes: Double?
+    /// What Health knows about the day before (caffeine, alcohol, training, steps, daylight, mindful
+    /// minutes) – the "with / without" side of the insights.
+    public var factors: DayFactors?
     public var updatedAt: Date
 
     public var id: String { wakeDay }
 
     public init(wakeDay: String, night: HealthNight? = nil, naps: [Nap] = [], vitals: NightVitals? = nil,
                 strain: DayStrain? = nil, series: NightSeries? = nil, exerciseMinutes: Double? = nil,
-                updatedAt: Date = Date()) {
+                factors: DayFactors? = nil, updatedAt: Date = Date()) {
         self.wakeDay = wakeDay
         self.night = night
         self.naps = naps
@@ -80,11 +83,12 @@ public struct HealthDayRecord: Codable, Equatable, Sendable, Identifiable {
         self.strain = strain
         self.series = series
         self.exerciseMinutes = exerciseMinutes
+        self.factors = factors
         self.updatedAt = updatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case wakeDay, night, naps, vitals, strain, series, exerciseMinutes, updatedAt
+        case wakeDay, night, naps, vitals, strain, series, exerciseMinutes, factors, updatedAt
     }
 
     /// Lenient: a cache written by another version decodes with what it has.
@@ -97,6 +101,7 @@ public struct HealthDayRecord: Codable, Equatable, Sendable, Identifiable {
         strain = try? c.decodeIfPresent(DayStrain.self, forKey: .strain)
         series = try? c.decodeIfPresent(NightSeries.self, forKey: .series)
         exerciseMinutes = try? c.decodeIfPresent(Double.self, forKey: .exerciseMinutes)
+        factors = try? c.decodeIfPresent(DayFactors.self, forKey: .factors)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? Date(timeIntervalSince1970: 0)
     }
 
