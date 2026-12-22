@@ -95,7 +95,8 @@ jobs:
   upload:
     name: 2–5. Archive, check, upload
     needs: [prune-certificates, schema-check]
-    runs-on: macos-26
+    # Repository variable MAC_RUNNER overrides the runner (default macos-15-intel with Xcode 26 while the macos-26 arm64 pool keeps dropping jobs; set it to macos-26 to switch back).
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-15-intel' }}
     timeout-minutes: 90
     concurrency:
       group: testflight-upload
