@@ -129,4 +129,64 @@ struct NightStoryTests {
         #expect(SerenaFormat.dayTitle("2026-11-22", clock: nsClock) == "Sun 22 Nov")
         #expect(SerenaFormat.relativeDay("2026-11-21", today: "2026-11-22", clock: nsClock) == "Yesterday")
     }
+
+    @Test func trendCardsCompareWithTheTypicalRange() throws {
+        let days = (0..<12).map { nsClock.day("2026-11-10", adding: $0) }
+        var nights = days.dropLast().map { nsNight($0, asleepHours: 7.3, deepShare: 0.15) }
+        nights.append(nsNight("2026-11-21", asleepHours: 8.6, deepShare: 0.24))
+        let analysis = nsAnalysis(nights, today: "2026-11-21")
+        let cards = SleepTrends.cards(analysis, clock: nsClock)
+        let asleep = try #require(cards.first { $0.metric == .timeAsleep })
+        #expect(asleep.status == .aboveNormal)
+        #expect(asleep.tone == .good)
+        #expect(asleep.band != nil)
+        #expect(asleep.samples.count == 12)
+        #expect(asleep.samples.last?.day == "2026-11-21")
+        #expect(asleep.valueText == "8 h 36 min")
+        let deep = try #require(cards.first { $0.metric == .deep })
+        #expect(deep.status == .aboveNormal)
+        let wake = try #require(cards.first { $0.metric == .wakeTime })
+        #expect(wake.status == .normal)
+        #expect(wake.valueText == "06:45")
+        let hr = try #require(cards.first { $0.metric == .sleepingHeartRate })
+        #expect(hr.status == .noData)
+    }
+
+    @Test func fewNightsMeanTheRangeIsStillBeingLearned() throws {
+        let nights = (0..<3).map { nsNight(nsClock.day("2026-11-19", adding: $0)) }
+        let analysis = nsAnalysis(nights, today: "2026-11-21")
+        let card = SleepTrends.card(.timeAsleep, analysis: analysis, day: "2026-11-21", clock: nsClock)
+        #expect(card.status == .calibrating)
+        #expect(card.nightsToBand == 3)
+    }
+
+    @Test func sleepBankShowsDebtAndBalance() throws {
+        let short = (0..<6).map { nsNight(nsClock.day("2026-11-16", adding: $0), asleepHours: 6) }
+        let debtCard = SleepTrends.card(.sleepBank, analysis: nsAnalysis(short, today: "2026-11-21"), day: "2026-11-21", clock: nsClock)
+        #expect(debtCard.status == .debt)
+        #expect((debtCard.value ?? 0) < -60)
+        #expect(debtCard.valueText.hasPrefix("−"))
+        let long = (0..<6).map { nsNight(nsClock.day("2026-11-16", adding: $0), asleepHours: 9) }
+        let creditCard = SleepTrends.card(.sleepBank, analysis: nsAnalysis(long, today: "2026-11-21"), day: "2026-11-21", clock: nsClock)
+        #expect(creditCard.status == .surplus)
+        #expect(creditCard.tone == .good)
+    }
+
+    @Test func bedtimeBandWorksAcrossMidnight() throws {
+        let days = (0..<10).map { nsClock.day("2026-11-12", adding: $0) }
+        var nights = days.dropLast().enumerated().map { index, day in
+            nsNight(day, onset: index.isMultiple(of: 2) ? "23:40" : "00:20")
+        }
+        nights.append(nsNight("2026-11-21", onset: "01:50"))
+        let analysis = nsAnalysis(nights, today: "2026-11-21")
+        let card = SleepTrends.card(.bedtime, analysis: analysis, day: "2026-11-21", clock: nsClock)
+        #expect(card.status == .later)
+        #expect(card.valueText == "01:50")
+        let band = try #require(card.band)
+        #expect(band.lowerBound < band.upperBound)
+        let summary = SleepTrends.summary(.timeAsleep, analysis: analysis, from: "2026-11-12", to: "2026-11-21", clock: nsClock)
+        #expect(summary.samples.count == 10)
+        #expect(summary.best != nil && summary.worst != nil)
+    }
 }
+
