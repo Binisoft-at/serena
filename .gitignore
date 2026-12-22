@@ -32,3 +32,6 @@ Config/Local.xcconfig
 *.xls
 *.numbers
 private/
+
+# Claude Code session files
+.claude/worktrees/
