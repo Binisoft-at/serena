@@ -1,0 +1,27 @@
+type,key,title,wake_day,in_bed,asleep,woke,out_of_bed,awake_min,quality,energy,tags,habit,time,program,day,category,goal,days,start_day,bedtime,wake,shift_min,guide,kind,voice,ambience,duration_min,symbol,timing,steps,active,value,text
+setting,sleep_goal_min,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,465,
+setting,wake.weekdays,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,06:45,
+setting,bedtime.weekdays,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,22:45,
+setting,wake.weekend,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,07:30,
+setting,alarm.weekend,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,no,
+setting,smart_wake,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,yes,
+setting,smart_window_min,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,20,
+setting,alarm_devices,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,watch_with_phone_backup,
+setting,wind_down_min,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,45,
+setting,habits,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,wind_down|in_bed_on_time|morning_light|no_late_caffeine,
+routine,evening-journal,Evening journal,,,,,,,,,,,,,,,,,,,,,,,,,,book.closed,evening,Write three good things about today|Write tomorrow's first task|Lights off,yes,,
+routine,morning-stretch,Morning stretch,,,,,,,,,,,,,,,,,,,,,,,,,,figure.cooldown,morning,Open the curtains|Five slow stretches|A glass of water,yes,,
+program,steady-mornings-7,Steady mornings – 7 days,,,,,,,,,,,,,,sleep,Get up at the same time every day and feel awake sooner,7,2026-11-23,,,,,,,,,sunrise,,,,,"One week of the same wake-up time, morning light and an earlier, calmer evening."
+program_day,,Choose your time,,,,,,,,,,consistent_wake,,steady-mornings-7,1,,,,,,,,,,,,,,,Pick one wake-up time for all seven days|Set the alarm for it,,,"Your wake-up time is the anchor of your body clock. Choose one you can keep every day, also on the weekend."
+program_day,,Light first,,,,,,,,,,morning_light|consistent_wake,,steady-mornings-7,2,,,,,22:30,06:30,,,,,,,,,Outside for 15 minutes before 09:00|Breakfast by the window,,,"Daylight soon after waking tells your body the day has started.
+Tonight, try lights out at 22:30."
+program_day,,A little earlier,,,,,,,,,,no_late_caffeine|evening-journal,,steady-mornings-7,3,,,,,,,-15,lake-evening,,,,,,,Last coffee before 14:00|Listen to the lake story in bed,,,Move today's wake-up and tonight's bedtime 15 minutes earlier than your usual times.
+guide,lake-evening,An evening by the lake,,,,,,,,,,,,,,,,,,,,,,sleep_story,,ocean,4,,,,,,"Tonight we take a slow walk to a quiet lake. [pause 3s] The path is soft under your feet, and the air smells of pine. [pause 5s] Take a slow breath with me. [breathe in 4 out 6 x4] At the water, the evening light turns gold, and small waves touch the shore, one after another. [pause 10s] You sit down on a warm wooden bench. Nothing needs you now. [pause 20s] The sky grows darker, and the first stars appear above the trees. [pause 30s] You can stay here as long as you like, and let sleep come. [pause 30s] [fade out 20s]"
+night,,,2026-11-19,22:50,23:10,06:40,06:55,10,4,4,reading,,,,,,,,,,,,,,,,,,,,,,"Calm evening, read for half an hour."
+night,,,2026-11-20,23:40,00:20,06:45,,"12,5",2,2,stress|caffeine_late|late dinner,,,,,,,,,,,,,,,,,,,,,,"Coffee at 16:00, long day."
+night,,,2026-11-21,2026-11-20T23:15:00+01:00,2026-11-20T23:35:00+01:00,2026-11-21T07:50:00+01:00,2026-11-21T08:20:00+01:00,,5,4,,,,,,,,,,,,,,,,,,,,,,,
+night,,,2026-11-22,22:30,,07:05,,,4,3,alcohol,,,,,,,,,,,,,,,,,,,,,,One glass of wine with dinner.
+habit_check,,,2026-11-22,,,,,,,,,evening-journal,22:15,,,,,,,,,,,,,,,,,,,,
+habit_check,,,2026-11-22,,,,,,,,,morning_light,07:20,,,,,,,,,,,,,,,,,,,,
+habit_check,,,2026-11-21,,,,,,,,,wind_down,,,,,,,,,,,,,,,,,,,,,
+note,light-first,Light comes first,2026-11-22,,,,,,,,,,,,,tip,,,,,,,,,,,,,,,,,"On grey days, step outside anyway: daylight outdoors is many times brighter than a lit room and still sets your body clock."
