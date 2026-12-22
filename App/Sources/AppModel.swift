@@ -17,7 +17,6 @@ enum AppSheet: Identifiable {
     case checkIn(String)
     /// Edit a night's times by hand (nil: a new night).
     case editNight(String?)
-    case logNap
     /// The night detail (score, contributors, stages, vitals) for a wake day.
     case nightDetail(String)
     /// A trend's detail, for the night of a wake day (nil: latest).
@@ -40,7 +39,6 @@ enum AppSheet: Identifiable {
         case .alarms: "alarms"
         case .checkIn(let day): "check-in-" + day
         case .editNight(let day): "edit-night-" + (day ?? "new")
-        case .logNap: "log-nap"
         case .nightDetail(let day): "night-" + day
         case .trend(let metric, let day): "trend-" + metric.rawValue + "-" + (day ?? "latest")
         case .insights: "insights"

@@ -61,7 +61,7 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
 - `AppSheet` cases and the view each opens (each sheet view has its own `NavigationStack` and a
   Done/Cancel button): `.create` SerenaCreateSheet, `.settings` `SettingsView()`, `.alarms`
   `AlarmsView()`, `.checkIn(day)` `CheckInView(wakeDay:)`, `.editNight(day?)`
-  `NightEditorView(wakeDay:)`, `.logNap` `NapEditorView()`, `.nightDetail(day)`
+  `NightEditorView(wakeDay:)`, `.nightDetail(day)`
   `NightDetailView(wakeDay:)`, `.trend(metric, day?)` `TrendDetailView(metric:wakeDay:)`,
   `.insights` `InsightsView()`, `.sleepNeed(day?)` `SleepNeedView(wakeDay:)`, `.importData`
   `ImportView()`, `.aiPrompt` `AIPromptView()`, `.routineEditor(id?)` `RoutineEditorView(routineID:)`,

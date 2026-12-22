@@ -142,8 +142,6 @@ private struct SheetContent: View {
             CheckInView(wakeDay: day)
         case .editNight(let day):
             NightEditorView(wakeDay: day)
-        case .logNap:
-            NapEditorView()
         case .nightDetail(let day):
             NightDetailView(wakeDay: day)
         case .trend(let metric, let day):
@@ -190,10 +188,6 @@ struct SerenaCreateSheet: View {
             CreateOption(id: "night", title: "Log a night", subtitle: "Bedtime and wake-up by hand",
                          symbol: "moon.fill", tint: Palette.core) {
                 app.sheet = .editNight(nil)
-            },
-            CreateOption(id: "nap", title: "Log a nap", subtitle: "Naps count toward the next night",
-                         symbol: "powersleep", tint: Palette.rem) {
-                app.sheet = .logNap
             },
             CreateOption(id: "routine", title: "New routine", subtitle: "A habit of your own, with steps",
                          symbol: "checklist", tint: Palette.good, isFeatured: false) {
