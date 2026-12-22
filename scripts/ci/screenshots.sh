@@ -30,13 +30,44 @@ iphone() {
   [ -d "$app" ] || { echo "no iOS build at $app"; return 0; }
   local bundle udid
   bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
-  udid=$(xcrun simctl list devices available -j | python3 -c "
-import json, sys
+  # The app's deployment target is the SDK's major version: use a simulator on the newest iOS runtime and
+  # fetch that runtime when the runner image lacks it (an older runtime refuses to install the app).
+  local sdk
+  sdk=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo "")
+  if [ -n "$sdk" ] && ! xcrun simctl list runtimes | grep -q "iOS ${sdk%%.*}\."; then
+    xcrun simctl list runtimes || true
+    xcodebuild -downloadPlatform iOS || true
+  fi
+  udid=$(xcrun simctl list devices available -j | SDK_MAJOR="${sdk%%.*}" python3 -c "
+import json, os, re, sys
 devices = json.load(sys.stdin)['devices']
-phones = [d for runtime, items in devices.items() if 'iOS' in runtime for d in items if d['name'].startswith('iPhone')]
-phones.sort(key=lambda d: ('Pro' not in d['name'], 'Max' in d['name']))
+need = int(os.environ.get('SDK_MAJOR') or 0)
+def version(runtime):
+    m = re.search(r'iOS-(\d+)-(\d+)', runtime)
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+phones = [(version(runtime), d) for runtime, items in devices.items() if 'iOS' in runtime for d in items
+          if d['name'].startswith('iPhone') and version(runtime)[0] >= need]
+if phones:
+    newest = max(v for v, _ in phones)
+    phones = [d for v, d in phones if v == newest]
+    phones.sort(key=lambda d: ('Pro' not in d['name'], 'Max' in d['name']))
 print(phones[0]['udid'] if phones else '')")
+  if [ -z "$udid" ]; then
+    local runtime device
+    runtime=$(xcrun simctl list runtimes -j | python3 -c "
+import json, sys
+r = [x for x in json.load(sys.stdin)['runtimes'] if x.get('platform') == 'iOS' and x.get('isAvailable')]
+print(r[-1]['identifier'] if r else '')")
+    device=$(xcrun simctl list devicetypes -j | python3 -c "
+import json, sys
+t = [x for x in json.load(sys.stdin)['devicetypes'] if x.get('productFamily') == 'iPhone' and 'Pro' in x['name'] and 'Max' not in x['name']]
+print(t[-1]['identifier'] if t else '')")
+    if [ -n "$runtime" ] && [ -n "$device" ]; then
+      udid=$(xcrun simctl create "CI iPhone" "$device" "$runtime")
+    fi
+  fi
   [ -n "$udid" ] || { echo "no iPhone simulator"; return 0; }
+  echo "iPhone simulator: $udid ($(xcrun simctl list devices | grep "$udid" | head -1 | sed 's/^ *//'))"
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b
   # The keyboard's "slide to type" intro would cover the lower half of a screen with a text field.
