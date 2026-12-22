@@ -29,7 +29,7 @@ struct ThaliaFilesTests {
         var changed = try ThaliaExchangeWriter.sync(facts, source: ThaliaFeed.source, appFolder: folder, today: today,
                                                     now: at(now), timeZone: clock.timeZone)
         if input.settings.thaliaDeliver {
-            let refs = ThaliaFeed.refs(settings: input.settings, routines: input.routines)
+            let refs = ThaliaFeed.refs(settings: input.settings, routines: input.routines, programs: input.programs)
             if try ThaliaExchangeWriter.writeSource(refs: refs, app: ThaliaFeed.appName, appVersion: appVersion,
                                                     appFolder: folder, now: at(now), timeZone: clock.timeZone) {
                 changed = true
@@ -84,9 +84,11 @@ struct ThaliaFilesTests {
         return settings
     }
 
+    /// The fixture's night and wind-down, without the extras (Thalia's v18 fixture knows the four metrics only).
     func fixtureInput() -> ThaliaFeed.Input {
         let windDown = HabitCheck(habit: "wind_down", wakeDay: "2026-11-22", doneAt: at("2026-11-21T22:40:00+01:00"))
-        return ThaliaFeed.Input(nights: [fixtureNight()], checks: [windDown], routines: [], settings: goalSettings())
+        return ThaliaFeed.Input(nights: [fixtureNight()], checks: [windDown], routines: [], settings: goalSettings(),
+                                extras: [])
     }
 
     // 5. Every test file of the Auftrag reads, and Serena's own files for the same night are the fixture files.
@@ -123,6 +125,9 @@ struct ThaliaFilesTests {
         #expect(try dayFile(folder, "2026-11-22") == expectedDay)
         let expectedSource = try ExchangeReader.source(fixture("Serena/exchange/source.json")).get()
         #expect(try source(folder) == expectedSource)
+        // Byte for byte: the fixtures in the exchange's own form (compact, keys sorted) are Serena's files.
+        #expect(try Data(contentsOf: dayURL(folder, "2026-11-22")) == expectedDay.encoded())
+        #expect(try Data(contentsOf: sourceURL(folder)) == BinisoftExchange.encode(expectedSource))
 
         // The same form: compact, keys sorted, numbers as JSON numbers, slashes not escaped.
         let text = try String(decoding: Data(contentsOf: dayURL(folder, "2026-11-22")), as: UTF8.self)
@@ -312,7 +317,7 @@ struct ThaliaFilesTests {
                       HabitCheck(habit: routine.ref, wakeDay: "2026-11-22", doneAt: at("2026-11-21T22:10:00+01:00")),
                       HabitCheck(habit: "morning_light", wakeDay: "2026-11-22", doneAt: at("2026-11-22T07:30:00+01:00"))]
         func input() -> ThaliaFeed.Input {
-            ThaliaFeed.Input(nights: [fixtureNight()], checks: checks, routines: [routine], settings: settings)
+            ThaliaFeed.Input(nights: [fixtureNight()], checks: checks, routines: [routine], settings: settings, extras: [])
         }
         func habits() throws -> [String] {
             try (dayFile(folder, "2026-11-22")?.facts ?? []).filter { $0.kind == ExchangeKind.habitDone.rawValue }.map(\.ref)
