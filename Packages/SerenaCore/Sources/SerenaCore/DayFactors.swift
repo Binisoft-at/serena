@@ -76,27 +76,27 @@ public struct DayFactors: Codable, Equatable, Sendable, Identifiable {
     /// Caffeine less than 8 h before `bedtime`, or the diary says "Caffeine after 2 pm".
     public func lateCaffeine(bedtime: Int, clock: DayClock) -> Bool {
         if tags.contains("caffeine_late") { return true }
-        guard let last = lastCaffeineAt, (caffeineMg ?? 1) > 0, let bed = bedtimeDate(bedtime, clock: clock) else {
+        guard let last = lastCaffeineAt, (value(.caffeineMg) ?? 1) > 0, let bed = bedtimeDate(bedtime, clock: clock) else {
             return false
         }
         return last >= bed.addingTimeInterval(-Self.lateCaffeineHours * 3600)
     }
 
     /// At least one drink logged, or the "Alcohol" tag.
-    public var hadAlcohol: Bool { (alcoholDrinks ?? 0) >= 1 || tags.contains("alcohol") }
+    public var hadAlcohol: Bool { (value(.alcoholDrinks) ?? 0) >= 1 || tags.contains("alcohol") }
 
     /// A daytime nap of at least 10 minutes, or the "Napped during the day" tag.
-    public var napped: Bool { (napMinutes ?? 0) >= 10 || tags.contains("nap") }
+    public var napped: Bool { (value(.napMinutes) ?? 0) >= 10 || tags.contains("nap") }
 
     /// Some mindful minutes, or the "Meditated / breathing" tag.
-    public var meditated: Bool { (mindfulMinutes ?? 0) >= 1 || tags.contains("meditated") }
+    public var meditated: Bool { (value(.mindfulMinutes) ?? 0) >= 1 || tags.contains("meditated") }
 
     /// Any workout or exercise minutes today.
-    public var workedOut: Bool { lastWorkoutEnd != nil || (exerciseMinutes ?? 0) >= 10 }
+    public var workedOut: Bool { lastWorkoutEnd != nil || (value(.exerciseMinutes) ?? 0) >= 10 }
 
-    /// The value of a measured quantity (nil = unknown).
+    /// The value of a measured quantity (nil = unknown; NaN, infinite and negative amounts count as unknown).
     public func value(_ quantity: FactorQuantity) -> Double? {
-        switch quantity {
+        let raw: Double? = switch quantity {
         case .caffeineMg: caffeineMg
         case .alcoholDrinks: alcoholDrinks
         case .exerciseMinutes: exerciseMinutes
@@ -106,6 +106,7 @@ public struct DayFactors: Codable, Equatable, Sendable, Identifiable {
         case .mindfulMinutes: mindfulMinutes
         case .napMinutes: napMinutes
         }
+        return raw.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
     }
 
     /// A derived yes/no factor; `bedtime` is the usual bedtime of the night after this day.
@@ -135,10 +136,11 @@ public struct DayFactors: Codable, Equatable, Sendable, Identifiable {
     public static func factorDay(forWakeDay wakeDay: String, clock: DayClock) -> String { clock.day(wakeDay, adding: -1) }
 
     /// Fills `tags` from the diary: day D gets the tags of the night that ends on D+1 (copies merged).
-    /// Days that only have diary tags get an entry of their own. Result sorted by day.
+    /// Days that only have diary tags get an entry of their own. Result sorted by day. Nights without a
+    /// valid wake day are skipped.
     public static func withDiaryTags(_ factors: [DayFactors], nights: [NightLog], clock: DayClock) -> [DayFactors] {
         var byDay = Dictionary(factors.map { ($0.day, $0) }, uniquingKeysWith: { first, _ in first })
-        for (wakeDay, night) in NightFlow.byWakeDay(nights) where !night.tags.isEmpty {
+        for (wakeDay, night) in NightFlow.byWakeDay(nights) where !night.tags.isEmpty && BinisoftExchange.isDay(wakeDay) {
             let day = factorDay(forWakeDay: wakeDay, clock: clock)
             var entry = byDay[day] ?? DayFactors(day: day)
             entry.tags = Array(Set(entry.tags).union(night.tags)).sorted()
@@ -154,13 +156,34 @@ public struct DayFactors: Codable, Equatable, Sendable, Identifiable {
              daylightMinutes, mindfulMinutes, napMinutes, tags
     }
 
+    /// An amount written as text: "120.5" and "120,5" (decimal comma); "10,000", "10.000", "10 000" and
+    /// "1,234,567" (grouped thousands: digit groups of three after a first group of one to three digits
+    /// that isn't "0"); "1,234.5" and "1.234,5" (the last separator is the decimal one); "1.5e1". NaN,
+    /// infinite and negative amounts read as unknown.
+    static func amount(_ text: String) -> Double? {
+        var t = String(text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) })
+        let isSeparator: (Character) -> Bool = { $0 == "," || $0 == "." }
+        let kinds = Set(t.filter(isSeparator))
+        if kinds.count == 2, let last = t.lastIndex(where: isSeparator) {
+            let decimal = t[last]
+            t.removeAll { isSeparator($0) && $0 != decimal }
+            t = t.replacingOccurrences(of: String(decimal), with: ".")
+        } else if let separator = kinds.first {
+            let pieces = t.split(separator: separator, omittingEmptySubsequences: false)
+            let digits: (Substring) -> Bool = { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
+            let grouped = pieces.allSatisfy(digits) && pieces[0].count <= 3 && pieces[0] != "0"
+                && pieces.dropFirst().allSatisfy { $0.count == 3 }
+            t = grouped ? pieces.joined() : t.replacingOccurrences(of: String(separator), with: ".")
+        }
+        guard let value = Double(t), value.isFinite, value >= 0 else { return nil }
+        return value
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func number(_ key: CodingKeys) -> Double? {
-            if let value = try? c.decodeIfPresent(Double.self, forKey: key) { return value.isFinite ? value : nil }
-            if let text = try? c.decodeIfPresent(String.self, forKey: key) {
-                return Double(text.replacingOccurrences(of: ",", with: "."))
-            }
+            if let value = try? c.decodeIfPresent(Double.self, forKey: key) { return value.isFinite && value >= 0 ? value : nil }
+            if let text = try? c.decodeIfPresent(String.self, forKey: key) { return Self.amount(text) }
             return nil
         }
         day = (try? c.decodeIfPresent(String.self, forKey: .day)) ?? ""
@@ -179,8 +202,10 @@ public struct DayFactors: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// A measured day quantity that insights can split ("more than 100 mg caffeine").
-public enum FactorQuantity: String, Codable, CaseIterable, Sendable {
+public enum FactorQuantity: String, Codable, CaseIterable, Sendable, Identifiable {
     case caffeineMg, alcoholDrinks, exerciseMinutes, activeEnergyKcal, steps, daylightMinutes, mindfulMinutes, napMinutes
+
+    public var id: String { rawValue }
 
     public var title: String {
         switch self {
@@ -199,7 +224,8 @@ public enum FactorQuantity: String, Codable, CaseIterable, Sendable {
     public func formatted(_ value: Double) -> String {
         switch self {
         case .caffeineMg: "\(InsightText.number(value)) mg"
-        case .alcoholDrinks: value == 1 ? "1 drink" : "\(InsightText.number(value, decimals: 1)) drinks"
+        case .alcoholDrinks:
+            InsightText.number(value, decimals: 1) == "1" ? "1 drink" : "\(InsightText.number(value, decimals: 1)) drinks"
         case .exerciseMinutes, .daylightMinutes, .mindfulMinutes, .napMinutes: "\(InsightText.number(value)) min"
         case .activeEnergyKcal: "\(InsightText.number(value)) kcal"
         case .steps: "\(InsightText.number(value)) steps"
@@ -224,8 +250,10 @@ public enum FactorQuantity: String, Codable, CaseIterable, Sendable {
 }
 
 /// A derived yes/no factor of a day (measured or from the diary).
-public enum FactorFlag: String, Codable, CaseIterable, Sendable {
+public enum FactorFlag: String, Codable, CaseIterable, Sendable, Identifiable {
     case lateWorkout, lateCaffeine, alcohol, nap, meditation, workout
+
+    public var id: String { rawValue }
 
     public var title: String {
         switch self {
@@ -279,7 +307,7 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
     public var quality: Int?
     /// Morning energy, 1…5.
     public var energy: Int?
-    /// Sleep onset and final wake-up, minutes after midnight.
+    /// Sleep onset and final wake-up, minutes after midnight (0…1439; decoding wraps other values).
     public var bedtime: Int?
     public var wakeTime: Int?
     /// The night's diary tags (`NightTag` ids).
@@ -342,7 +370,9 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
             guard let value = (try? c.decodeIfPresent(Double.self, forKey: key)) ?? nil, value.isFinite else { return nil }
             return value
         }
-        func whole(_ key: CodingKeys) -> Int? { number(key).map { Int($0.rounded()) } }
+        // Clamped before the conversion: Int(1e300) would trap.
+        func whole(_ key: CodingKeys) -> Int? { number(key).map { Int(max(-1e9, min(1e9, $0)).rounded()) } }
+        func clock(_ key: CodingKeys) -> Int? { whole(key).map { (($0 % 1440) + 1440) % 1440 } }
         wakeDay = (try? c.decodeIfPresent(String.self, forKey: .wakeDay)) ?? ""
         sleepScore = number(.sleepScore)
         asleepMinutes = number(.asleepMinutes)
@@ -356,17 +386,19 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
         recovery = number(.recovery)
         quality = whole(.quality).flatMap { $0 > 0 ? min(5, $0) : nil }
         energy = whole(.energy).flatMap { $0 > 0 ? min(5, $0) : nil }
-        bedtime = whole(.bedtime)
-        wakeTime = whole(.wakeTime)
+        bedtime = clock(.bedtime)
+        wakeTime = clock(.wakeTime)
         tags = (try? c.decodeIfPresent([String].self, forKey: .tags)) ?? []
         source = (try? c.decodeIfPresent(String.self, forKey: .source)) ?? nil
     }
 }
 
 /// The per-night figures insights and trends work with.
-public enum OutcomeMetric: String, Codable, CaseIterable, Sendable {
+public enum OutcomeMetric: String, Codable, CaseIterable, Sendable, Identifiable {
     case sleepScore, asleepMinutes, latency, efficiency, deepShare, remShare, hrv, restingHR, sleepingHR, recovery, quality,
          energy
+
+    public var id: String { rawValue }
 
     public var title: String {
         switch self {
@@ -396,32 +428,41 @@ public enum OutcomeMetric: String, Codable, CaseIterable, Sendable {
     /// Lower is better for falling asleep and the heart rates; higher for everything else.
     public var higherIsBetter: Bool { self != .latency && self != .restingHR && self != .sleepingHR }
 
+    /// The night's value; nil when unknown or impossible (NaN, infinite, negative; HRV and heart rates
+    /// must be above 0; ratings outside 1…5), so one broken sample can't poison a mean or a test.
     public func value(in outcome: DayOutcome) -> Double? {
-        switch self {
+        let raw: Double? = switch self {
         case .sleepScore: outcome.sleepScore
         case .asleepMinutes: outcome.asleepMinutes
         case .latency: outcome.latencyMinutes
         case .efficiency: outcome.efficiency
         case .deepShare: outcome.deepShare
         case .remShare: outcome.remShare
-        case .hrv: outcome.hrv.flatMap { $0 > 0 ? $0 : nil }
+        case .hrv: outcome.hrv
         case .restingHR: outcome.restingHR
         case .sleepingHR: outcome.sleepingHR
         case .recovery: outcome.recovery
         case .quality: outcome.quality.map(Double.init)
         case .energy: outcome.energy.map(Double.init)
         }
+        guard let raw, raw.isFinite, raw >= 0 else { return nil }
+        switch self {
+        case .hrv, .restingHR, .sleepingHR: return raw > 0 ? raw : nil
+        case .quality, .energy: return (1...5).contains(raw) ? raw : nil
+        default: return raw
+        }
     }
 
-    /// A value for display: "7 h 12 min", "82", "14%", "48 ms", "3.8".
+    /// A value for display: "7 h 12 min", "82", "14%", "48 ms", "3.8" ("–" for NaN or infinity).
     public func formatted(_ value: Double) -> String {
-        switch self {
+        guard value.isFinite else { return "–" }
+        return switch self {
         case .asleepMinutes: InsightText.duration(value)
-        case .latency: "\(Int(value.rounded())) min"
-        case .sleepScore, .recovery: "\(Int(value.rounded()))"
-        case .efficiency, .deepShare, .remShare: "\(Int((value * 100).rounded()))%"
-        case .hrv: "\(Int(value.rounded())) ms"
-        case .restingHR, .sleepingHR: "\(Int(value.rounded())) bpm"
+        case .latency: "\(InsightText.whole(value)) min"
+        case .sleepScore, .recovery: "\(InsightText.whole(value))"
+        case .efficiency, .deepShare, .remShare: "\(InsightText.whole(value * 100))%"
+        case .hrv: "\(InsightText.whole(value)) ms"
+        case .restingHR, .sleepingHR: "\(InsightText.whole(value)) bpm"
         case .quality, .energy: InsightText.number(value, decimals: 1)
         }
     }

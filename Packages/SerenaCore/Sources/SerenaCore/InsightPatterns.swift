@@ -14,20 +14,29 @@ public struct InsightWeekdayPattern: Equatable, Sendable {
     /// Wake weekdays with the lowest and highest mean.
     public var lowest: Int
     public var highest: Int
+    /// One-way ANOVA across the weekdays (HRV on ln values): how likely differences this large are by
+    /// chance. nil = not tested (then only the size of the spread counts).
+    public var pValue: Double?
+
+    /// Largest `pValue` that still counts as a weekday pattern.
+    public static let maximumPValue = 0.05
 
     public init(metric: OutcomeMetric, averages: [Int: Double], counts: [Int: Int], overall: Double, lowest: Int,
-                highest: Int) {
+                highest: Int, pValue: Double? = nil) {
         self.metric = metric
         self.averages = averages
         self.counts = counts
         self.overall = overall
         self.lowest = lowest
         self.highest = highest
+        self.pValue = pValue
     }
 
-    /// People name a night after its evening: the night that ends on Monday is "Sunday night".
+    /// People name a night after its evening: the night that ends on Monday is "Sunday night" (any Int is
+    /// taken modulo 7, so 0 is Sunday morning too).
     public static func nightName(wakeWeekday: Int) -> String {
-        ScheduleDay.weekdayNames[((wakeWeekday + 5) % 7 + 7) % 7] + " night"
+        let weekday = ((wakeWeekday % 7) + 7) % 7
+        return ScheduleDay.weekdayNames[(weekday + 5) % 7] + " night"
     }
 
     /// Highest − lowest weekday mean.
@@ -35,7 +44,7 @@ public struct InsightWeekdayPattern: Equatable, Sendable {
 
     /// The weekdays differ by at least the metric's smallest meaningful difference (HRV: relative to the
     /// lowest day, as HRV differences are read in percent).
-    public var isNoticeable: Bool {
+    public var isLargeEnough: Bool {
         if metric.comparesLogs {
             guard let low = averages[lowest], low > 0 else { return false }
             return spread / low + 1e-9 >= metric.minimumDifference
@@ -43,15 +52,23 @@ public struct InsightWeekdayPattern: Equatable, Sendable {
         return spread + 1e-9 >= metric.minimumDifference
     }
 
+    /// A real weekday pattern: large enough and unlikely to be chance. With two or three nights per
+    /// weekday, the shortest of seven weekday means is far below the average by chance alone.
+    public var isNoticeable: Bool { isLargeEnough && (pValue ?? 0) <= Self.maximumPValue }
+
     /// "Your shortest nights are Sunday nights (6 h 10 min, 48 min below your average); your longest are
     /// Friday nights (8 h 5 min)."
     public var sentence: String {
         guard let low = averages[lowest], let high = averages[highest] else { return "" }
         let lowName = Self.nightName(wakeWeekday: lowest) + "s"
         let highName = Self.nightName(wakeWeekday: highest) + "s"
-        if !isNoticeable {
+        if !isLargeEnough {
             return metric == .asleepMinutes ? "Your nights are about equally long on every day of the week."
                 : "Your \(metric.inlineTitle) hardly changes with the day of the week."
+        }
+        if !isNoticeable {
+            return metric == .asleepMinutes ? "No clear weekday pattern in your sleep yet."
+                : "No clear weekday pattern in your \(metric.inlineTitle) yet."
         }
         let below = metric.comparesLogs && overall > 0 ? InsightText.percent((overall - low) / overall)
             : InsightText.amount(metric, overall - low)
@@ -100,8 +117,9 @@ public struct InsightExtremes: Equatable, Sendable {
 
 /// What a streak counts.
 public enum InsightGoal: Equatable, Sendable {
-    /// Asleep at least this long (minutes). Like the "Sleep goal reached" habit, sleep is compared in
-    /// tenths of an hour, so 7 h 57 min meets an 8 h goal.
+    /// Asleep at least this long (minutes). Exactly the rule of the "Sleep goal reached" habit: sleep and
+    /// goal are both rounded to tenths of an hour, so 7 h 57 min meets an 8 h goal and a 7 h 45 min goal
+    /// (7.8 h) needs 7 h 45 min.
     case sleepMinutes(Double)
     /// Sleep score at least this high.
     case sleepScore(Double)
@@ -110,10 +128,17 @@ public enum InsightGoal: Equatable, Sendable {
         .sleepMinutes(Double(settings.sleepGoalMinutes))
     }
 
+    /// Minutes as hours rounded to one decimal, like `NightLog.sleepHours` and the habit's goal.
+    static func tenthsOfHour(_ minutes: Double) -> Double { (minutes / 60 * 10).rounded() / 10 }
+
     public func isMet(by outcome: DayOutcome) -> Bool {
         switch self {
-        case .sleepMinutes(let goal): (outcome.asleepMinutes ?? 0) + 3 + 1e-9 >= goal
-        case .sleepScore(let goal): (outcome.sleepScore ?? -1) + 1e-9 >= goal
+        case .sleepMinutes(let goal):
+            guard let asleep = OutcomeMetric.asleepMinutes.value(in: outcome), goal.isFinite else { return false }
+            return Self.tenthsOfHour(asleep) + 1e-9 >= Self.tenthsOfHour(goal)
+        case .sleepScore(let goal):
+            guard let score = OutcomeMetric.sleepScore.value(in: outcome) else { return false }
+            return score + 1e-9 >= goal
         }
     }
 }
@@ -159,13 +184,15 @@ public struct InsightStreaks: Equatable, Sendable {
 }
 
 /// How often a factor came with the best nights compared with all other nights.
-public struct InsightFactorShare: Equatable, Sendable {
+public struct InsightFactorShare: Equatable, Sendable, Identifiable {
     public var factor: InsightFactor
     /// Share of the best nights (where the factor is known) that had it, 0…1.
     public var bestShare: Double
     public var restShare: Double
     public var bestCount: Int
     public var restCount: Int
+
+    public var id: String { factor.id }
 
     public init(factor: InsightFactor, bestShare: Double, restShare: Double, bestCount: Int, restCount: Int) {
         self.factor = factor
@@ -177,10 +204,12 @@ public struct InsightFactorShare: Equatable, Sendable {
 }
 
 /// A day quantity on the days before the best nights against the other days.
-public struct InsightQuantityContrast: Equatable, Sendable {
+public struct InsightQuantityContrast: Equatable, Sendable, Identifiable {
     public var quantity: FactorQuantity
     public var best: Double
     public var rest: Double
+
+    public var id: String { quantity.rawValue }
 
     public init(quantity: FactorQuantity, best: Double, rest: Double) {
         self.quantity = quantity
@@ -230,9 +259,12 @@ public struct InsightReport: Equatable, Sendable {
     public var bestNights: InsightBestNights?
     /// The bedtime "late workout" and "late caffeine" were measured against.
     public var bedtime: Int?
+    /// Factors seen at least once that don't have `minimumNights` nights with and without them yet
+    /// ("Log at least 5 of each to unlock"), most nights first.
+    public var locked: [InsightFactorProgress]
 
     public init(nights: Int, factors: [FactorInsight], weekday: InsightWeekdayPattern?, extremes: InsightExtremes,
-                streaks: InsightStreaks, bestNights: InsightBestNights?, bedtime: Int?) {
+                streaks: InsightStreaks, bestNights: InsightBestNights?, bedtime: Int?, locked: [InsightFactorProgress] = []) {
         self.nights = nights
         self.factors = factors
         self.weekday = weekday
@@ -240,6 +272,7 @@ public struct InsightReport: Equatable, Sendable {
         self.streaks = streaks
         self.bestNights = bestNights
         self.bedtime = bedtime
+        self.locked = locked
     }
 
     /// Nights still missing before factor insights can appear (0 = enough).
@@ -261,11 +294,13 @@ extension Insights {
         let paired = Insights.pairs(factors: factors, outcomes: outcomes, clock: context.clock)
         let found = paired.count >= minimumHistory ? factorInsights(paired, context: context) : []
         let nights = paired.map(\.outcome)
+        let locked = progress(paired, context: context).filter { $0.withCount > 0 && !$0.isUnlocked }
+            .sorted { ($0.withCount, $1.factor.id) > ($1.withCount, $0.factor.id) }
         return InsightReport(
             nights: paired.count, factors: found, weekday: weekdayPattern(nights, clock: context.clock),
             extremes: bestAndWorst(paired, context: context),
             streaks: streaks(nights, goal: .sleepGoal(context.settings), today: today, clock: context.clock),
-            bestNights: bestNightsInCommon(paired, context: context), bedtime: context.usualBedtime)
+            bestNights: bestNightsInCommon(paired, context: context), bedtime: context.usualBedtime, locked: locked)
     }
 }
 
@@ -285,8 +320,10 @@ extension Insights {
         let ordered = averages.sorted { ($0.value, $0.key) < ($1.value, $1.key) }
         guard let lowest = ordered.first?.key,
               let highest = averages.sorted(by: { ($0.value, $1.key) > ($1.value, $0.key) }).first?.key else { return nil }
+        let groups = kept.keys.sorted().compactMap { kept[$0] }.map { metric.comparesLogs ? $0.map(log) : $0 }
         return InsightWeekdayPattern(metric: metric, averages: averages, counts: kept.mapValues(\.count),
-                                     overall: InsightMath.mean(kept.values.flatMap { $0 }), lowest: lowest, highest: highest)
+                                     overall: InsightMath.mean(kept.values.flatMap { $0 }), lowest: lowest, highest: highest,
+                                     pValue: InsightMath.anova(groups))
     }
 
     /// The metric best and worst nights are ranked by: the sleep score when most nights have one, else the
@@ -347,13 +384,15 @@ extension Insights {
     /// clearly more or less frequent, day quantities that differ by at least half a standard deviation
     /// (and 10%), and the bedtime when it differs by 20 minutes or more. Needs `minimumNights` ranked
     /// nights. Descriptive only – no test, so the app shows it as "what stands out", not as a finding.
+    /// Ties at the edge of the quarter are kept together (`bestGroupSize`).
     public static func bestNightsInCommon(_ pairs: [InsightPair], metric: OutcomeMetric? = nil, minimumNights: Int = 12,
                                           context: InsightContext) -> InsightBestNights? {
         let metric = metric ?? rankingMetric(pairs.map(\.outcome))
-        let ranked = ranked(pairs, metric: metric).map(\.pair)
-        guard ranked.count >= max(8, minimumNights) else { return nil }
-        let best = Array(ranked.prefix(max(3, ranked.count / 4)))
-        let rest = Array(ranked.dropFirst(best.count))
+        let scored = ranked(pairs, metric: metric)
+        guard scored.count >= max(8, minimumNights) else { return nil }
+        let size = bestGroupSize(scored.map(\.value))
+        let best = scored.prefix(size).map(\.pair)
+        let rest = scored.dropFirst(size).map(\.pair)
 
         var common: [InsightFactorShare] = []
         var rare: [InsightFactorShare] = []
@@ -417,6 +456,21 @@ extension Insights {
                                  quantities: quantities, bedtime: bedtime, restBedtime: restBedtime, sentences: sentences)
     }
 
+    /// How many of `values` (best first) make the best quarter: a quarter, at least 3. Nights tied with the
+    /// last one in go in with it; when that would take more than half of all nights (a 1–5 rating where
+    /// most nights are a 4), the tied nights stay out instead, so which nights count never depends on the
+    /// order of ties. Only when that leaves fewer than 3 does the plain quarter (newest of the ties) stay.
+    static func bestGroupSize(_ values: [Double]) -> Int {
+        let target = max(3, values.count / 4)
+        guard values.count > target else { return values.count }
+        let cutoff = values[target - 1]
+        let tied: (Double) -> Bool = { abs($0 - cutoff) <= 1e-9 }
+        let strict = values.prefix { !tied($0) }.count
+        let inclusive = strict + values.dropFirst(strict).prefix(while: tied).count
+        if inclusive <= values.count / 2 { return inclusive }
+        return strict >= 3 ? strict : target
+    }
+
     /// Pairs with a value for `metric`, best first (ties: the newer night first).
     static func ranked(_ pairs: [InsightPair], metric: OutcomeMetric) -> [(pair: InsightPair, value: Double)] {
         pairs.compactMap { pair in metric.value(in: pair.outcome).map { (pair, $0) } }
@@ -454,9 +508,15 @@ enum InsightText {
         return negative ? "-" + joined : joined
     }
 
+    /// Rounded to a whole number for display; never traps (NaN → 0, beyond ±1e12 clamped).
+    static func whole(_ value: Double) -> Int {
+        guard value.isFinite else { return 0 }
+        return Int(max(-1e12, min(1e12, value)).rounded())
+    }
+
     /// 432 → "7 h 12 min", 45 → "45 min", 60 → "1 h".
     static func duration(_ minutes: Double) -> String {
-        let total = Int(abs(minutes).rounded())
+        let total = whole(abs(minutes))
         let h = total / 60
         let m = total % 60
         if h == 0 { return "\(m) min" }
@@ -464,7 +524,7 @@ enum InsightText {
     }
 
     /// 0.142 → "14%".
-    static func percent(_ share: Double) -> String { "\(Int((share * 100).rounded()))%" }
+    static func percent(_ share: Double) -> String { "\(whole(share * 100))%" }
 
     /// "1 point", "6 points", "0.6 points".
     static func points(_ value: Double, decimals: Int = 0) -> String {
@@ -484,10 +544,10 @@ enum InsightText {
         let m = abs(magnitude)
         return switch metric {
         case .asleepMinutes: duration(m)
-        case .latency: "\(Int(m.rounded())) min"
+        case .latency: "\(whole(m)) min"
         case .sleepScore, .recovery: points(m)
         case .efficiency, .deepShare, .remShare: points(m * 100)
-        case .hrv: "\(Int(m.rounded())) ms"
+        case .hrv: "\(whole(m)) ms"
         case .restingHR, .sleepingHR: "\(number(m, decimals: m < 2 ? 1 : 0)) bpm"
         case .quality, .energy: points(m, decimals: 1)
         }
@@ -501,8 +561,8 @@ enum InsightText {
         return switch effect.metric {
         case .asleepMinutes: "you sleep \(duration(m)) \(up ? "more" : "less")"
         case .sleepScore: "your sleep score is \(points(m)) \(higher)"
-        case .latency: up ? "you take \(Int(m.rounded())) min longer to fall asleep"
-            : "you fall asleep \(Int(m.rounded())) min faster"
+        case .latency: up ? "you take \(whole(m)) min longer to fall asleep"
+            : "you fall asleep \(whole(m)) min faster"
         case .efficiency: "your sleep efficiency is \(points(m * 100)) \(higher)"
         case .deepShare: "you get \(up ? "more" : "less") deep sleep (\(percent(effect.withMean)) vs \(percent(effect.withoutMean)))"
         case .remShare: "you get \(up ? "more" : "less") REM sleep (\(percent(effect.withMean)) vs \(percent(effect.withoutMean)))"

@@ -223,7 +223,7 @@ struct InsightsTests {
         let hrv = try #require(alcohol.effects.first { $0.metric == .hrv })
         #expect(abs((hrv.relativeDifference ?? 0) + 0.2) < 0.05)
         #expect(alcohol.sentence.contains(
-            #/^On days with alcohol you sleep (3[3-9]|4[0-7]) min less and your HRV is (1[6-9]|2[0-4])% lower \(18 vs 72 nights\)\.$/#))
+            #/^On days with alcohol, you sleep (3[3-9]|4[0-7]) min less and your HRV is (1[6-9]|2[0-4])% lower \(18 vs 72 nights\)\.$/#))
 
         #expect(alcohol.effects.contains { $0.metric == .sleepingHR && $0.difference > 0 && !$0.isImprovement })
 
@@ -231,7 +231,10 @@ struct InsightsTests {
         #expect(daylight.isHelpful)
         #expect(daylight.lead?.metric == .sleepScore)
         #expect(abs((daylight.lead?.difference ?? 0) - 6) < 2.5)
-        #expect(daylight.sentence.hasPrefix("On days with at least 30 min in daylight your sleep score is "))
+        #expect(daylight.sentence.hasPrefix("On days with at least 30 min in daylight, your sleep score is "))
+        #expect(daylight.effect(on: .sleepScore) == daylight.lead)
+        #expect(alcohol.effect(on: .asleepMinutes)?.id == "asleepMinutes")
+        #expect(alcohol.effect(on: .energy) == nil)
         #expect(insights.allSatisfy { $0.effects.allSatisfy { ($0.confidence ?? .low) >= .low && $0.qValue <= 0.25 } })
     }
 
@@ -503,9 +506,12 @@ struct InsightsTrendsTests {
         #expect(months.last?.outcomes.map(\.wakeDay) == ["2026-11-23", "2026-11-18", "2026-11-16", "2026-11-30"])
         #expect(months.last?.counts[.sleepScore] == 4)
 
+        // Nights of the week are named after their evening, Monday night first: the three nights that end
+        // on a Monday are "Sunday night", last.
         let weekdays = Trends.grouped(nights, by: .weekday, clock: clock)
-        #expect(weekdays.map(\.title) == ["Monday", "Tuesday", "Wednesday"])
-        #expect(weekdays.first?.nights == 3)
+        #expect(weekdays.map(\.title) == ["Monday night", "Tuesday night", "Sunday night"])
+        #expect(weekdays.map(\.id) == ["weekday-2", "weekday-3", "weekday-1"])
+        #expect(weekdays.last?.nights == 3)
 
         let all = Trends.overall(nights, sort: .oldest)
         #expect(all.nights == 5)
@@ -621,5 +627,304 @@ struct InsightsTrendsTests {
         #expect(Trends.sorted(nights, by: .longest).map(\.wakeDay) == ["2026-11-02", "2026-11-01", "2026-11-03", "2026-11-04"])
         #expect(TrendSort.presets.map(\.title) == ["Newest first", "Oldest first", "Highest score", "Lowest score",
                                                    "Longest sleep", "Shortest sleep"])
+    }
+}
+
+@Suite("Insights: broken input")
+struct InsightsInputTests {
+    let clock = InsightsTestData.clock
+
+    @Test func amountsWrittenAsText() throws {
+        #expect(insightsClose(DayFactors.amount("120,5"), 120.5))
+        #expect(insightsClose(DayFactors.amount("120.5"), 120.5))
+        #expect(insightsClose(DayFactors.amount("10,000"), 10_000))
+        #expect(insightsClose(DayFactors.amount("10.000"), 10_000))
+        #expect(insightsClose(DayFactors.amount("10 000"), 10_000))
+        #expect(insightsClose(DayFactors.amount("1,234,567"), 1_234_567))
+        #expect(insightsClose(DayFactors.amount("1,234.5"), 1_234.5))
+        #expect(insightsClose(DayFactors.amount("1.234,5"), 1_234.5))
+        #expect(insightsClose(DayFactors.amount("0,125"), 0.125))
+        #expect(insightsClose(DayFactors.amount(" 95 "), 95))
+        #expect(insightsClose(DayFactors.amount("1234.567"), 1_234.567))
+        #expect(DayFactors.amount("1.2.3") == nil)
+        #expect(DayFactors.amount("nan") == nil)
+        #expect(DayFactors.amount("inf") == nil)
+        #expect(DayFactors.amount("-5") == nil)
+        #expect(DayFactors.amount("") == nil)
+
+        let json = #"{"day":"2026-11-21","steps":"10,000","caffeineMg":-40,"alcoholDrinks":"nan","napMinutes":"1.5e1"}"#
+        let factors = try JSONDecoder().decode(DayFactors.self, from: Data(json.utf8))
+        #expect(insightsClose(factors.steps, 10_000))
+        #expect(factors.caffeineMg == nil)
+        #expect(factors.alcoholDrinks == nil)
+        #expect(insightsClose(factors.napMinutes, 15))
+    }
+
+    @Test func impossibleDayValuesCountAsUnknown() {
+        let day = DayFactors(day: "2026-11-21", caffeineMg: .nan, alcoholDrinks: -2, exerciseMinutes: .infinity, steps: .nan)
+        #expect(day.value(.steps) == nil)
+        #expect(day.value(.caffeineMg) == nil)
+        #expect(!day.hadAlcohol)
+        #expect(!day.workedOut)
+        let pair = InsightPair(factors: day, outcome: DayOutcome(wakeDay: "2026-11-22"))
+        #expect(InsightFactor.above(.steps, 10_000).applies(to: pair, context: InsightContext(clock: clock)) == nil)
+        #expect(FactorQuantity.alcoholDrinks.formatted(1) == "1 drink")
+        #expect(FactorQuantity.alcoholDrinks.formatted(1.04) == "1 drink")
+        #expect(FactorQuantity.alcoholDrinks.formatted(1.5) == "1.5 drinks")
+        #expect(FactorQuantity.alcoholDrinks.formatted(2) == "2 drinks")
+    }
+
+    @Test func hugeAndOutOfRangeOutcomeNumbersDecodeWithoutTrapping() throws {
+        let json = #"{"wakeDay":"2026-11-22","bedtime":1e300,"wakeTime":-30,"quality":1e19,"energy":-1e300,"sleepScore":1e308}"#
+        let outcome = try JSONDecoder().decode(DayOutcome.self, from: Data(json.utf8))
+        let bedtime = try #require(outcome.bedtime)
+        #expect((0..<1440).contains(bedtime))
+        #expect(outcome.wakeTime == 1410)
+        #expect(outcome.quality == 5)
+        #expect(outcome.energy == nil)
+        #expect(OutcomeMetric.sleepScore.formatted(outcome.sleepScore ?? 0) == "\(Int(1e12))")
+    }
+
+    @Test func impossibleOutcomeValuesCountAsUnknown() {
+        let outcome = DayOutcome(wakeDay: "2026-11-22", sleepScore: .nan, asleepMinutes: -20, latencyMinutes: .infinity,
+                                 hrv: 0, restingHR: 0, sleepingHR: -3, quality: 7, energy: 0)
+        for metric in OutcomeMetric.allCases { #expect(metric.value(in: outcome) == nil) }
+        #expect(OutcomeMetric.latency.value(in: DayOutcome(wakeDay: "2026-11-22", latencyMinutes: 0)) == 0)
+        #expect(OutcomeMetric.asleepMinutes.formatted(.nan) == "–")
+        #expect(OutcomeMetric.efficiency.formatted(.infinity) == "–")
+        #expect(OutcomeMetric.asleepMinutes.formatted(1e300) == "\(Int(1e12) / 60) h \(Int(1e12) % 60) min")
+        #expect(InsightText.duration(.nan) == "0 min")
+        #expect(InsightText.percent(.infinity) == "0%")
+        #expect(InsightText.whole(-1e300) == -Int(1e12))
+    }
+
+    @Test func brokenNightsDoNotPoisonTheStatistics() throws {
+        var data = InsightsTestData.history()
+        for index in stride(from: 0, to: data.outcomes.count, by: 9) {
+            data.outcomes[index].asleepMinutes = .nan
+            data.outcomes[index].hrv = -1
+            data.outcomes[index].sleepScore = .infinity
+        }
+        let pairs = Insights.pairs(factors: data.factors, outcomes: data.outcomes, clock: clock)
+        let insights = Insights.factorInsights(pairs, context: InsightContext(clock: clock))
+        let alcohol = try #require(insights.first)
+        #expect(alcohol.factor.id == "flag.alcohol")
+        #expect(insights.allSatisfy { $0.effects.allSatisfy { $0.difference.isFinite && $0.pValue.isFinite } })
+        let asleep = try #require(alcohol.effect(on: .asleepMinutes))
+        #expect(asleep.withCount + asleep.withoutCount == 80)
+        #expect(Trends.averages(data.outcomes)[.asleepMinutes]?.isFinite == true)
+        #expect(Trends.personalRecords(data.outcomes).allSatisfy { $0.value.isFinite })
+    }
+
+    @Test func blankTagsAndInvalidDiaryDaysAreSkipped() {
+        let pair = InsightPair(factors: DayFactors(day: "2026-11-21", tags: ["", "  "]),
+                               outcome: DayOutcome(wakeDay: "2026-11-22", tags: ["stress"]))
+        let ids = Insights.candidateFactors([pair]).map(\.id)
+        #expect(ids.filter { $0.hasPrefix("tag.") } == ["tag.stress"])
+
+        let nights = [NightLog(wakeDay: "someday", tags: ["stress"]), NightLog(wakeDay: "2026-11-22", tags: ["noise"])]
+        let filled = DayFactors.withDiaryTags([], nights: nights, clock: clock)
+        #expect(filled.map(\.day) == ["2026-11-21"])
+    }
+}
+
+@Suite("Insights: statistics and honesty")
+struct InsightsHonestyTests {
+    let clock = InsightsTestData.clock
+
+    @Test func distributionsAndQuantiles() {
+        #expect(abs(InsightMath.tQuantile(0.975, df: 10) - 2.228) < 0.001)
+        #expect(abs(InsightMath.tQuantile(0.975, df: 1_000_000) - 1.960) < 0.001)
+        #expect(abs(InsightMath.tQuantile(0.975, df: 1) - 12.706) < 0.01)
+        #expect(abs(InsightMath.fUpperTail(4.103, 2, 10) - 0.05) < 0.0005)
+        #expect(abs(InsightMath.fUpperTail(3.098, 3, 20) - 0.05) < 0.0005)
+        #expect(insightsClose(InsightMath.fUpperTail(0, 3, 20), 1))
+        #expect(insightsClose(InsightMath.anova([[1, 2, 3], [1, 2, 3]]), 1))
+        #expect(insightsClose(InsightMath.anova([[1, 1], [2, 2]]), 0))
+        #expect(InsightMath.anova([[1, 2, 3]]) == nil)
+        // NaN never reads as "significant".
+        #expect(insightsClose(InsightMath.twoSidedP(t: .nan, df: 10), 1))
+        #expect(insightsClose(InsightMath.twoSidedP(t: 3, df: .nan), 1))
+        #expect(InsightMath.welch([1, .nan, 3], [1, 2, 3]) == nil)
+        #expect(insightsClose(InsightMath.twoSidedP(t: 2, df: .infinity), InsightMath.twoSidedP(t: 2, df: 1e7)))
+    }
+
+    @Test func effectsCarryAConfidenceInterval() throws {
+        let pairs = InsightsTestData.pairs()
+        let context = InsightContext(clock: clock)
+        let asleep = try #require(Insights.compare(pairs, factor: .flag(.alcohol), metric: .asleepMinutes, context: context))
+        let interval = try #require(asleep.differenceInterval)
+        #expect(interval.contains(asleep.difference))
+        #expect(interval.upperBound < 0)
+        #expect(interval.upperBound - interval.lowerBound < 30)
+
+        let hrv = try #require(Insights.compare(pairs, factor: .flag(.alcohol), metric: .hrv, context: context))
+        let hrvInterval = try #require(hrv.differenceInterval)
+        #expect(hrvInterval.contains(hrv.difference))
+        let relative = (hrvInterval.lowerBound / hrv.withoutMean)...(hrvInterval.upperBound / hrv.withoutMean)
+        #expect(relative.contains(try #require(hrv.relativeDifference)))
+
+        // An exact non-effect: the interval holds 0.
+        let steps = try #require(Insights.compare(pairs, factor: .above(.steps, 10_000), metric: .asleepMinutes, context: context))
+        #expect(insightsClose(steps.difference, 0, tolerance: 1e-6))
+        #expect(steps.differenceInterval?.contains(0) == true)
+    }
+
+    @Test func weekdayPatternNeedsMoreThanChance() throws {
+        // Two nights per weekday, the weekday means 40 min apart – but each weekday's two nights are up to
+        // 100 min apart themselves, so the "pattern" is noise.
+        let asleep: [[Double]] = [[380, 480], [500, 440], [400, 500], [430, 470], [520, 420], [390, 470], [450, 450]]
+        let outcomes = (0..<14).map { offset in
+            DayOutcome(wakeDay: clock.day("2026-09-07", adding: offset), asleepMinutes: asleep[offset % 7][offset / 7])
+        }
+        let pattern = try #require(Insights.weekdayPattern(outcomes, clock: clock))
+        #expect(pattern.isLargeEnough)
+        #expect(try #require(pattern.pValue) > 0.5)
+        #expect(!pattern.isNoticeable)
+        #expect(pattern.sentence == "No clear weekday pattern in your sleep yet.")
+        let hrv = InsightWeekdayPattern(metric: .hrv, averages: [1: 40, 2: 60, 3: 50, 4: 50], counts: [:], overall: 50,
+                                        lowest: 1, highest: 2, pValue: 0.3)
+        #expect(hrv.sentence == "No clear weekday pattern in your HRV yet.")
+        // Without a test result only the size counts.
+        #expect(InsightWeekdayPattern(metric: .hrv, averages: [1: 40, 2: 60], counts: [:], overall: 50, lowest: 1,
+                                      highest: 2).isNoticeable)
+    }
+
+    @Test func goalStreaksUseExactlyTheHabitRule() {
+        let settings = { (goal: Int) -> SerenaSettings in
+            var settings = SerenaSettings()
+            settings.sleepGoalMinutes = goal
+            return settings
+        }
+        let start = ExchangeDate.parse("2026-11-21T23:00:00+01:00")!
+        for goal in [420, 450, 465, 470, 480, 500] {
+            let plan = settings(goal).plan(wakeDay: "2026-11-22", clock: clock)
+            for asleep in (goal - 8)...(goal + 4) {
+                let night = NightLog(wakeDay: "2026-11-22", asleepAt: start, wokeAt: start.addingTimeInterval(Double(asleep) * 60))
+                let habit = HabitCatalog.automaticMet(.sleepGoal, night: night, plan: plan, settings: settings(goal),
+                                                      clock: clock) != nil
+                let insight = InsightGoal.sleepGoal(settings(goal)).isMet(by: DayOutcome(wakeDay: "2026-11-22",
+                                                                                         asleepMinutes: Double(asleep)))
+                #expect(habit == insight, "goal \(goal) min, asleep \(asleep) min")
+            }
+        }
+        // A 7 h 45 min goal is 7.8 h: 7 h 42 min is not enough (it would be with "goal − 3 min").
+        #expect(!InsightGoal.sleepMinutes(465).isMet(by: DayOutcome(wakeDay: "2026-11-22", asleepMinutes: 462)))
+        #expect(InsightGoal.sleepMinutes(480).isMet(by: DayOutcome(wakeDay: "2026-11-22", asleepMinutes: 477)))
+        #expect(!InsightGoal.sleepMinutes(480).isMet(by: DayOutcome(wakeDay: "2026-11-22", asleepMinutes: .nan)))
+    }
+
+    @Test func tiesAtTheEdgeOfTheBestQuarterStayTogether() throws {
+        #expect(Insights.bestGroupSize([90, 88, 85, 85, 85, 80, 75, 70, 65, 60, 55, 50]) == 5)
+        #expect(Insights.bestGroupSize([5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 2, 2]) == 3)
+        #expect(Insights.bestGroupSize([5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 2, 2]) == 4)
+        #expect(Insights.bestGroupSize(Array(stride(from: 100.0, to: 60, by: -2))) == 5)
+        #expect(Insights.bestGroupSize([3, 2]) == 2)
+
+        // Rated nights: three 5s, then many 4s. The best nights are the 5s – not the newest 4s.
+        let ratings = [4, 5, 4, 4, 3, 4, 5, 4, 2, 4, 4, 5, 4, 3, 4, 2]
+        let outcomes = ratings.enumerated().map { DayOutcome(wakeDay: clock.day("2026-10-01", adding: $0.offset), quality: $0.element) }
+        let pairs = Insights.pairs(factors: [], outcomes: outcomes, clock: clock)
+        let profile = try #require(Insights.bestNightsInCommon(pairs, context: InsightContext(clock: clock)))
+        #expect(profile.metric == .quality)
+        #expect(Set(profile.nights) == Set(outcomes.filter { $0.quality == 5 }.map(\.wakeDay)))
+    }
+
+    @Test func lockedFactorsShowTheirProgress() throws {
+        let data = InsightsTestData.history()
+        let context = InsightContext(clock: clock)
+        let early = Insights.report(factors: Array(data.factors.prefix(10)), outcomes: Array(data.outcomes.prefix(10)),
+                                    context: context)
+        let alcohol = try #require(early.locked.first { $0.factor.id == "flag.alcohol" })
+        #expect(alcohol.withCount == 2)
+        #expect(alcohol.withoutCount == 8)
+        #expect(!alcohol.isUnlocked)
+        #expect(alcohol.text == "Needs 3 more nights with it.")
+        #expect(insightsClose(alcohol.fraction, 0.7))
+        // Factors never seen aren't listed; the list runs from most to fewest nights with the factor.
+        #expect(!early.locked.contains { $0.factor.id == "flag.lateWorkout" })
+        #expect(early.locked.map(\.withCount) == early.locked.map(\.withCount).sorted(by: >))
+
+        let full = Insights.report(factors: data.factors, outcomes: data.outcomes, context: context)
+        #expect(full.locked.isEmpty)
+        let progress = Insights.progress(InsightsTestData.pairs(), factors: [.flag(.alcohol)], context: context)
+        #expect(progress.map(\.withCount) == [18])
+        #expect(progress.first?.text == "Ready to compare.")
+
+        let stress = InsightFactor.tag("stress")
+        #expect(InsightFactorProgress(factor: stress, withCount: 3, withoutCount: 4, minimumNights: 5).text
+            == "Needs 2 more nights with it and 1 without.")
+        #expect(InsightFactorProgress(factor: stress, withCount: 9, withoutCount: 4, minimumNights: 5).text
+            == "Needs 1 more night without it.")
+    }
+}
+
+@Suite("Insights: trend edge cases")
+struct InsightsTrendEdgeTests {
+    let clock = InsightsTestData.clock
+
+    @Test func emptySetsAreNoCondition() throws {
+        let nights = [DayOutcome(wakeDay: "2026-11-20", source: "serena"), DayOutcome(wakeDay: "2026-11-21")]
+        #expect(TrendFilter(weekdays: []).apply(nights, clock: clock).count == 2)
+        #expect(TrendFilter(sources: []).apply(nights, clock: clock).count == 2)
+        #expect(TrendFilter(weekdays: [], requireAllTags: true, sources: []).isEmpty)
+        #expect(!TrendFilter(weekdays: [5]).isEmpty)
+
+        // A saved filter with only broken weekdays shows every night, not none.
+        let broken = try JSONDecoder().decode(TrendFilter.self, from: Data(#"{"weekdays":[0,9],"sources":[]}"#.utf8))
+        #expect(broken.weekdays == nil)
+        #expect(broken.sources == nil)
+        #expect(broken.isEmpty)
+        #expect(broken.apply(nights, clock: clock).count == 2)
+
+        let groupings = try JSONDecoder().decode([TrendGrouping].self, from: Data(#"["month","fortnight",3]"#.utf8))
+        #expect(groupings == [.month, .week, .week])
+        #expect(TrendGrouping.allCases.map(\.id) == ["week", "month", "weekday"])
+    }
+
+    @Test func hugeDayCountsDoNotOverflow() {
+        let ranges = TrendPeriod.lastDays(Int.max).ranges(today: "2026-12-17", clock: clock)
+        #expect(ranges.current.from == clock.day("2026-12-17", adding: -(Trends.maximumDays - 1)))
+        #expect(ranges.previous.to == clock.day("2026-12-17", adding: -Trends.maximumDays))
+        #expect(TrendPeriod.lastDays(-3).ranges(today: "2026-12-17", clock: clock).current.from == "2026-12-17")
+        #expect(TrendFilter.lastDays(Int.max, endingOn: "2026-12-17", clock: clock).from
+            == clock.day("2026-12-17", adding: -(Trends.maximumDays - 1)))
+        let change = Trends.change([DayOutcome(wakeDay: "2026-12-17", asleepMinutes: 420)], metric: .asleepMinutes,
+                                   period: .lastDays(Int.max), today: "2026-12-17", minimumCount: 1, clock: clock)
+        #expect(change.current.count == 1)
+    }
+
+    @Test func rollingAverageGuardsItsRange() {
+        let nights = (1...10).map { DayOutcome(wakeDay: String(format: "2026-11-%02d", $0), asleepMinutes: 400 + 10 * Double($0)) }
+        // A window longer than the history is the whole history so far.
+        let all = Trends.rollingAverage(nights, metric: .asleepMinutes, window: Int.max, minimumCount: 1, clock: clock)
+        #expect(all.count == 10)
+        #expect(insightsClose(all.last?.average, 455))
+        #expect(all.last?.count == 10)
+        #expect(Trends.rollingAverage(nights, metric: .asleepMinutes, from: "garbage", clock: clock).isEmpty)
+        #expect(Trends.rollingAverage(nights, metric: .asleepMinutes, from: "2026-11-09", to: "2026-11-02", clock: clock).isEmpty)
+        #expect(Trends.rollingAverage(nights, metric: .asleepMinutes, from: "1900-01-01", to: "2026-11-02", clock: clock).isEmpty)
+        // Nights before `from` still fill the first window.
+        let late = Trends.rollingAverage(nights, metric: .asleepMinutes, from: "2026-11-08", clock: clock)
+        #expect(late.first?.count == 7)
+        #expect(Trends.rollingAverage([], metric: .asleepMinutes, clock: clock).isEmpty)
+    }
+
+    @Test func extremeWeekdaysAndWeeksDoNotTrap() {
+        #expect(InsightWeekdayPattern.nightName(wakeWeekday: Int.max) == InsightWeekdayPattern.nightName(wakeWeekday: Int.max % 7))
+        #expect(InsightWeekdayPattern.nightName(wakeWeekday: Int.min).hasSuffix(" night"))
+        #expect(InsightWeekdayPattern.nightName(wakeWeekday: 0) == "Saturday night")
+        #expect(InsightWeekdayPattern.nightName(wakeWeekday: 8) == "Sunday night")
+        #expect(TrendWeek(year: 2026, week: Int.max).monday(clock: clock) == TrendWeek(year: 2026, week: 53).monday(clock: clock))
+        #expect(TrendWeek(year: 2026, week: Int.min).monday(clock: clock) == "2025-12-29")
+    }
+
+    @Test func changesAreIdentifiable() {
+        let nights = (0..<14).map { DayOutcome(wakeDay: clock.day("2026-12-17", adding: -$0), sleepScore: 70, asleepMinutes: 420) }
+        let changes = Trends.changes(nights, period: .last7Days, today: "2026-12-17", clock: clock)
+        #expect(changes.map(\.id) == ["sleepScore", "asleepMinutes"])
+        #expect(OutcomeMetric.hrv.id == "hrv")
+        #expect(FactorFlag.alcohol.id == "alcohol")
+        #expect(FactorQuantity.steps.id == "steps")
     }
 }

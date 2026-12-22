@@ -1,13 +1,14 @@
 import Foundation
 
 /// Which nights a history or trend view shows. Every condition that is set must hold; weekdays are those
-/// of the wake day (the night that ends on Monday morning is a "Monday" night here). Codable, so the app
-/// can keep a saved filter; decoding is lenient (a missing or broken field means "no condition").
+/// of the wake day (the night that ends on Monday morning has weekday 1 – label it with
+/// `InsightWeekdayPattern.nightName`, "Sunday night"). An empty set is no condition, like nil. Codable,
+/// so the app can keep a saved filter; decoding is lenient (a missing or broken field means "no condition").
 public struct TrendFilter: Codable, Equatable, Sendable {
     /// First and last wake day, inclusive.
     public var from: String?
     public var to: String?
-    /// ISO weekdays of the wake day (1 = Monday … 7 = Sunday); nil = all.
+    /// ISO weekdays of the wake day (1 = Monday … 7 = Sunday); nil or empty = all.
     public var weekdays: Set<Int>?
     /// Nights carrying any of these tags (all of them with `requireAllTags`); empty = no condition.
     public var includedTags: Set<String>
@@ -16,7 +17,7 @@ public struct TrendFilter: Codable, Equatable, Sendable {
     public var excludedTags: Set<String>
     /// Nights below this score – or without one – are left out.
     public var minimumScore: Double?
-    /// `DayOutcome.source` values to keep; nil = all.
+    /// `DayOutcome.source` values to keep; nil or empty = all.
     public var sources: Set<String>?
 
     public init(from: String? = nil, to: String? = nil, weekdays: Set<Int>? = nil, includedTags: Set<String> = [],
@@ -34,25 +35,29 @@ public struct TrendFilter: Codable, Equatable, Sendable {
 
     public static let all = TrendFilter()
 
-    /// The `days` days up to and including `day`.
+    /// The `days` days (1…36,600) up to and including `day`.
     public static func lastDays(_ days: Int, endingOn day: String, clock: DayClock) -> TrendFilter {
-        TrendFilter(from: clock.day(day, adding: -(max(1, days) - 1)), to: day)
+        TrendFilter(from: clock.day(day, adding: -(Trends.clampedDays(days) - 1)), to: day)
     }
 
-    public var isEmpty: Bool { self == TrendFilter() }
+    /// No condition set (`requireAllTags` alone, or empty sets, change nothing).
+    public var isEmpty: Bool {
+        from == nil && to == nil && (weekdays?.isEmpty ?? true) && includedTags.isEmpty && excludedTags.isEmpty
+            && minimumScore == nil && (sources?.isEmpty ?? true)
+    }
 
     public func matches(_ outcome: DayOutcome, clock: DayClock) -> Bool {
         let day = outcome.wakeDay
         if let from, day < from { return false }
         if let to, day > to { return false }
-        if let weekdays, !weekdays.contains(clock.weekday(day)) { return false }
+        if let weekdays, !weekdays.isEmpty, !weekdays.contains(clock.weekday(day)) { return false }
         let tags = Set(outcome.tags)
         if !includedTags.isEmpty {
             if requireAllTags ? !includedTags.isSubset(of: tags) : includedTags.isDisjoint(with: tags) { return false }
         }
         if !excludedTags.isDisjoint(with: tags) { return false }
         if let minimumScore, (outcome.sleepScore ?? -.infinity) < minimumScore { return false }
-        if let sources, !sources.contains(outcome.source ?? "") { return false }
+        if let sources, !sources.isEmpty, !sources.contains(outcome.source ?? "") { return false }
         return true
     }
 
@@ -71,13 +76,14 @@ public struct TrendFilter: Codable, Equatable, Sendable {
         }
         from = day(.from)
         to = day(.to)
+        // Only valid weekdays; none left means no condition (not "no night at all").
         weekdays = ((try? c.decodeIfPresent([Int].self, forKey: .weekdays)) ?? nil)
-            .map { Set($0.filter { (1...7).contains($0) }) }
+            .map { Set($0.filter { (1...7).contains($0) }) }.flatMap { $0.isEmpty ? nil : $0 }
         includedTags = Set((try? c.decodeIfPresent([String].self, forKey: .includedTags)) ?? [])
         requireAllTags = (try? c.decodeIfPresent(Bool.self, forKey: .requireAllTags)) ?? false
         excludedTags = Set((try? c.decodeIfPresent([String].self, forKey: .excludedTags)) ?? [])
         minimumScore = ((try? c.decodeIfPresent(Double.self, forKey: .minimumScore)) ?? nil).flatMap { $0.isFinite ? $0 : nil }
-        sources = ((try? c.decodeIfPresent([String].self, forKey: .sources)) ?? nil).map(Set.init)
+        sources = ((try? c.decodeIfPresent([String].self, forKey: .sources)) ?? nil).map(Set.init).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Sets are written sorted: equal filters give equal files (no set-order noise in sync or diffs).
@@ -152,12 +158,20 @@ public enum TrendSort: Hashable, Sendable, Identifiable, Codable {
 }
 
 /// Periods a history is grouped into.
-public enum TrendGrouping: String, Codable, CaseIterable, Sendable {
+public enum TrendGrouping: String, Codable, CaseIterable, Sendable, Identifiable {
     /// ISO 8601 weeks (Monday to Sunday; week 1 holds the year's first Thursday).
     case week
     case month
-    /// Weekday of the wake day.
+    /// The night of the week ("Sunday night" = wake day Monday).
     case weekday
+
+    public var id: String { rawValue }
+
+    /// Lenient: a value a newer build may write reads as `.week`.
+    public init(from decoder: Decoder) throws {
+        let raw = (try? decoder.singleValueContainer().decode(String.self)) ?? ""
+        self = TrendGrouping(rawValue: raw) ?? .week
+    }
 
     public var title: String {
         switch self {
@@ -189,12 +203,12 @@ public struct TrendWeek: Hashable, Comparable, Sendable {
 
     public var key: String { String(format: "%04d-W%02d", year, week) }
 
-    /// Monday of this week.
+    /// Monday of this week (`week` taken as 1…53).
     public func monday(clock: DayClock) -> String {
         // 4 January is always in week 1.
         let january4 = String(format: "%04d-01-04", year)
         let firstMonday = clock.day(january4, adding: 1 - clock.weekday(january4))
-        return clock.day(firstMonday, adding: (week - 1) * 7)
+        return clock.day(firstMonday, adding: (max(1, min(53, week)) - 1) * 7)
     }
 
     public static func < (a: TrendWeek, b: TrendWeek) -> Bool { (a.year, a.week) < (b.year, b.week) }
@@ -202,9 +216,10 @@ public struct TrendWeek: Hashable, Comparable, Sendable {
 
 /// One period of a grouped history with its averages.
 public struct TrendGroup: Equatable, Sendable, Identifiable {
-    /// "2026-W47", "2026-11", "weekday-1".
+    /// "2026-W47", "2026-11", "weekday-1" (ISO weekday of the wake day).
     public var id: String
-    /// "Week 47, 2026", "November 2026", "Monday".
+    /// "Week 47, 2026", "November 2026", "Sunday night" (nights are named after their evening, as in
+    /// `InsightWeekdayPattern`).
     public var title: String
     /// First and last day of the period (nil for weekdays).
     public var start: String?
@@ -277,7 +292,7 @@ public enum TrendPeriod: Hashable, Sendable {
         }
     }
 
-    /// The two day ranges (inclusive).
+    /// The two day ranges (inclusive). `lastDays` counts at least 1 and at most 36,600 days.
     public func ranges(today: String, clock: DayClock) -> (current: (from: String, to: String), previous: (from: String, to: String)) {
         switch self {
         case .thisWeekVsLastWeek:
@@ -288,7 +303,7 @@ public enum TrendPeriod: Hashable, Sendable {
             let lastOfPrevious = clock.day(first, adding: -1)
             return ((first, today), (String(lastOfPrevious.prefix(7)) + "-01", lastOfPrevious))
         case .lastDays(let n):
-            let n = max(1, n)
+            let n = Trends.clampedDays(n)
             return ((clock.day(today, adding: -(n - 1)), today), (clock.day(today, adding: -(2 * n - 1)), clock.day(today, adding: -n)))
         }
     }
@@ -311,7 +326,7 @@ public struct TrendWindow: Equatable, Sendable {
 }
 
 /// Period over period: "this week 7 h 5 min, 22 min more than last week".
-public struct TrendChange: Equatable, Sendable {
+public struct TrendChange: Equatable, Sendable, Identifiable {
     public var metric: OutcomeMetric
     public var period: TrendPeriod
     public var current: TrendWindow
@@ -320,6 +335,8 @@ public struct TrendChange: Equatable, Sendable {
     public var difference: Double?
     /// current / previous − 1.
     public var relativeChange: Double?
+
+    public var id: String { metric.rawValue }
 
     public init(metric: OutcomeMetric, period: TrendPeriod, current: TrendWindow, previous: TrendWindow) {
         self.metric = metric
@@ -338,7 +355,7 @@ public struct TrendChange: Equatable, Sendable {
     /// The change is at least the metric's smallest meaningful difference.
     public var isNoticeable: Bool {
         guard let difference else { return false }
-        if metric == .hrv { return abs(relativeChange ?? 0) + 1e-9 >= metric.minimumDifference }
+        if metric.comparesLogs { return abs(relativeChange ?? 0) + 1e-9 >= metric.minimumDifference }
         return abs(difference) + 1e-9 >= metric.minimumDifference
     }
 
@@ -356,7 +373,7 @@ public struct TrendChange: Equatable, Sendable {
         guard isNoticeable else { return head + ", about the same as \(names.previous)." }
         let direction = metric == .asleepMinutes || metric == .latency
             ? (difference > 0 ? "more" : "less") : (difference > 0 ? "higher" : "lower")
-        let amount = metric == .hrv ? InsightText.percent(abs(relativeChange ?? 0)) : InsightText.amount(metric, difference)
+        let amount = metric.comparesLogs ? InsightText.percent(abs(relativeChange ?? 0)) : InsightText.amount(metric, difference)
         return head + ", \(amount) \(direction) than \(names.previous)."
     }
 }
@@ -446,8 +463,9 @@ public enum Trends {
         }
     }
 
-    /// The history in weeks, months or weekdays. Weeks and months run newest first unless `sort` is
-    /// oldest first; weekdays Monday to Sunday. Nights inside each group follow `sort`.
+    /// The history in weeks, months or nights of the week. Weeks and months run newest first unless `sort`
+    /// is oldest first; nights of the week from Monday night to Sunday night. Nights inside each group
+    /// follow `sort`.
     public static func grouped(_ outcomes: [DayOutcome], by grouping: TrendGrouping, sort: TrendSort = .newest,
                                clock: DayClock) -> [TrendGroup] {
         let valid = outcomes.filter { BinisoftExchange.isDay($0.wakeDay) }
@@ -465,7 +483,11 @@ public enum Trends {
                               averages: stats.averages, counts: stats.counts, averageBedtime: stats.bedtime,
                               averageWakeTime: stats.wake)
         }
-        if grouping == .weekday { return groups.sorted { $0.id < $1.id } }
+        if grouping == .weekday {
+            // By evening: Monday night (wake day Tuesday, 2) first, Sunday night (wake day Monday, 1) last.
+            func evening(_ group: TrendGroup) -> Int { ((Int(group.id.dropFirst(8)) ?? 1) + 5) % 7 }
+            return groups.sorted { evening($0) < evening($1) }
+        }
         let ascending = sort == .oldest
         return groups.sorted { ascending ? $0.id < $1.id : $0.id > $1.id }
     }
@@ -473,6 +495,8 @@ public enum Trends {
     /// One point per calendar day from `from` (default: the first night) to `to` (default: the last), with
     /// the mean of the `window` days ending on it. A mean needs `minimumCount` nights in the window – a
     /// 7-day mean from fewer than 3 nights jumps around too much (Plews et al. 2013 use ≥ 3 per week).
+    /// Empty when `from` or `to` is not a valid day, `from` is after `to`, or the range is longer than
+    /// 36,600 days.
     public static func rollingAverage(_ outcomes: [DayOutcome], metric: OutcomeMetric, window: Int = 7,
                                       minimumCount: Int = 3, from: String? = nil, to: String? = nil,
                                       clock: DayClock) -> [TrendPoint] {
@@ -481,10 +505,14 @@ public enum Trends {
             if let value = metric.value(in: outcome) { byDay[outcome.wakeDay, default: []].append(value) }
         }
         let days = outcomes.map(\.wakeDay).filter(BinisoftExchange.isDay).sorted()
-        guard let first = from ?? days.first, let last = to ?? days.last, first <= last else { return [] }
-        let values = byDay.mapValues(InsightMath.mean)
-        let window = max(1, window)
+        guard let first = from ?? days.first, let last = to ?? days.last, BinisoftExchange.isDay(first),
+              BinisoftExchange.isDay(last) else { return [] }
         let length = clock.daysBetween(first, last)
+        guard length >= 0, length < maximumDays else { return [] }
+        let values = byDay.mapValues(InsightMath.mean)
+        // Nights before `first` still count for the first windows; a longer window adds nothing.
+        let reach = days.first.map { max(0, clock.daysBetween($0, first)) } ?? 0
+        let window = max(1, min(window, length + reach + 1))
         return (0...length).map { offset in
             let day = clock.day(first, adding: offset)
             let inWindow = (0..<window).compactMap { values[clock.day(day, adding: -$0)] }
@@ -550,6 +578,12 @@ public enum Trends {
 
     // MARK: Internals
 
+    /// Longest day range the trends work with (about 100 years) – keeps day arithmetic far from overflow.
+    static let maximumDays = 36_600
+
+    /// A day count clamped to 1…`maximumDays`.
+    static func clampedDays(_ days: Int) -> Int { max(1, min(maximumDays, days)) }
+
     static let monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
                              "October", "November", "December"]
 
@@ -581,7 +615,7 @@ public enum Trends {
                 : "\(key.prefix(4))-" + String(format: "%02d", month + 1) + "-01"
             return ("\(monthNames[max(0, min(11, month - 1))]) \(key.prefix(4))", first, clock.day(nextFirst, adding: -1))
         case .weekday:
-            return (ScheduleDay.weekdayNames[max(0, min(6, clock.weekday(sample) - 1))], nil, nil)
+            return (InsightWeekdayPattern.nightName(wakeWeekday: clock.weekday(sample)), nil, nil)
         }
     }
 }

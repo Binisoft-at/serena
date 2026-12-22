@@ -77,7 +77,7 @@ public struct InsightFactor: Hashable, Sendable, Identifiable {
     public var id: String
     /// "Alcohol", "More than 10,000 steps", "Stressed".
     public var title: String
-    /// Opens an insight sentence: "On days with alcohol", "When you tag “Stressed”".
+    /// Opens an insight sentence (a comma follows): "On days with alcohol", "When you tag “Stressed”".
     public var phrase: String
     /// Inside a sentence: "alcohol", "at least 10,000 steps", "“Stressed”".
     public var label: String
@@ -181,7 +181,7 @@ public enum InsightConfidence: Int, Codable, Comparable, CaseIterable, Sendable 
 }
 
 /// One metric compared between nights after days with and without a factor.
-public struct InsightEffect: Equatable, Sendable {
+public struct InsightEffect: Equatable, Sendable, Identifiable {
     public var metric: OutcomeMetric
     /// Means of both groups (HRV: geometric means, as it is compared on a log scale).
     public var withMean: Double
@@ -205,10 +205,18 @@ public struct InsightEffect: Equatable, Sendable {
     public var isImprovement: Bool
     /// Ranking weight: effect size × metric weight × a sample-size discount × confidence.
     public var importance: Double
+    /// 95% confidence interval of `difference` (Welch), in the metric's unit – for an error bar or "± 12 min".
+    /// HRV: worked out on ln values and mapped back (`withoutMean` × (e^bound − 1)), so dividing the
+    /// bounds by `withoutMean` gives the interval of `relativeDifference`. Not corrected for the many
+    /// tests (`qValue` is); nil when unknown.
+    public var differenceInterval: ClosedRange<Double>?
+
+    public var id: String { metric.rawValue }
 
     public init(metric: OutcomeMetric, withMean: Double, withoutMean: Double, withCount: Int, withoutCount: Int,
                 difference: Double, relativeDifference: Double?, effectSize: Double, pValue: Double, qValue: Double,
-                confidence: InsightConfidence?, isImprovement: Bool, importance: Double) {
+                confidence: InsightConfidence?, isImprovement: Bool, importance: Double,
+                differenceInterval: ClosedRange<Double>? = nil) {
         self.metric = metric
         self.withMean = withMean
         self.withoutMean = withoutMean
@@ -222,6 +230,7 @@ public struct InsightEffect: Equatable, Sendable {
         self.confidence = confidence
         self.isImprovement = isImprovement
         self.importance = importance
+        self.differenceInterval = differenceInterval
     }
 
     /// "you sleep 34 min less", "your HRV is 12% lower".
@@ -243,17 +252,66 @@ public struct FactorInsight: Equatable, Sendable, Identifiable {
     }
 
     public var lead: InsightEffect? { effects.first }
+    /// The shown effect on one metric ("impact on the sleep score": `effect(on: .sleepScore)?.relativeDifference`).
+    public func effect(on metric: OutcomeMetric) -> InsightEffect? { effects.first { $0.metric == metric } }
     public var confidence: InsightConfidence { lead?.confidence ?? .low }
     /// The leading difference is an improvement ("On days with daylight you sleep better").
     public var isHelpful: Bool { lead?.isImprovement ?? false }
     public var withCount: Int { lead?.withCount ?? 0 }
     public var withoutCount: Int { lead?.withoutCount ?? 0 }
 
-    /// "On days with alcohol you sleep 34 min less and your HRV is 12% lower (8 vs 21 nights)."
+    /// "On days with alcohol, you sleep 34 min less and your HRV is 12% lower (8 vs 21 nights)."
     public var sentence: String {
         let phrases = effects.prefix(2).map(\.phrase)
         guard !phrases.isEmpty else { return "" }
-        return "\(factor.phrase) \(phrases.joined(separator: " and ")) (\(withCount) vs \(withoutCount) nights)."
+        return "\(factor.phrase), \(phrases.joined(separator: " and ")) (\(withCount) vs \(withoutCount) nights)."
+    }
+}
+
+/// How far a factor is from being compared: nights after days with and without it so far – the
+/// "locked" rows of the Insights screen ("✕ 6 · ✓ 3").
+public struct InsightFactorProgress: Equatable, Sendable, Identifiable {
+    public var factor: InsightFactor
+    /// Nights after days with / without the factor (days where it is unknown don't count).
+    public var withCount: Int
+    public var withoutCount: Int
+    /// Nights needed on each side.
+    public var minimumNights: Int
+
+    public var id: String { factor.id }
+
+    public init(factor: InsightFactor, withCount: Int, withoutCount: Int, minimumNights: Int) {
+        self.factor = factor
+        self.withCount = withCount
+        self.withoutCount = withoutCount
+        self.minimumNights = minimumNights
+    }
+
+    public var isUnlocked: Bool { missingWith == 0 && missingWithout == 0 }
+    public var missingWith: Int { Self.missing(withCount, of: minimumNights) }
+    public var missingWithout: Int { Self.missing(withoutCount, of: minimumNights) }
+
+    /// Share of the way to unlocking, 0…1 (for a progress ring).
+    public var fraction: Double {
+        guard minimumNights > 0 else { return 1 }
+        let need = Double(minimumNights)
+        let have = min(Double(max(0, withCount)), need) + min(Double(max(0, withoutCount)), need)
+        return have / (2 * need)
+    }
+
+    private static func missing(_ count: Int, of needed: Int) -> Int {
+        count >= needed ? 0 : needed - max(0, count)
+    }
+
+    /// "Needs 2 more nights with it and 1 without.", "Needs 1 more night with it.", "Ready to compare."
+    public var text: String {
+        func nights(_ n: Int) -> String { n == 1 ? "1 more night" : "\(n) more nights" }
+        switch (missingWith, missingWithout) {
+        case (0, 0): return "Ready to compare."
+        case (let a, 0): return "Needs \(nights(a)) with it."
+        case (0, let b): return "Needs \(nights(b)) without it."
+        case (let a, let b): return "Needs \(nights(a)) with it and \(b) without."
+        }
     }
 }
 
@@ -276,22 +334,48 @@ public enum Insights {
         }
     }
 
-    /// The standard factors plus every diary tag that occurs (tags a flag already covers left out).
+    /// The standard factors plus every diary tag that occurs (tags a flag already covers, and blank ones,
+    /// left out).
     public static func candidateFactors(_ pairs: [InsightPair]) -> [InsightFactor] {
         let covered = Set(FactorFlag.allCases.flatMap(\.coveredTags))
-        let tags = Set(pairs.flatMap(\.tags)).subtracting(covered).sorted()
+        let tags = Set(pairs.flatMap(\.tags)).subtracting(covered)
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.sorted()
         return InsightFactor.standard + tags.map(InsightFactor.tag)
+    }
+
+    /// Nights with and without each factor (default: `candidateFactors`), in the factors' order – whether
+    /// a factor can be compared yet. Counts every night, whichever metrics it has.
+    public static func progress(_ pairs: [InsightPair], factors: [InsightFactor]? = nil,
+                                context: InsightContext) -> [InsightFactorProgress] {
+        (factors ?? candidateFactors(pairs)).map { factor in
+            var with = 0
+            var without = 0
+            for pair in pairs {
+                switch factor.applies(to: pair, context: context) {
+                case true?: with += 1
+                case false?: without += 1
+                case nil: break
+                }
+            }
+            return InsightFactorProgress(factor: factor, withCount: with, withoutCount: without,
+                                         minimumNights: max(2, context.minimumNights))
+        }
     }
 
     /// One factor against one metric, without the multiple-testing filter (`qValue` = `pValue`, no
     /// confidence) – for a factor's detail screen. nil below `minimumNights` in either group.
     public static func compare(_ pairs: [InsightPair], factor: InsightFactor, metric: OutcomeMetric,
                                context: InsightContext) -> InsightEffect? {
+        compare(pairs, split: pairs.map { factor.applies(to: $0, context: context) }, metric: metric, context: context)
+    }
+
+    /// `compare` with the factor already worked out per pair (`split[i]` belongs to `pairs[i]`).
+    static func compare(_ pairs: [InsightPair], split: [Bool?], metric: OutcomeMetric,
+                        context: InsightContext) -> InsightEffect? {
         var with: [Double] = []
         var without: [Double] = []
-        for pair in pairs {
-            guard let applies = factor.applies(to: pair, context: context), let value = metric.value(in: pair.outcome)
-            else { continue }
+        for (pair, applies) in zip(pairs, split) {
+            guard let applies, let value = metric.value(in: pair.outcome) else { continue }
             if applies { with.append(value) } else { without.append(value) }
         }
         return effect(metric: metric, with: with, without: without, minimumNights: context.minimumNights)
@@ -309,8 +393,12 @@ public enum Insights {
                                       metrics: [OutcomeMetric] = OutcomeMetric.allCases,
                                       context: InsightContext) -> [FactorInsight] {
         var families: [(factor: InsightFactor, effects: [InsightEffect])] = []
+        let needed = max(2, context.minimumNights)
         for factor in factors ?? candidateFactors(pairs) {
-            let effects = metrics.compactMap { compare(pairs, factor: factor, metric: $0, context: context) }
+            // Worked out once per factor (late workout and late caffeine need calendar math), not per metric.
+            let split = pairs.map { factor.applies(to: $0, context: context) }
+            guard split.filter({ $0 == true }).count >= needed, split.filter({ $0 == false }).count >= needed else { continue }
+            let effects = metrics.compactMap { compare(pairs, split: split, metric: $0, context: context) }
             if !effects.isEmpty { families.append((factor, effects)) }
         }
         let familyQ = InsightMath.benjaminiHochberg(families.map { InsightMath.simes($0.effects.map(\.pValue)) })
@@ -350,12 +438,18 @@ public enum Insights {
         let withMean = metric.comparesLogs ? exp(meanA) : meanA
         let withoutMean = metric.comparesLogs ? exp(meanB) : meanB
         let difference = withMean - withoutMean
+        let margin = InsightMath.tQuantile(0.975, df: test.df) * test.se
+        let scale: (Double) -> Double = { metric.comparesLogs ? withoutMean * (exp($0) - 1) : $0 }
+        let low = scale(meanA - meanB - margin)
+        let high = scale(meanA - meanB + margin)
+        let interval: ClosedRange<Double>? = low.isFinite && high.isFinite ? min(low, high)...max(low, high) : nil
         return InsightEffect(
             metric: metric, withMean: withMean, withoutMean: withoutMean, withCount: with.count,
             withoutCount: without.count, difference: difference,
             relativeDifference: withoutMean != 0 ? withMean / withoutMean - 1 : nil,
             effectSize: InsightMath.hedgesG(a, b), pValue: test.p, qValue: test.p, confidence: nil,
-            isImprovement: metric.higherIsBetter ? difference > 0 : difference < 0, importance: 0)
+            isImprovement: metric.higherIsBetter ? difference > 0 : difference < 0, importance: 0,
+            differenceInterval: interval)
     }
 
     /// The confidence of an effect after the multiple-testing correction, or nil when it isn't shown.
@@ -407,25 +501,81 @@ enum InsightMath {
         return difference / pooled * (1 - 3 / (4 * (n1 + n2) - 9))
     }
 
-    /// Welch's t-test: t, Welch–Satterthwaite degrees of freedom and the two-sided p-value.
-    static func welch(_ a: [Double], _ b: [Double]) -> (t: Double, df: Double, p: Double)? {
+    /// Welch's t-test: t, Welch–Satterthwaite degrees of freedom, the two-sided p-value and the standard
+    /// error of the difference. nil with fewer than 2 values on a side or non-finite input.
+    static func welch(_ a: [Double], _ b: [Double]) -> (t: Double, df: Double, p: Double, se: Double)? {
         let n1 = Double(a.count), n2 = Double(b.count)
-        guard n1 >= 2, n2 >= 2 else { return nil }
+        guard n1 >= 2, n2 >= 2, a.allSatisfy(\.isFinite), b.allSatisfy(\.isFinite) else { return nil }
         let v1 = variance(a) / n1
         let v2 = variance(b) / n2
         let difference = mean(a) - mean(b)
         let se = (v1 + v2).squareRoot()
-        guard se > 1e-12 else { return (difference == 0 ? 0 : .infinity, n1 + n2 - 2, difference == 0 ? 1 : 0) }
+        guard se > 1e-12 else {
+            let t: Double = difference == 0 ? 0 : (difference > 0 ? .infinity : -.infinity)
+            return (t, n1 + n2 - 2, difference == 0 ? 1 : 0, 0)
+        }
         let t = difference / se
         let df = (v1 + v2) * (v1 + v2) / (v1 * v1 / (n1 - 1) + v2 * v2 / (n2 - 1))
-        return (t, df, twoSidedP(t: t, df: df))
+        return (t, df, twoSidedP(t: t, df: df), se)
     }
 
-    /// P(|T| ≥ |t|) for Student's t with `df` degrees of freedom: I_{df/(df+t²)}(df/2, 1/2).
+    /// P(|T| ≥ |t|) for Student's t with `df` degrees of freedom: I_{df/(df+t²)}(df/2, 1/2). NaN reads as
+    /// "no evidence" (1), never as 0.
     static func twoSidedP(t: Double, df: Double) -> Double {
+        guard !t.isNaN, !df.isNaN, df > 0 else { return 1 }
         guard t.isFinite else { return 0 }
-        guard df > 0 else { return 1 }
-        return min(1, max(0, incompleteBeta(df / 2, 0.5, df / (df + t * t))))
+        guard df.isFinite else { return twoSidedP(t: t, df: 1e7) }
+        let p = incompleteBeta(df / 2, 0.5, df / (df + t * t))
+        return p.isFinite ? min(1, max(0, p)) : 1
+    }
+
+    /// The t value with P(T ≤ t) = `probability` (0.5…1) for Student's t with `df` degrees of freedom
+    /// (bisection on `twoSidedP`; 0.975 → 2.228 at df 10, 1.960 for large df).
+    static func tQuantile(_ probability: Double, df: Double) -> Double {
+        guard probability.isFinite, probability > 0.5, probability < 1, df > 0, !df.isNaN else {
+            return probability >= 1 ? .infinity : 0
+        }
+        let target = 2 * (1 - probability)
+        var low = 0.0
+        var high = 1.0
+        while twoSidedP(t: high, df: df) > target && high < 1e8 { high *= 2 }
+        for _ in 0..<200 {
+            let middle = (low + high) / 2
+            if twoSidedP(t: middle, df: df) > target { low = middle } else { high = middle }
+            if high - low < 1e-10 { break }
+        }
+        return (low + high) / 2
+    }
+
+    /// One-way ANOVA (Fisher's F-test): the p-value that all group means are equal. nil with fewer than
+    /// two non-empty groups or no degrees of freedom within them.
+    static func anova(_ groups: [[Double]]) -> Double? {
+        let groups = groups.filter { !$0.isEmpty }
+        let n = groups.reduce(0) { $0 + $1.count }
+        guard groups.count >= 2, n > groups.count, groups.allSatisfy({ $0.allSatisfy(\.isFinite) }) else { return nil }
+        let grand = mean(groups.flatMap { $0 })
+        var between = 0.0
+        var within = 0.0
+        for group in groups {
+            let m = mean(group)
+            between += Double(group.count) * (m - grand) * (m - grand)
+            within += group.reduce(0) { $0 + ($1 - m) * ($1 - m) }
+        }
+        let total = between + within
+        guard total > 0 else { return 1 }
+        guard within > 1e-12 * total else { return 0 }
+        let df1 = Double(groups.count - 1)
+        let df2 = Double(n - groups.count)
+        return fUpperTail((between / df1) / (within / df2), df1, df2)
+    }
+
+    /// P(F ≥ f) for Fisher's F with (d1, d2) degrees of freedom: I_{d2/(d2+d1·f)}(d2/2, d1/2).
+    static func fUpperTail(_ f: Double, _ d1: Double, _ d2: Double) -> Double {
+        guard !f.isNaN, d1 > 0, d2 > 0 else { return 1 }
+        guard f.isFinite else { return 0 }
+        guard f > 0 else { return 1 }
+        let p = incompleteBeta(d2 / 2, d1 / 2, d2 / (d2 + d1 * f))
+        return p.isFinite ? min(1, max(0, p)) : 1
     }
 
     /// Regularized incomplete beta function I_x(a, b) (continued fraction, Numerical Recipes §6.4).
