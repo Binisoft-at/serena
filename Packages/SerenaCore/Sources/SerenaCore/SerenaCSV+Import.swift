@@ -33,17 +33,32 @@ public struct SerenaImport {
         routines = builder.plan(builder.routines, existing: existing.routines.map { ($0.id.uuidString, $0) }, type: .routine)
         habitChecks = builder.plan(builder.checks, existing: existing.habitChecks.map { (SerenaImportBuilder.checkKey($0), $0) },
                                    type: .habitCheck)
-        programs = builder.plan(builder.programs, existing: existing.programs.map { ($0.key, $0) }, type: .program)
-        guides = builder.plan(builder.guides, existing: existing.guides.map { ($0.key, $0) }, type: .guide)
-        notes = builder.plan(builder.notes, existing: existing.notes.map { ($0.key, $0) }, type: .note)
+        // Keys compare normalized ("Evening-Unwind" = "evening-unwind"), as the import writes them.
+        programs = builder.plan(builder.programs, existing: existing.programs.map { (SerenaCSV.normalizedKey($0.key), $0) },
+                                type: .program)
+        guides = builder.plan(builder.guides, existing: existing.guides.map { (SerenaCSV.normalizedKey($0.key), $0) }, type: .guide)
+        notes = builder.plan(builder.notes, existing: existing.notes.map { (SerenaCSV.normalizedKey($0.key), $0) }, type: .note)
         let applied = existing.settings.applying(builder.settingEntries.map(\.entry))
         for problem in applied.problems {
             builder.error(builder.settingEntries[problem.entry].row, .setting, problem.message)
         }
         settings = applied.settings
         settingChanges = applied.changes
-        issues = builder.issues.sorted { ($0.row, $0.severity == .error ? 0 : 1) < ($1.row, $1.severity == .error ? 0 : 1) }
+        issues = Self.ordered(builder.issues)
         rowCount = builder.rowCount
+    }
+
+    /// By row, errors before warnings, otherwise in the order found (a stable order, so the preview
+    /// doesn't jump); the same message twice for one row (two `[laugh]` markers) is listed once.
+    static func ordered(_ issues: [SerenaImportIssue]) -> [SerenaImportIssue] {
+        var seen = Set<String>()
+        let unique = issues.filter { seen.insert($0.id).inserted }
+        return unique.enumerated().sorted { a, b in
+            let left = (a.element.row, a.element.isError ? 0 : 1, a.offset)
+            let right = (b.element.row, b.element.isError ? 0 : 1, b.offset)
+            return left < right
+        }
+        .map(\.element)
     }
 
     public var errors: [SerenaImportIssue] { issues.filter(\.isError) }
@@ -110,8 +125,13 @@ public struct SerenaImport {
     }
 }
 
+// The preview can be built off the main actor and handed to the UI: every stored value is a value
+// type (BinisoftKit's `ImportPlan` holds only its entries' keys, records and actions, and strings),
+// it just doesn't declare Sendable itself.
+extension SerenaImport: @unchecked Sendable {}
+
 /// One tile of the import preview.
-public struct SerenaImportCount: Equatable, Sendable {
+public struct SerenaImportCount: Equatable, Sendable, Identifiable {
     public var type: SerenaRowType
     public var new: Int
     public var updated: Int
@@ -123,6 +143,8 @@ public struct SerenaImportCount: Equatable, Sendable {
         self.updated = updated
         self.unchanged = unchanged
     }
+
+    public var id: SerenaRowType { type }
 }
 
 /// Reads rows into records, overlaying each row onto the record with the same key (from earlier
@@ -147,6 +169,8 @@ struct SerenaImportBuilder {
     var explicitLength: Set<String> = []
     /// Guide references to check once every row is read.
     var guideReferences: [(row: Int, key: String)] = []
+    /// The row of each program day this file sets ("<program>|<day>"), for warnings about the days.
+    var dayRows: [String: Int] = [:]
 
     init(existing: SerenaRecords, clock: DayClock) {
         self.existing = existing

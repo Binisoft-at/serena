@@ -126,7 +126,8 @@ public struct SerenaImportIssue: Equatable, Sendable, Identifiable {
         case warning
     }
 
-    /// Row in the file, the header being row 1 (0 = the file as a whole).
+    /// Row in the file as a spreadsheet counts it: the header is row 1, blank rows count, a cell with
+    /// line breaks stays in one row (0 = the file as a whole).
     public var row: Int
     public var type: SerenaRowType?
     public var severity: Severity

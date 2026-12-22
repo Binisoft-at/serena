@@ -13,7 +13,8 @@ column list the prompts are built from).
 
 1. Serena reads the file and shows a **preview**: "12 new · 2 updated · 30 unchanged · 3 settings
    changed · 1 skipped", the settings that will change (old → new), and every problem with its row
-   number and reason. Nothing is saved before you tap Import.
+   number and reason. Rows are numbered as a spreadsheet shows them: the header is row 1, blank rows
+   count, a cell with line breaks stays in one row. Nothing is saved before you tap Import.
 2. Every record has a **stable key**, so importing the same file twice changes nothing, and a
    changed file updates instead of duplicating:
 
@@ -47,9 +48,10 @@ column list the prompts are built from).
 - Separator: comma, semicolon, tab or `|` – detected from the header line. UTF-8, UTF-16 and the
   Excel encodings are read. Quote a cell with commas, quotes or line breaks: `"Hello, world"`; a
   quote inside a cell is doubled: `""`.
-- A ```` ```csv ```` code fence and chatter around it (as AIs like to add), Excel's `sep=;` line and
-  lines starting with `#` before the header are removed. Rows whose `type` starts with `#` are
-  comments.
+- A ```` ```csv ```` code fence and chatter around it (as AIs like to add, also an answer cut off
+  before its closing fence), Excel's `sep=;` line and lines starting with `#` before the header are
+  removed. Without a fence, lines before the first line that names two of Serena's columns are
+  skipped. Rows whose `type` starts with `#` are comments.
 - Without a `type` column (or with an empty type) Serena guesses the type from the filled columns
   and says so.
 
@@ -57,12 +59,12 @@ column list the prompts are built from).
 
 | Kind | Write | Also understood |
 |---|---|---|
-| Date | `2026-11-22` | `22.11.2026`, `2026/11/22`, the date part of an ISO timestamp |
+| Date | `2026-11-22` | `2026-1-5`, `22.11.2026`, `2026/11/22`, the date part of a timestamp |
 | Time | `23:10`, `06:50` (24 h) | `6:50`, `23.10`, `2310`, `11:10 pm` |
-| Moment | `2026-11-22T06:50:00+01:00` (ISO 8601 with offset) | `2026-11-22 06:50` (local time) |
+| Moment | `2026-11-22T06:50:00+01:00` (ISO 8601 with offset) | `2026-11-22T06:50+01:00`, `…Z`, Apple Health's `2026-11-22 06:50:00 +0100`; without an offset (`2026-11-22 06:50`, `22.11.2026 06:50`) the local time |
 | Yes/no | `yes`, `no` | `true/false`, `1/0`, `on/off`, `ja/nein`, `x` |
 | Number | `12.5` | German decimal comma `12,5` (quote it in a comma file), `12 min` |
-| List | `a\|b\|c` | for tags also `a;b` or `a, b` |
+| List | `a\|b\|c` | for tags also `a;b` or `a, b`; `none` = an empty list (settings) |
 
 ## Row types and their columns
 
@@ -88,7 +90,9 @@ Every row has a `type`: `night`, `routine`, `habit_check`, `program`, `program_d
 `in_bed` and `asleep` from 12:00 on are on the evening before `wake_day`, earlier times on
 `wake_day` itself (`00:20` = after midnight). `woke` and `out_of_bed` before 18:00 are on
 `wake_day`. For anything unusual (a day sleeper falling asleep at 09:00 the day before) write the
-full moment `2026-11-21T09:10:00+01:00` – Serena's export does that by itself.
+full moment `2026-11-21T09:10:00+01:00` – Serena's export does that by itself. Clock times are
+clock times also on the nights daylight saving time starts or ends: `06:50` is 06:50 on that
+morning's clock.
 
 A night must have at least one time, rating, tag or note, and its times must be in order
 (in bed ≤ asleep < woke ≤ out of bed, at most 20 hours).
@@ -110,7 +114,7 @@ A night must have at least one time, rating, tag or note, and its times must be 
 |---|---|
 | `habit` | **Required.** A built-in habit id (`wind_down`, `in_bed_on_time`, `sleep_goal`, `consistent_wake`, `screens_off`, `no_late_caffeine`, `no_alcohol`, `morning_light`, `cool_dark_room`), its title, or a routine's key (from this file or already in Serena). |
 | `wake_day` | **Required.** The night it counts for (the morning after). |
-| `time` | When you did it: from 12:00 on = the evening before `wake_day`. Empty = 21:00 the evening before for evening habits, 08:00 for morning habits. |
+| `time` | When you did it. Evening habits: from 12:00 on = the evening before `wake_day`. Morning habits: before 18:00 = on `wake_day` (a walk at 12:30 still counts for that morning). Empty = 21:00 the evening before for evening habits, 08:00 for morning habits. Without `wake_day`, a full moment decides the night by the same rule. |
 
 ### program – a program (a few days to a few weeks of daily steps)
 
@@ -144,7 +148,8 @@ While a program runs its targets **override your schedule** for the alarm and th
 reminder: the wake-up of a morning comes from that day's row, the bedtime of a night from the row
 of the day before (the evening). A one-off alarm change you make in Serena still wins. Serena
 warns when `shift_min` jumps more than 60 minutes from one day to the next – the body clock
-follows about 30–60 minutes a day at most.
+follows about 30–60 minutes a day at most – and when one day's `bedtime` and the next day's `wake`
+leave less than 7 hours in bed (adults need 7–9 hours; sleep restriction belongs to a clinician).
 
 ### guide – an audio guide
 
@@ -187,7 +192,7 @@ weekday you can write `weekdays`, `weekend` or `all` (`wake.weekdays`, `alarm.we
 | `bedtime.<day>` | Target bedtime `HH:MM` (the evening before that morning). |
 | `alarm.<day>` | `yes`/`no`: the alarm rings that morning. |
 | `smart_wake` | `yes`/`no`. |
-| `smart_window_min` | Smart window before the wake-up time, 0–90 minutes. |
+| `smart_window_min` | Smart window before the wake-up time, 0–45 minutes. |
 | `smart_min_sleep_min` | No smart wake before this much sleep, 0–720 minutes. |
 | `alarm_devices` | `watch`, `phone`, `watch_with_phone_backup` or `both`. |
 | `backup_delay_min` | The iPhone backup rings this long after the watch, 1–30 minutes. |
@@ -196,8 +201,8 @@ weekday you can write `weekdays`, `weekend` or `all` (`wake.weekdays`, `alarm.we
 | `wind_down_min` | Wind-down reminder this long before bedtime, 0–180 minutes. |
 | `bedtime_grace_min` | Bedtime still counts as on time this long after the target, 0–120 minutes. |
 | `morning_check_in` | `yes`/`no`. |
-| `habits` | The built-in habits that are on, ids separated by `\|` (custom routines are `routine` rows). |
-| `workdays` | Workdays, e.g. `mon\|tue\|wed\|thu\|fri`. |
+| `habits` | The built-in habits that are on, ids separated by `\|` (custom routines are `routine` rows); `none` turns all off. |
+| `workdays` | Workdays, e.g. `mon\|tue\|wed\|thu\|fri`; `none` for no workdays. |
 
 The preview lists only settings whose value really changes. A setting that can't be read is an
 error for its row; the other settings still apply.

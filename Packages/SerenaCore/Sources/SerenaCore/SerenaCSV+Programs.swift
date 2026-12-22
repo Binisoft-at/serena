@@ -19,7 +19,7 @@ extension SerenaImportBuilder {
             key = SerenaCSV.slug(title)
             warn(row.number, type, "no key – using \"\(key)\" (program_day rows must use it)")
         }
-        var program = programs.value(key) ?? existing.programs.first { $0.key == key }
+        var program = programs.value(key) ?? existing.programs.first { SerenaCSV.normalizedKey($0.key) == key }
             ?? SleepProgram(key: key, title: title.isEmpty ? key : title, category: .custom)
         if !title.isEmpty { program.title = Self.sameText(program.title, title) }
         if row.has("text") { program.summary = Self.sameText(program.summary, row["text"]) }
@@ -66,7 +66,7 @@ extension SerenaImportBuilder {
         }
         let key = SerenaCSV.normalizedKey(rawKey)
         var program: SleepProgram
-        if let current = programs.value(key) ?? existing.programs.first(where: { $0.key == key }) {
+        if let current = programs.value(key) ?? existing.programs.first(where: { SerenaCSV.normalizedKey($0.key) == key }) {
             program = current
         } else {
             warn(row.number, type, "no program row for \"\(key)\" – created it with the key as its title")
@@ -98,7 +98,8 @@ extension SerenaImportBuilder {
         }
         if row.has("guide") {
             let guide = SerenaCSV.normalizedKey(row["guide"])
-            day.guide = guide
+            // A reference that only differs in spelling ("Calm Night" = "calm-night") stays as it is.
+            if day.guide.map(SerenaCSV.normalizedKey) != guide { day.guide = guide }
             guideReferences.append((row.number, guide))
         }
         if row.has("habit") {
@@ -112,6 +113,7 @@ extension SerenaImportBuilder {
             }
             day.habits = habits
         }
+        dayRows[key + "|" + String(number)] = row.number
         program.days.removeAll { $0.day == number }
         program.days.append(day)
         program.days.sort { $0.day < $1.day }
@@ -124,13 +126,33 @@ extension SerenaImportBuilder {
         programs.set(key, program)
     }
 
-    /// A program the file created from program_day rows only gets the length of its last day.
+    /// A program the file created from program_day rows only gets the length of its last day; fixed
+    /// targets that leave less than 7 hours in bed are pointed out.
     mutating func finishPrograms() {
         for key in programs.keys {
             guard var program = programs.value(key) else { continue }
             let last = program.days.last?.day ?? 1
             if program.length < last { program.length = last }
             programs.set(key, program)
+            checkSleepOpportunity(program, key: key)
+        }
+    }
+
+    /// Adults need 7–9 hours of sleep, so a program never plans less than 7 hours from one day's
+    /// bedtime to the next day's wake-up (sleep restriction belongs to a clinician, CBT-I).
+    mutating func checkSleepOpportunity(_ program: SleepProgram, key: String) {
+        for evening in program.days {
+            guard let bedtime = evening.bedtime, let morning = program.programDay(evening.day + 1),
+                  let wake = morning.wake else { continue }
+            guard let row = dayRows[key + "|" + String(evening.day)] ?? dayRows[key + "|" + String(morning.day)] else { continue }
+            // As NightPlan reads a bedtime: from 12:00 on it is the evening before the wake-up.
+            let minutes = wake - (bedtime >= 12 * 60 ? bedtime - 1440 : bedtime)
+            let times = "day \(evening.day)'s bedtime \(ClockMinutes.text(bedtime)) and day \(morning.day)'s wake-up \(ClockMinutes.text(wake))"
+            if minutes <= 0 {
+                warn(row, .programDay, times + " don't leave any time in bed")
+            } else if minutes < 7 * 60 {
+                warn(row, .programDay, times + " leave \(minutes / 60) h \(String(format: "%02d", minutes % 60)) min in bed – plan at least 7 hours")
+            }
         }
     }
 
@@ -150,7 +172,7 @@ extension SerenaImportBuilder {
             key = SerenaCSV.slug(title)
             warn(row.number, type, "no key – using \"\(key)\"")
         }
-        let current = guides.value(key) ?? existing.guides.first { $0.key == key }
+        let current = guides.value(key) ?? existing.guides.first { SerenaCSV.normalizedKey($0.key) == key }
         if current == nil && (title.isEmpty || !row.has("text")) {
             error(row.number, type, "guide \(key) is new and needs a title and a script (text)")
             return
@@ -198,7 +220,7 @@ extension SerenaImportBuilder {
 
     /// Guides a program day points to must exist in the file, in the app or among the built-in ones.
     mutating func checkGuideReferences() {
-        let known = Set(guides.keys + existing.guides.map(\.key) + BuiltInGuides.all.map(\.key))
+        let known = Set((guides.keys + existing.guides.map(\.key) + BuiltInGuides.all.map(\.key)).map(SerenaCSV.normalizedKey))
         for reference in guideReferences where !known.contains(reference.key) {
             warn(reference.row, .programDay, "guide \"\(reference.key)\" is not in this file or in Serena")
         }

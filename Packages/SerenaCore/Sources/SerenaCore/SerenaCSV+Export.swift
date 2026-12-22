@@ -24,8 +24,15 @@ public extension SerenaCSV {
             rows += records.settings.csvEntries.map { ["type": SerenaRowType.setting.rawValue, "key": $0.key, "value": $0.value] }
         }
         if types.contains(.routine) {
-            rows += records.routines.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-                .map(row(routine:))
+            // By title, then id: two routines with one title still export in the same order every time.
+            rows += records.routines.sorted { a, b in
+                switch a.title.localizedCaseInsensitiveCompare(b.title) {
+                case .orderedAscending: return true
+                case .orderedDescending: return false
+                case .orderedSame: return a.id.uuidString < b.id.uuidString
+                }
+            }
+            .map(row(routine:))
         }
         if types.contains(.program) || types.contains(.programDay) {
             for program in records.programs.sorted(by: { $0.key < $1.key }) {
@@ -42,8 +49,9 @@ public extension SerenaCSV {
             rows += records.nights.sorted { $0.wakeDay < $1.wakeDay }.map { row(night: $0, clock: clock) }
         }
         if types.contains(.habitCheck) {
+            let timings = Dictionary(records.routines.map { ($0.ref, $0.timing) }, uniquingKeysWith: { first, _ in first })
             rows += records.habitChecks.sorted { ($0.wakeDay, $0.habit) < ($1.wakeDay, $1.habit) }
-                .map { row(check: $0, clock: clock) }
+                .map { row(check: $0, timing: timings[$0.habit], clock: clock) }
         }
         if types.contains(.note) {
             rows += records.notes.sorted { $0.key < $1.key }.map(row(note:))
@@ -75,8 +83,16 @@ public extension SerenaCSV {
     }
 
     static func row(check: HabitCheck, clock: DayClock) -> [String: String] {
-        ["type": SerenaRowType.habitCheck.rawValue, "habit": check.habit, "wake_day": check.wakeDay,
-         "time": timeText(check.doneAt, wakeDay: check.wakeDay, eveningFrom: 12 * 60, clock: clock) ?? ""]
+        row(check: check, timing: nil, clock: clock)
+    }
+
+    /// `timing` of a routine's check (built-in habits know their own; unknown = evening).
+    internal static func row(check: HabitCheck, timing: HabitTiming?, clock: DayClock) -> [String: String] {
+        let timing = HabitCatalog.builtIn(check.habit)?.timing ?? timing ?? .evening
+        // The import's rule: evening habits from 12:00 on, morning habits from 18:00 on are the evening before.
+        let eveningFrom = timing == .evening ? DayClock.nightEndHour * 60 : DayClock.nightStartHour * 60
+        return ["type": SerenaRowType.habitCheck.rawValue, "habit": check.habit, "wake_day": check.wakeDay,
+                "time": timeText(check.doneAt, wakeDay: check.wakeDay, eveningFrom: eveningFrom, clock: clock) ?? ""]
     }
 
     static func row(program: SleepProgram) -> [String: String] {

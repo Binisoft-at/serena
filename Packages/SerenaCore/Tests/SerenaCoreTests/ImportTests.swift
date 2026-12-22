@@ -350,7 +350,7 @@ struct ImportSettingsTests {
         #expect(settings.workdays == [1, 2, 3, 4])
         #expect(result.problems.map(\.entry) == [8, 9])
         #expect(result.problems.first?.message == "habits: unknown habit yoga – use built-in ids")
-        #expect(result.problems.last?.message == "smart_window_min must be 0–90 minutes")
+        #expect(result.problems.last?.message == "smart_window_min must be 0–45 minutes")
         let wake = try #require(result.changes.first { $0.key == "wake.mon" })
         #expect(wake.text == "Wake-up Monday: 06:45 → 06:30")
         let bedtime = try #require(result.changes.first { $0.key == "bedtime.sun" })

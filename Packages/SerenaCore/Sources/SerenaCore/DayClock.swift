@@ -40,11 +40,23 @@ public struct DayClock: Sendable {
         calendar.component(.hour, from: date)
     }
 
-    /// The moment `minutes` after midnight of `day` ("2026-11-22", 410 → 06:50 that day). Minutes may be
-    /// negative or ≥ 1440 (then it lands on the day before/after).
+    /// The moment the clock shows `minutes` after midnight on `day` ("2026-11-22", 410 → 06:50 that day).
+    /// Minutes may be negative or ≥ 1440 (then it lands on the day before/after: -360 → 18:00 the day
+    /// before). Wall-clock time, also on the days daylight saving time starts or ends: 06:50 stays 06:50
+    /// (a time the clock skips, 02:30 in spring, becomes 03:30).
     public func date(day: String, minutes: Int) -> Date? {
-        guard let midnight = startOfDay(day) else { return nil }
-        return calendar.date(byAdding: .minute, value: minutes, to: midnight)
+        var days = minutes / 1440
+        var rest = minutes % 1440
+        if rest < 0 {
+            days -= 1
+            rest += 1440
+        }
+        // More than ~1,000 years away is no time Serena deals with.
+        guard abs(days) <= 400_000, let start = BinisoftExchange.civilDays(day) else { return nil }
+        let target = BinisoftExchange.dayString(ordinal: start + days)
+        let parts = target.split(separator: "-")
+        guard parts.count == 3, let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]) else { return nil }
+        return calendar.date(from: DateComponents(timeZone: timeZone, year: y, month: m, day: d, hour: rest / 60, minute: rest % 60))
     }
 
     /// Local midnight at the start of `day`.

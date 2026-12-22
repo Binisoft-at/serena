@@ -47,7 +47,8 @@ extension SerenaImportBuilder {
                 error(row.number, type, "\(column) \"\(row[column])\" is not a number – use 1 to 5")
                 return
             }
-            var rating = Int(value.rounded())
+            // Clamped first: "1e30" is far outside 1–5, not a crash.
+            var rating = Int(min(100, max(-100, value)).rounded())
             if !(1...5).contains(rating) {
                 let clamped = min(5, max(1, rating))
                 warn(row.number, type, "\(column) \(row[column]) is outside 1–5 – set to \(clamped)")
@@ -180,14 +181,19 @@ extension SerenaImportBuilder {
                 return
             }
             wakeDay = day
-        } else if case .moment(let date)? = timeValue {
-            wakeDay = habit.timing == .evening ? clock.nightDay(for: date) : clock.day(date)
+        }
+        // As `HabitCatalog.wakeDay` counts a check-off: an evening habit from 12:00 on belongs to the
+        // coming night, a morning habit until 18:00 to that morning (a walk at 12:30 is still today's).
+        let eveningFrom = habit.timing == .evening ? DayClock.nightEndHour * 60 : DayClock.nightStartHour * 60
+        if wakeDay == nil, case .moment(let date)? = timeValue {
+            let day = clock.day(date)
+            wakeDay = clock.minutesAfterMidnight(date) < eveningFrom ? day : clock.day(day, adding: 1)
         }
         guard let wakeDay else {
             error(row.number, type, "wake_day is missing – the night the habit counts for (YYYY-MM-DD)")
             return
         }
-        let doneAt = resolve(timeValue, wakeDay: wakeDay, eveningFrom: 12 * 60)
+        let doneAt = resolve(timeValue, wakeDay: wakeDay, eveningFrom: eveningFrom)
         let key = habit.id + "|" + wakeDay
         let fallback = habit.timing == .evening
             ? clock.date(day: wakeDay, minutes: 21 * 60 - 1440)
@@ -219,7 +225,7 @@ extension SerenaImportBuilder {
             return
         }
         let key = row.has("key") ? SerenaCSV.normalizedKey(row["key"]) : SerenaCSV.slug(title)
-        let current = notes.value(key) ?? existing.notes.first { $0.key == key }
+        let current = notes.value(key) ?? existing.notes.first { SerenaCSV.normalizedKey($0.key) == key }
         if current == nil && (title.isEmpty || !row.has("text")) {
             error(row.number, type, "note \(key) is new and needs a title and a text")
             return

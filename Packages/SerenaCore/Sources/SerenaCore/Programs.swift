@@ -105,7 +105,7 @@ public struct ProgramDay: Codable, Equatable, Sendable, Identifiable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        day = (try? c.decodeIfPresent(Int.self, forKey: .day)) ?? 1
+        day = max(1, (try? c.decodeIfPresent(Int.self, forKey: .day)) ?? 1)
         title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
         instructions = (try? c.decodeIfPresent(String.self, forKey: .instructions)) ?? ""
         tasks = (try? c.decodeIfPresent([String].self, forKey: .tasks)) ?? []
@@ -217,19 +217,26 @@ public struct SleepProgram: Codable, Equatable, Sendable, Identifiable {
 
     /// Last day ("2026-12-05"), when started.
     public func endDay(clock: DayClock) -> String? {
-        startDay.map { clock.day($0, adding: length - 1) }
+        guard let startDay, BinisoftExchange.isDay(startDay) else { return nil }
+        return clock.day(startDay, adding: max(1, length) - 1)
+    }
+
+    /// Days from the start day to `day` (0 = the start day); nil when not started or when either
+    /// isn't a real date (an empty `startDay` from an older record must not read as "day 1 forever").
+    func daysSinceStart(_ day: String) -> Int? {
+        guard let startDay, let start = BinisoftExchange.civilDays(startDay),
+              let target = BinisoftExchange.civilDays(day) else { return nil }
+        return target - start
     }
 
     /// The program day that `day` is (1-based), or nil before the start, after the end or when not started.
     public func dayNumber(on day: String, clock: DayClock) -> Int? {
-        guard let startDay else { return nil }
-        let number = clock.daysBetween(startDay, day) + 1
-        return (1...length).contains(number) ? number : nil
+        guard let offset = daysSinceStart(day), offset >= 0, offset < length else { return nil }
+        return offset + 1
     }
 
     public func status(on day: String, clock: DayClock) -> ProgramStatus {
-        guard let startDay else { return .notStarted }
-        let offset = clock.daysBetween(startDay, day)
+        guard let offset = daysSinceStart(day) else { return .notStarted }
         if offset < 0 { return .upcoming(inDays: -offset) }
         if offset < length { return .running(day: offset + 1) }
         return .finished
@@ -239,7 +246,8 @@ public struct SleepProgram: Codable, Equatable, Sendable, Identifiable {
         dayNumber(on: day, clock: clock) != nil
     }
 
-    /// A copy that starts on `day` (restarting keeps nothing of an earlier run but the task ids).
+    /// A copy that starts on `day`. Task ids stay the same on a restart, so clear the ticks of the
+    /// earlier run first (`ownsTask`).
     public func started(on day: String) -> SleepProgram {
         var copy = self
         copy.startDay = day
@@ -264,6 +272,14 @@ public struct SleepProgram: Codable, Equatable, Sendable, Identifiable {
     /// Today's checklist (empty when the program isn't running today).
     public func todayTasks(on day: String, clock: DayClock) -> [ProgramTask] {
         dayNumber(on: day, clock: clock).map { tasks(day: $0) } ?? []
+    }
+
+    /// The task id is one of this program's ("<key>-d<day>-t<n>"), also of a day a revision removed –
+    /// to clear its ticks when the program restarts. Another program's key that merely starts the
+    /// same way ("reset" and "reset-d2-plan") doesn't count.
+    public func ownsTask(_ id: String) -> Bool {
+        guard id.hasPrefix(key + "-d") else { return false }
+        return id.dropFirst(key.count + 2).wholeMatch(of: #/\d+-t\d+/#) != nil
     }
 
     /// Every task of day `number` is ticked (a day without tasks counts as done).
@@ -300,19 +316,21 @@ public struct SleepProgram: Codable, Equatable, Sendable, Identifiable {
     public func plan(wakeDay: String, settings: SerenaSettings, clock: DayClock) -> NightPlan {
         var plan = settings.plan(wakeDay: wakeDay, clock: clock)
         let userWake = settings.overrides.first { $0.wakeDay == wakeDay }?.wake != nil
+        // Values from a synced record are wrapped onto the clock, so a stray 2000 or Int.max can't
+        // overflow or put the alarm on another day.
         if !userWake, let number = dayNumber(on: wakeDay, clock: clock), let morning = programDay(number) {
             if let wake = morning.wake {
-                plan.wake = wake
+                plan.wake = Self.wrap(wake)
             } else if let shift = morning.shiftMinutes {
-                plan.wake = Self.wrap(plan.wake + shift)
+                plan.wake = Self.wrap(Self.wrap(plan.wake) + Self.wrap(shift))
             }
         }
         let evening = clock.day(wakeDay, adding: -1)
         if let number = dayNumber(on: evening, clock: clock), let content = programDay(number) {
             if let bedtime = content.bedtime {
-                plan.bedtime = bedtime
+                plan.bedtime = Self.wrap(bedtime)
             } else if let shift = content.shiftMinutes {
-                plan.bedtime = Self.wrap(plan.bedtime + shift)
+                plan.bedtime = Self.wrap(Self.wrap(plan.bedtime) + Self.wrap(shift))
             }
         }
         return plan

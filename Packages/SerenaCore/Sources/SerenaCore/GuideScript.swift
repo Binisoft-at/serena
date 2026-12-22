@@ -140,7 +140,8 @@ public struct GuideTimeline: Equatable, Sendable {
 
     /// Estimated length in whole minutes (at least 1 for a guide with any content).
     public var minutes: Int {
-        duration <= 0 ? 0 : max(1, Int((duration / 60).rounded()))
+        guard duration > 0, duration.isFinite else { return 0 }
+        return max(1, Int((min(duration, 1e9) / 60).rounded()))
     }
 
     public var wordCount: Int { chunks.map { GuideScript.wordCount($0.text) }.reduce(0, +) }
@@ -184,7 +185,8 @@ public enum GuideScript {
         }
 
         func speak(_ text: String) {
-            for piece in chunks(text) {
+            // Pieces without a word ("…" between two markers) would be TTS requests for silence.
+            for piece in chunks(text) where wordCount(piece) > 0 {
                 add(.speak(GuideSpeechChunk(index: chunkIndex, text: piece)), speechSeconds(piece, wordsPerMinute: pace))
                 chunkIndex += 1
             }
@@ -245,6 +247,7 @@ public enum GuideScript {
     /// Splits speech into pieces of at most `limit` characters at sentence ends; a sentence that is
     /// longer on its own is split at commas, then between words.
     public static func chunks(_ text: String, limit: Int = maxChunkCharacters) -> [String] {
+        let limit = max(1, limit)
         let cleaned = collapse(text)
         guard !cleaned.isEmpty else { return [] }
         guard cleaned.count > limit else { return [cleaned] }
@@ -265,13 +268,15 @@ public enum GuideScript {
         return Double(words) / max(1, wordsPerMinute) * 60
     }
 
-    /// "5s", "5 s", "1m", "1 min", "1m30s", "1:30", "90", "1.5m", "2,5s" → seconds.
+    /// "5s", "5 s", "1m", "1 min", "1m30s", "1:30", "90", "1.5m", "2,5s" → seconds; nil for anything
+    /// else (also negative, "nan" or "inf").
     public static func seconds(_ raw: String) -> Double? {
         let t = raw.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: ",", with: ".")
         guard !t.isEmpty else { return nil }
         if t.contains(":") {
-            let parts = t.split(separator: ":").map { Double($0) }
-            guard parts.count == 2, let m = parts[0], let s = parts[1] else { return nil }
+            let parts = t.split(separator: ":", omittingEmptySubsequences: false)
+            guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isNumber || $0 == ".") } }),
+                  let m = Double(parts[0]), let s = Double(parts[1]) else { return nil }
             return m * 60 + s
         }
         var total = 0.0
@@ -309,13 +314,13 @@ public enum GuideScript {
             total += value
             matched = true
         }
-        return matched ? total : nil
+        return matched && total.isFinite ? total : nil
     }
 
     /// `in 4 hold 7 out 8 x4` (the words after "breathe"): nil when it isn't a breathing pattern.
     public static func breathPattern(_ raw: String) -> BreathPattern? {
         var words = raw.lowercased().replacingOccurrences(of: ",", with: " ")
-            .split(separator: " ").map(String.init)
+            .split(whereSeparator: { $0.isWhitespace }).map(String.init)
         if let first = words.first, ["breathe", "breath", "breathing", "atme", "atmen"].contains(first) {
             words.removeFirst()
         }
@@ -370,12 +375,16 @@ public enum GuideScript {
                 }
             }
         }
-        guard inhale > 0, exhale > 0, [inhale, holdIn, exhale, holdOut].allSatisfy({ $0 <= 30 }) else { return nil }
+        // A breath in or out of less than a second is no pace anyone can follow (and would let a
+        // pattern fill the timeline with millions of steps).
+        guard inhale >= 1, exhale >= 1, [inhale, holdIn, exhale, holdOut].allSatisfy({ $0 >= 0 && $0 <= 30 }) else { return nil }
         var pattern = BreathPattern(inhale: inhale, holdIn: holdIn, exhale: exhale, holdOut: holdOut)
         if let cycles {
             pattern.cycles = max(1, cycles)
         } else if let total {
-            pattern.cycles = max(1, Int((total / pattern.cycleSeconds).rounded(.up)))
+            // Capped before counting: `timeline` shortens anything over `maxBreathingSeconds` anyway.
+            let rounds = (min(total, maxBreathingSeconds * 2) / pattern.cycleSeconds).rounded(.up)
+            pattern.cycles = max(1, Int(rounds))
         }
         return pattern
     }
@@ -424,7 +433,7 @@ public enum GuideScript {
     }
 
     static func marker(_ inner: String) -> Marker? {
-        let words = inner.split(separator: " ").map(String.init)
+        let words = inner.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard let head = words.first else { return nil }
         let rest = words.dropFirst().joined(separator: " ")
         switch head {

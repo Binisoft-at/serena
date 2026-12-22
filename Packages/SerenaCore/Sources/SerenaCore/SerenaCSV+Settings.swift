@@ -93,7 +93,9 @@ public extension SerenaSettings {
             sleepGoalMinutes = value
             return nil
         case "smart_wake": return flag { $0.smartWake = $1 }
-        case "smart_window_min": return minutes(0...90) { $0.smartWindowMinutes = $1 }
+        // A smart window longer than 45 minutes wakes people far too early for little gain: in the
+        // last third of the night deep sleep is rare (docs/SMART_WAKE.md: watch up to 25, iPhone 10–45).
+        case "smart_window_min": return minutes(0...45) { $0.smartWindowMinutes = $1 }
         case "smart_min_sleep_min": return minutes(0...720) { $0.smartMinimumSleepMinutes = $1 }
         case "backup_delay_min": return minutes(1...30) { $0.phoneBackupDelayMinutes = $1 }
         case "snooze_min": return minutes(1...30) { $0.snoozeMinutes = $1 }
@@ -108,6 +110,10 @@ public extension SerenaSettings {
             alarmDevices = devices
             return nil
         case "habits":
+            if Self.isNone(raw) {
+                enabledHabits = []
+                return nil
+            }
             let ids = SerenaValue.list(raw, loose: true).map { SerenaValue.token($0) }
             let known = ids.filter { HabitCatalog.builtIn($0) != nil }
             guard known.count == ids.count else {
@@ -118,6 +124,10 @@ public extension SerenaSettings {
             enabledHabits = known.filter { seen.insert($0).inserted }
             return nil
         case "workdays":
+            if Self.isNone(raw) {
+                workdays = []
+                return nil
+            }
             var days: [Int] = []
             for part in SerenaValue.list(raw, loose: true) {
                 guard let group = SettingsDays.days(part) else { return "workdays: \"\(part)\" is not a weekday" }
@@ -173,8 +183,11 @@ public extension SerenaSettings {
         case "wind_down_min": return String(windDownMinutes)
         case "bedtime_grace_min": return String(bedtimeGraceMinutes)
         case "morning_check_in": return morningCheckIn ? "yes" : "no"
-        case "habits": return enabledHabits.joined(separator: "|")
-        case "workdays": return workdays.sorted().map { SettingsDays.names[max(0, min(6, $0 - 1))] }.joined(separator: "|")
+        // An empty list is written as "none": an empty cell would mean "keep what is there".
+        case "habits": return enabledHabits.isEmpty ? "none" : enabledHabits.joined(separator: "|")
+        case "workdays":
+            let days = Set(workdays.filter { (1...7).contains($0) }).sorted()
+            return days.isEmpty ? "none" : days.map { SettingsDays.names[$0 - 1] }.joined(separator: "|")
         default: return nil
         }
     }
@@ -188,16 +201,22 @@ public extension SerenaSettings {
         }
     }
 
+    /// "none", "no", "-": an empty list.
+    private static func isNone(_ raw: String) -> Bool {
+        let token = SerenaValue.token(raw)
+        return token.isEmpty || ["none", "no", "nothing", "off", "keine"].contains(token)
+    }
+
     /// "480", "8h", "7.5h", "7,5 h", "7:30" → minutes.
     private static func goalMinutes(_ raw: String) -> Int? {
         let t = raw.lowercased().replacingOccurrences(of: " ", with: "")
         if t.contains(":"), let minutes = SerenaValue.clock(t) { return minutes }
         for suffix in ["hours", "hour", "hrs", "hr", "std", "h"] where t.hasSuffix(suffix) {
-            return SerenaValue.number(String(t.dropLast(suffix.count))).map { Int(($0 * 60).rounded()) }
+            return SerenaValue.number(String(t.dropLast(suffix.count))).flatMap { SerenaValue.whole($0 * 60) }
         }
         guard let value = SerenaValue.number(t) else { return nil }
         // "8" or "7.5" alone are hours; anything above 24 is minutes.
-        return value <= 24 ? Int((value * 60).rounded()) : Int(value.rounded())
+        return value <= 24 ? SerenaValue.whole(value * 60) : SerenaValue.whole(value)
     }
 
     private static func devices(_ raw: String) -> AlarmDevices? {

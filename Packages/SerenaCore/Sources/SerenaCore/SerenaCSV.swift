@@ -235,8 +235,11 @@ public enum SerenaCSV {
         let fences = lines.indices.filter { lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("```") }
         if fences.count >= 2 {
             lines = Array(lines[(fences[0] + 1)..<fences[1]])
-        } else if fences.count == 1 {
-            lines.remove(at: fences[0])
+        } else if let fence = fences.first {
+            // One fence: the closing one when a header comes before it (keep what is before), else
+            // the opening one of an answer that was cut off (keep what follows).
+            let before = lines[..<fence]
+            lines = before.prefix(10).contains(where: looksLikeHeader) ? Array(before) : Array(lines[(fence + 1)...])
         }
         while let first = lines.first {
             let trimmed = first.trimmingCharacters(in: .whitespaces)
@@ -252,18 +255,19 @@ public enum SerenaCSV {
     /// Reads the rows of a Serena CSV: canonical column names, the row type, the row number.
     /// Rows starting with `#` and empty rows are left out; unknown columns are reported once.
     static func readRows(_ raw: String) -> (rows: [SerenaCSVRow], unknownColumns: [String], hasTypeColumn: Bool) {
-        let text = sanitize(raw)
+        let text = headerFirst(sanitize(raw))
         guard let headerLine = text.split(separator: "\n", omittingEmptySubsequences: true).first else {
             return ([], [], false)
         }
         let delimiter = CSV.detectDelimiter(String(headerLine))
-        let table = CSV.parse(text, delimiter: delimiter)
+        let table = records(text, delimiter: delimiter)
         guard let header = table.first else { return ([], [], false) }
         let names = header.map { column(forHeader: $0) }
         let unknown = zip(header, names).compactMap { cell, name in
             name == nil && !cell.trimmingCharacters(in: .whitespaces).isEmpty ? cell : nil
         }
         var rows: [SerenaCSVRow] = []
+        // Blank records stay in `table`, so `index + 2` is the row a spreadsheet shows (header = 1).
         for (index, cells) in table.dropFirst().enumerated() {
             var values: [String: String] = [:]
             for (column, cell) in zip(names, cells) {
@@ -277,6 +281,70 @@ public enum SerenaCSV {
             rows.append(SerenaCSVRow(number: index + 2, values: values))
         }
         return (rows, unknown, names.contains("type"))
+    }
+
+    /// Drops chatter before the header when an AI wrote some without a code fence: the header is the
+    /// first of the leading lines that names at least two of Serena's columns (else the first line).
+    static func headerFirst(_ text: String) -> String {
+        let lines = text.components(separatedBy: "\n")
+        guard let index = lines.prefix(10).firstIndex(where: looksLikeHeader), index > 0 else { return text }
+        return lines[index...].joined(separator: "\n")
+    }
+
+    /// A line that names at least two of Serena's columns.
+    static func looksLikeHeader(_ line: String) -> Bool {
+        guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        let delimiter = CSV.detectDelimiter(line)
+        let known = Set(line.split(separator: delimiter).compactMap {
+            column(forHeader: $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" ")))
+        })
+        return known.count >= 2
+    }
+
+    /// The records of `text` as `CSV.parse` reads them (RFC 4180 quotes, cells trimmed), except that
+    /// blank lines stay as empty records, so that counting records gives the file's row numbers. A
+    /// quoted cell with line breaks is one record, as in a spreadsheet. `text` has `\n` line ends.
+    static func records(_ text: String, delimiter: Character) -> [[String]] {
+        var rows: [[String]] = []
+        var row: [String] = []
+        var field = ""
+        var inQuotes = false
+        let chars = Array(text)
+        var i = 0
+        while i < chars.count {
+            let c = chars[i]
+            if inQuotes {
+                if c == "\"" {
+                    if i + 1 < chars.count, chars[i + 1] == "\"" {
+                        field.append("\"")
+                        i += 1
+                    } else {
+                        inQuotes = false
+                    }
+                } else {
+                    field.append(c)
+                }
+            } else if c == "\"" && field.trimmingCharacters(in: .whitespaces).isEmpty {
+                field = ""
+                inQuotes = true
+            } else if c == delimiter {
+                row.append(field)
+                field = ""
+            } else if c == "\n" || c == "\r\n" || c == "\r" {
+                row.append(field)
+                rows.append(row)
+                row = []
+                field = ""
+            } else {
+                field.append(c)
+            }
+            i += 1
+        }
+        if !field.isEmpty || !row.isEmpty {
+            row.append(field)
+            rows.append(row)
+        }
+        return rows.map { $0.map { $0.trimmingCharacters(in: .whitespaces) } }
     }
 
     /// A UUID that is the same on every device for the same seed (FNV-1a based, RFC 4122 layout), so
@@ -325,8 +393,9 @@ public enum SerenaCSV {
                 lastDash = true
             }
         }
+        out = String(out.prefix(60))
         while out.hasSuffix("-") { out.removeLast() }
-        return out.isEmpty ? "item-" + String(ExchangeHash.hex(title).prefix(8)) : String(out.prefix(60))
+        return out.isEmpty ? "item-" + String(ExchangeHash.hex(title).prefix(8)) : out
     }
 }
 
@@ -396,7 +465,14 @@ enum SerenaValue {
     }
 
     static func int(_ raw: String) -> Int? {
-        number(raw).map { Int($0.rounded()) }
+        number(raw).flatMap(whole)
+    }
+
+    /// `value` rounded to a whole number; nil when it is too large to count anything (`Int(1e30)`
+    /// would crash).
+    static func whole(_ value: Double) -> Int? {
+        guard value.isFinite, abs(value) < 1e9 else { return nil }
+        return Int(value.rounded())
     }
 
     /// "23:10", "6:50", "23.10", "2310", "11:10 pm", "23h10" → minutes after midnight.
@@ -411,9 +487,10 @@ enum SerenaValue {
         if t.hasSuffix(":") { t += "00" }
         var minutes: Int?
         if t.contains(":") {
+            // Minutes always have two digits: "7.5" (hours of sleep) is no 07:05.
             let parts = t.split(separator: ":", omittingEmptySubsequences: false)
-            if parts.count == 2 || parts.count == 3, let h = Int(parts[0]), let m = Int(parts[1]),
-               (0..<24).contains(h), (0..<60).contains(m) {
+            if parts.count == 2 || parts.count == 3, parts.dropFirst().allSatisfy({ $0.count == 2 }),
+               let h = Int(parts[0]), let m = Int(parts[1]), (0..<24).contains(h), (0..<60).contains(m) {
                 minutes = h * 60 + m
             }
         } else if t.count == 4, let value = Int(t), (0..<2400).contains(value), value % 100 < 60 {
@@ -431,40 +508,52 @@ enum SerenaValue {
         return result
     }
 
-    /// "2026-11-22", "2026-11-22T…" (its date part), "22.11.2026", "2026/11/22" → "2026-11-22".
+    /// "2026-11-22", "2026-1-5", "2026/11/22", "22.11.2026", or the date part of a timestamp
+    /// ("2026-11-22T06:50…", "2026-11-22 23:10") → "2026-11-22".
     static func day(_ raw: String) -> String? {
         let t = raw.trimmingCharacters(in: .whitespaces)
-        if t.count >= 10 {
-            let head = String(t.prefix(10)).replacingOccurrences(of: "/", with: "-")
-            if BinisoftExchange.isDay(head), t.count == 10 || "Tt ".contains(t[t.index(t.startIndex, offsetBy: 10)]) {
-                return head
-            }
+        let head = t.split(maxSplits: 1, whereSeparator: { $0 == "T" || $0 == "t" || $0 == " " }).first.map(String.init) ?? t
+        let parts: (year: Substring, month: Substring, day: Substring)
+        if let match = head.wholeMatch(of: #/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/#) {
+            parts = (match.output.1, match.output.2, match.output.3)
+        } else if let match = head.wholeMatch(of: #/(\d{1,2})\.(\d{1,2})\.(\d{4})/#) {
+            parts = (match.output.3, match.output.2, match.output.1)
+        } else {
+            return nil
         }
-        let parts = t.split(separator: ".")
-        if parts.count == 3, let d = Int(parts[0]), let m = Int(parts[1]), let y = Int(parts[2]), y > 1900 {
-            let text = String(format: "%04d-%02d-%02d", y, m, d)
-            return BinisoftExchange.isDay(text) ? text : nil
-        }
-        return nil
+        guard let y = Int(parts.year), let m = Int(parts.month), let d = Int(parts.day) else { return nil }
+        let text = String(format: "%04d-%02d-%02d", y, m, d)
+        return BinisoftExchange.isDay(text) ? text : nil
     }
 
-    /// A time cell: a clock time, an ISO 8601 moment with offset, or a local "YYYY-MM-DD HH:MM(:SS)".
+    /// A time cell: a clock time ("23:10"), an ISO 8601 moment with offset (also without seconds, and
+    /// Apple Health's "2026-11-22 06:50:00 +0100"), or a local "2026-11-22 23:10" / "22.11.2026 23:10".
     static func time(_ raw: String, clock: DayClock) -> SerenaTimeValue? {
         let t = raw.trimmingCharacters(in: .whitespaces)
         if t.isEmpty { return nil }
         if let minutes = Self.clock(t) { return .clock(minutes) }
         if let date = ExchangeDate.parse(t) { return .moment(date) }
-        if t.count >= 16, let day = day(String(t.prefix(10))) {
-            let rest = String(t.dropFirst(11))
-            let parts = rest.split(separator: ":")
-            if parts.count >= 2, let h = Int(parts[0]), let m = Int(parts[1]), (0..<24).contains(h), (0..<60).contains(m) {
-                let seconds = parts.count >= 3 ? (Double(parts[2]) ?? 0) : 0
-                if let date = clock.date(day: day, minutes: h * 60 + m) {
-                    return .moment(date.addingTimeInterval(seconds))
-                }
-            }
+        let pattern = #/(?<date>\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}\.\d{1,2}\.\d{4})[Tt ]\s*(?<hour>\d{1,2}):(?<minute>\d{2})(?::(?<second>\d{2}(?:[.,]\d+)?))?\s*(?<zone>[Zz]|[+-]\d{2}(?::?\d{2})?)?/#
+        guard let match = t.wholeMatch(of: pattern), let day = day(String(match.output.date)),
+              let hour = Int(match.output.hour), let minute = Int(match.output.minute), hour < 24, minute < 60
+        else { return nil }
+        let second = match.output.second.flatMap { Double($0.replacingOccurrences(of: ",", with: ".")) } ?? 0
+        guard second < 61 else { return nil }
+        guard let zone = match.output.zone else {
+            // No offset: the local time here.
+            return clock.date(day: day, minutes: hour * 60 + minute).map { .moment($0.addingTimeInterval(second)) }
         }
-        return nil
+        var offset = 0
+        if zone != "Z" && zone != "z" {
+            // "+01:00", "+0100" or "+01".
+            let digits = String(zone.dropFirst()).replacingOccurrences(of: ":", with: "")
+            let minutesText = digits.count > 2 ? String(digits.dropFirst(2)) : "0"
+            guard let hours = Int(digits.prefix(2)), let minutes = Int(minutesText), hours < 24, minutes < 60 else { return nil }
+            offset = (zone.first == "-" ? -1 : 1) * (hours * 3600 + minutes * 60)
+        }
+        guard let days = BinisoftExchange.civilDays(day) else { return nil }
+        let seconds = Double(days) * 86_400 + Double(hour * 3600 + minute * 60) + second - Double(offset)
+        return .moment(Date(timeIntervalSince1970: seconds))
     }
 
     /// `|`-separated list (line breaks also separate). Tags also accept `;` and `,` when there is no `|`.
@@ -479,6 +568,7 @@ enum SerenaValue {
     /// Minutes as written in exports: whole numbers without decimals, else one decimal.
     static func minutesText(_ value: Double) -> String {
         let rounded = (value * 10).rounded() / 10
-        return rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
+        guard let whole = whole(rounded) else { return "" }
+        return Double(whole) == rounded ? String(whole) : String(format: "%.1f", rounded)
     }
 }
