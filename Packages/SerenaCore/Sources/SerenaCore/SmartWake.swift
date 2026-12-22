@@ -53,6 +53,14 @@ public struct SmartWakePlan: Codable, Equatable, Sendable {
 
     /// The minimum sleep moves or removes the window.
     public var isHeldBackByMinimumSleep: Bool { earliest > windowStart }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let latest = c.wakeSoundField(.latest, Date(timeIntervalSince1970: 0))
+        self.init(windowStart: c.wakeSoundField(.windowStart, latest), latest: latest,
+                  sleepStart: c.wakeSoundOptional(.sleepStart),
+                  minimumSleepMinutes: c.wakeSoundField(.minimumSleepMinutes, 0))
+    }
 }
 
 /// Why the alarm rang.
@@ -127,9 +135,11 @@ public struct SmartWakeTrigger: Codable, Equatable, Sendable {
     /// Minutes between ringing and the wake time on the clock (06:38:30 → 06:50 is 12; 0 at or after it) – the
     /// same minutes the texts show.
     public var minutesBeforeTarget: Int {
-        let ring = Int((at.timeIntervalSince1970 / 60).rounded(.down))
-        let target = Int((latest.timeIntervalSince1970 / 60).rounded(.down))
-        return max(0, target - ring)
+        let ring = (at.timeIntervalSince1970 / 60).rounded(.down)
+        let target = (latest.timeIntervalSince1970 / 60).rounded(.down)
+        let minutes = target - ring
+        guard minutes.isFinite, minutes > 0 else { return 0 }
+        return Int(min(minutes, 1_000_000))
     }
 
     /// "Light sleep – you moved at 06:38, 12 min before 06:50".
@@ -142,7 +152,7 @@ public struct SmartWakeTrigger: Codable, Equatable, Sendable {
             return "Light sleep – you moved at \(time(evidenceAt ?? at)), \(before)"
         case .heartRate:
             let percent = Int(((heartRateRise ?? 0) * 100).rounded())
-            return "Light sleep – your heart rate rose \(percent) % at \(time(evidenceAt ?? at)), \(before)"
+            return "Light sleep – your heart rate rose \(percent)% at \(time(evidenceAt ?? at)), \(before)"
         case .alreadyAwake:
             return "Already awake – moving since \(time(evidenceAt ?? at)), \(before)"
         case .latest:
@@ -175,7 +185,7 @@ public enum SmartWakeEpochState: String, Codable, Sendable {
     }
 }
 
-public struct SmartWakeEpoch: Codable, Equatable, Sendable {
+public struct SmartWakeEpoch: Codable, Equatable, Sendable, Identifiable {
     public var start: Date
     public var count: Double
     /// Cole–Kripke-style weighted score (see `SmartWakeEngine`).
@@ -188,6 +198,8 @@ public struct SmartWakeEpoch: Codable, Equatable, Sendable {
         self.score = score
         self.state = state
     }
+
+    public var id: Date { start }
 }
 
 /// The night's smart wake, for the night log and the morning card.
@@ -256,7 +268,8 @@ public struct SmartWakeTuning: Codable, Equatable, Sendable {
     public var heartRateRiseSeconds: Double = 60
     /// … with readings no further apart than this (s).
     public var heartRateMaxGapSeconds: Double = 90
-    /// Heart-rate baseline: the median of the first this many seconds of readings, at least this many readings.
+    /// Heart-rate baseline: the median of the first this many seconds of readings, extended to at least this
+    /// many readings when they come sparsely (without a workout session watchOS may deliver only a few an hour).
     public var heartRateBaselineSeconds: Double = 300
     public var minimumHeartRateBaselineSamples: Int = 3
 
@@ -297,14 +310,15 @@ public struct SmartWakeTuning: Codable, Equatable, Sendable {
 ///
 /// - **Classification** (Cole–Kripke-style, Cole et al. 1992): each 30-s epoch gets a weighted score over the
 ///   current minute and the four before it, S = (230·M₀ + 76·M₋₁ + 58·M₋₂ + 54·M₋₃ + 106·M₋₄) / 230, with M the
-///   counts of a minute (two epochs). S ≥ `awakeScore` means wake; below, sleep. Normalised by the current
-///   weight, so a single minute of movement scores its own count. Only the causal half of the published
-///   window is used – the future isn't known live.
+///   counts of a minute (the epoch and those of the 60 s up to it – two 30-s epochs). S ≥ `awakeScore` means
+///   wake; below, sleep. Normalised by the current weight, so a single minute of movement scores its own
+///   count. Only the causal half of the published window is used – the future isn't known live.
 /// - **Light sleep** (`.movement`): an epoch whose count reaches the personal threshold (median + 3·1.4826·MAD
 ///   of the first 5 minutes of data, at least 8) while the minutes before it scored sleep – a burst out of
 ///   stillness: body movements cluster at arousals and light-sleep transitions (Wilde-Frenz & Schulz 1983).
 ///   The median/MAD threshold adapts to restless sleepers without being pulled up by one burst.
-/// - **Heart rate** (`.heartRate`): ≥ 8 % above the median of the first 5 minutes of readings for ≥ 1 minute;
+/// - **Heart rate** (`.heartRate`): ≥ 8 % above the median of the first 5 minutes of readings (at least 3
+///   readings) for ≥ 1 minute;
 ///   arousals raise heart rate within a few beats (Sforza et al. 2000, Clin Neurophysiol). Optional – without a
 ///   workout session watchOS gives no guaranteed heart-rate cadence, so motion alone must work.
 /// - **Already awake** (`.alreadyAwake`): 5 of the last 6 epochs score wake – there is nothing left to protect.
@@ -345,9 +359,10 @@ public struct SmartWakeEngine: Sendable {
 
     /// Adds an epoch. Out-of-order epochs are sorted in while they haven't been evaluated yet; a repeated epoch
     /// (same start) replaces the earlier copy. Epochs older than the lookback or from the latest moment on are
-    /// ignored.
+    /// ignored, and so are broken ones (a count or length that isn't a finite number, a negative count).
     public mutating func add(_ epoch: ActivityEpoch) {
-        guard epoch.start >= oldestAccepted, epoch.start < plan.latest else { return }
+        guard epoch.start >= oldestAccepted, epoch.start < plan.latest, epoch.count.isFinite, epoch.count >= 0,
+              epoch.seconds.isFinite, epoch.seconds > 0, !epoch.coverage.isNaN else { return }
         let index = epochs.firstIndex { $0.start >= epoch.start } ?? epochs.count
         guard index >= evaluatedEpochs else { return }
         if index < epochs.count, epochs[index].start == epoch.start {
@@ -419,12 +434,13 @@ public struct SmartWakeEngine: Sendable {
 
     private mutating func evaluateHeartRates(upTo now: Date) {
         while evaluatedHeartRates < heartRates.count, heartRates[evaluatedHeartRates].time <= now {
-            let sample = heartRates[evaluatedHeartRates]
+            let index = evaluatedHeartRates
+            let sample = heartRates[index]
             evaluatedHeartRates += 1
             guard heartCandidate == nil else { continue }
-            guard let base = baselineHeartRate(), let first = heartRates.first,
-                  sample.time >= first.time.addingTimeInterval(tuning.heartRateBaselineSeconds),
-                  sample.time >= plan.earliest, sample.bpm >= base * (1 + tuning.heartRateRise) else {
+            // Only readings after the baseline's own count.
+            guard let baseline = heartRateBaseline(), index >= baseline.readings,
+                  sample.time >= plan.earliest, sample.bpm >= baseline.bpm * (1 + tuning.heartRateRise) else {
                 runStart = nil
                 continue
             }
@@ -438,7 +454,7 @@ public struct SmartWakeEngine: Sendable {
             runCount += 1
             if let start = runStart, sample.time.timeIntervalSince(start) >= tuning.heartRateRiseSeconds {
                 // The rise of the run's mean over the baseline, to 0.1 %.
-                let rise = ((runSum / Double(runCount) / base - 1) * 1000).rounded() / 1000
+                let rise = ((runSum / Double(runCount) / baseline.bpm - 1) * 1000).rounded() / 1000
                 heartCandidate = Candidate(completedAt: sample.time, reason: .heartRate, evidenceAt: start, rise: rise)
             }
         }
@@ -446,9 +462,11 @@ public struct SmartWakeEngine: Sendable {
 
     // MARK: Features
 
-    /// The personal burst threshold for epoch `index`: from the baseline epochs before it.
+    /// The personal burst threshold for epoch `index`: from the baseline epochs before it (well-covered ones
+    /// only – a gap reads as stillness and would pull the threshold down).
     func threshold(before index: Int) -> Double {
-        let baseline = epochs.prefix(min(index, tuning.baselineEpochs)).map(\.count)
+        let baseline = epochs.prefix(max(0, min(index, tuning.baselineEpochs)))
+            .filter { $0.coverage >= tuning.minimumCoverage }.map(\.count)
         guard baseline.count >= tuning.minimumBaselineEpochs, let median = Self.median(baseline) else {
             return tuning.minimumBurstCount
         }
@@ -459,28 +477,34 @@ public struct SmartWakeEngine: Sendable {
     /// The burst threshold as it stands now.
     public var movementThreshold: Double { threshold(before: epochs.count) }
 
-    /// Median of the first `heartRateBaselineSeconds` of readings; nil until there are enough.
-    public func baselineHeartRate() -> Double? {
+    /// Median of the first `heartRateBaselineSeconds` of readings (more when fewer than
+    /// `minimumHeartRateBaselineSamples` came in that time); nil until there are enough.
+    public func baselineHeartRate() -> Double? { heartRateBaseline()?.bpm }
+
+    /// The baseline and how many of the first readings form it.
+    private func heartRateBaseline() -> (bpm: Double, readings: Int)? {
         guard let first = heartRates.first else { return nil }
         let end = first.time.addingTimeInterval(tuning.heartRateBaselineSeconds)
-        let values = heartRates.prefix { $0.time < end }.map(\.bpm)
-        guard values.count >= tuning.minimumHeartRateBaselineSamples else { return nil }
-        return Self.median(values)
+        let minimum = max(1, tuning.minimumHeartRateBaselineSamples)
+        let inTime = heartRates.prefix { $0.time < end }.count
+        let count = max(inTime, minimum)
+        guard heartRates.count >= count, let bpm = Self.median(heartRates.prefix(count).map(\.bpm)) else { return nil }
+        return (bpm, count)
     }
 
-    /// Cole–Kripke-style causal score of epoch `index` (missing epochs count as still).
+    /// Cole–Kripke-style causal score of epoch `index` (missing epochs count as still). Minute k holds the
+    /// epochs starting 60·k … 60·k + 59 s before this one – two 30-s epochs, four 15-s ones.
     public func score(at index: Int) -> Double {
         guard epochs.indices.contains(index) else { return 0 }
         let epoch = epochs[index]
-        var counts = [Double](repeating: 0, count: 10)
+        var minutes = [Double](repeating: 0, count: 5)
         var j = index
         while j >= 0 {
-            let lag = Int((epoch.start.timeIntervalSince(epochs[j].start) / max(1, epoch.seconds)).rounded())
-            if lag >= counts.count { break }
-            if lag >= 0 { counts[lag] = epochs[j].count }
+            let minute = Int((epoch.start.timeIntervalSince(epochs[j].start) / 60 + 1e-6).rounded(.down))
+            if minute >= minutes.count { break }
+            if minute >= 0 { minutes[minute] += epochs[j].count }
             j -= 1
         }
-        let minutes = (0..<5).map { counts[2 * $0] + counts[2 * $0 + 1] }
         let past = SmartWakeTuning.coleKripkePastWeights
         let current = SmartWakeTuning.coleKripkeCurrentWeight
         let weighted = current * minutes[0] + past[3] * minutes[1] + past[2] * minutes[2] + past[1] * minutes[3]

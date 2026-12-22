@@ -5,7 +5,9 @@ import Foundation
 ///
 /// - Classifier windows of a kind become *detections* (windows ≤ 1.5 s apart: one snore, one cough), detections
 ///   become *events* (per-kind merge gap: a snoring episode, a coughing fit; "other" labels merge per label),
-///   then the rule's minimum duration, minimum detections and maximum duration apply.
+///   then the rule's minimum duration, minimum detections and maximum duration apply. Talking that goes on too
+///   long, pauses of up to 30 s included, is media (a TV, a podcast) and dropped as a whole; snoring heard
+///   without a break counts one snore per breath.
 /// - The room's quiet level (L90 in acoustics) is the 10th percentile of each 5-minute block (the night's
 ///   10th percentile for blocks with few frames). Levels are compared against it, never as absolute dB – a
 ///   phone microphone isn't calibrated (Kardous & Shaw 2014, JASA-EL, on smartphone sound meters). dB values are
@@ -14,20 +16,31 @@ import Foundation
 ///   snoring episode is as loud as its snores.
 /// - A loud noise is ≥ 15 dB above the quiet level for ≥ 0.2 s; a noise mostly inside snoring, coughing or
 ///   talking is that sound, a noise during an "other" sound takes its label ("dog_bark").
-/// - Everything is limited to the recorded span; interruptions (`gaps`) don't count as recorded time.
+/// - Everything is limited to the recorded span; interruptions (`gaps`) don't count as recorded time. Levels
+///   that aren't finite numbers and digital silence (≤ −160 dBFS: no sound came in at all) are skipped – they
+///   would drag the quiet level down and make the room itself a "loud noise".
+/// - Event ids are unique within the report (a second event with the same kind and start gets "-2").
 public enum NightSoundAnalyzer {
+    /// Levels at or below this (dBFS; `AVAudioRecorder`'s metering floor, and what an RMS of 0 clamps to) are
+    /// digital silence – an interrupted microphone, not a quiet room (a real one reads about −100 or more).
+    public static let silenceDBFS = -160.0
+
     public static func analyze(observations: [SoundObservation], loudness: [LoudnessSample], from start: Date,
                                to end: Date, gaps: [DateInterval] = [],
                                settings: NightSoundSettings = .standard) -> NightSoundReport {
         let end = max(start, end)
-        let levels = loudness.filter { $0.time >= start && $0.time <= end }.sorted { $0.time < $1.time }
+        let levels = loudness
+            .filter { $0.time >= start && $0.time <= end && $0.dbfs.isFinite && $0.dbfs > silenceDBFS }
+            .sorted { $0.time < $1.time }
         let floor = NoiseFloor(levels, settings: settings)
         let classified = classifiedEvents(observations, from: start, to: end, settings: settings)
-        var events = classified.events
-            .map { withLoudness($0.event, spans: $0.spans, levels: levels, floor: floor, settings: settings) }
+        // Unique ids before the noises absorb "other" events by id.
+        var events = uniqueIDs(classified.events
+            .map { withLoudness($0.event, spans: $0.spans, levels: levels, floor: floor, settings: settings) })
         events = reconciled(events, noises: loudNoises(levels, floor: floor, settings: settings),
                             bodySpans: classified.bodySpans)
-        events.sort { ($0.start, $0.kind.rawValue) < ($1.start, $1.kind.rawValue) }
+        events.sort { ($0.start, $0.kind.rawValue, $0.label) < ($1.start, $1.kind.rawValue, $1.label) }
+        events = uniqueIDs(events)
 
         var light = 0.0, loud = 0.0, epic = 0.0, unmeasured = 0.0
         for snore in events where snore.kind == .snoring {
@@ -65,6 +78,22 @@ public enum NightSoundAnalyzer {
         let weighted = max(0, lightMinutes) + 2 * max(0, loudMinutes) + 3 * max(0, epicMinutes)
         let share = min(1, weighted / (3 * recordedMinutes))
         return Int((100 * share.squareRoot()).rounded())
+    }
+
+    /// Events in report order with unique ids: a repeated id gets "-2", "-3", … (two "other" labels heard in the
+    /// same window start at the same moment).
+    static func uniqueIDs(_ events: [NightSoundEvent]) -> [NightSoundEvent] {
+        var seen = Set<String>()
+        return events.map { event in
+            var e = event
+            var n = 1
+            while seen.contains(e.id) {
+                n += 1
+                e.id = event.id + "-\(n)"
+            }
+            seen.insert(e.id)
+            return e
+        }
     }
 
     /// Seconds of the span [from, to] not covered by gaps (overlapping gaps count once).
@@ -125,7 +154,7 @@ public enum NightSoundAnalyzer {
                                  settings: NightSoundSettings)
         -> (events: [(event: NightSoundEvent, spans: [SoundSpan])], bodySpans: [SoundSpan]) {
         var groups: [String: (kind: NightSoundKind, items: [SoundObservation])] = [:]
-        for o in observations where o.end > start && o.time < end {
+        for o in observations where o.duration.isFinite && o.duration >= 0 && o.end > start && o.time < end {
             guard let kind = NightSoundKind.kind(forLabel: o.label, ignored: settings.ignoredLabels),
                   o.confidence >= settings.rule(for: kind).minConfidence else { continue }
             let key = kind == .other ? "other|" + o.label : kind.rawValue
@@ -145,13 +174,22 @@ public enum NightSoundAnalyzer {
                     detections.append(d)
                 }
             }
+            if let maxDuration = rule.maxDuration {
+                detections = withoutMedia(detections, maxDuration: maxDuration,
+                                          gap: max(rule.mergeGap, rule.maxDurationGap ?? rule.mergeGap))
+            }
+            // How many sounds a detection stands for (a run of snores heard as one: one per breath).
+            func sounds(_ d: Detection) -> Int {
+                guard let per = rule.secondsPerDetection, per > 0 else { return 1 }
+                return max(1, Int(min(1e6, (d.end.timeIntervalSince(d.start) / per).rounded(.down))))
+            }
             var merged: [(event: Detection, count: Int)] = []
             for d in detections {
                 if let last = merged.last, d.start.timeIntervalSince(last.event.end) <= rule.mergeGap {
                     merged[merged.count - 1].event.add(d, join: false)
-                    merged[merged.count - 1].count += 1
+                    merged[merged.count - 1].count += sounds(d)
                 } else {
-                    merged.append((d, 1))
+                    merged.append((d, sounds(d)))
                 }
             }
             for (d, count) in merged {
@@ -167,6 +205,24 @@ public enum NightSoundAnalyzer {
             }
         }
         return (result, bodySpans)
+    }
+
+    /// The detections minus those in stretches (detections up to `gap` apart) longer than `maxDuration`.
+    private static func withoutMedia(_ detections: [Detection], maxDuration: Double, gap: Double) -> [Detection] {
+        var kept: [Detection] = []
+        var stretch: [Detection] = []
+        var stretchEnd = Date.distantPast
+        func close() {
+            if let first = stretch.first, stretchEnd.timeIntervalSince(first.start) <= maxDuration { kept += stretch }
+            stretch = []
+        }
+        for d in detections {
+            if !stretch.isEmpty, d.start.timeIntervalSince(stretchEnd) > gap { close() }
+            stretchEnd = stretch.isEmpty ? d.end : max(stretchEnd, d.end)
+            stretch.append(d)
+        }
+        close()
+        return kept
     }
 
     /// Adds peak, Leq, level above the quiet level and (snoring) the intensity, measured while the sound was on.
@@ -305,6 +361,7 @@ public enum NightSoundAnalyzer {
     static func bins(from start: Date, to end: Date, events: [NightSoundEvent], levels: [LoudnessSample],
                      settings: NightSoundSettings) -> [NightSoundBin] {
         let size = max(60, settings.binSeconds)
+        guard end > start else { return [] }
         var t = (start.timeIntervalSince1970 / size).rounded(.down) * size
         var result: [NightSoundBin] = []
         while t < end.timeIntervalSince1970 {
@@ -384,10 +441,12 @@ public enum NightSoundAnalyzer {
         }
     }
 
+    /// The `p` quantile (0…1, clamped) by the nearest-rank-below rule.
     static func percentile(_ values: [Double], _ p: Double) -> Double? {
         guard !values.isEmpty else { return nil }
         let sorted = values.sorted()
-        return sorted[min(sorted.count - 1, max(0, Int((Double(sorted.count - 1) * p).rounded(.down))))]
+        let q = p.isNaN ? 0 : min(1, max(0, p))
+        return sorted[min(sorted.count - 1, Int((Double(sorted.count - 1) * q).rounded(.down)))]
     }
 
     /// Energy average of levels in dB: 10·log10(mean(10^(L/10))) – dB values never average arithmetically.

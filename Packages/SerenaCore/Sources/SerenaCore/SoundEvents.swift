@@ -26,6 +26,14 @@ public struct SoundObservation: Codable, Equatable, Sendable {
     }
 
     public var end: Date { time.addingTimeInterval(duration) }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        time = c.wakeSoundField(.time, Date(timeIntervalSince1970: 0))
+        duration = c.wakeSoundField(.duration, 1)
+        label = c.wakeSoundField(.label, "")
+        confidence = c.wakeSoundField(.confidence, 0)
+    }
 }
 
 /// Level of a short audio frame (RMS in dBFS: 0 = full scale, a quiet bedroom about −60…−70; 100-ms frames).
@@ -134,7 +142,8 @@ public struct NightSoundEvent: Codable, Equatable, Sendable, Identifiable {
     public var label: String
     public var start: Date
     public var end: Date
-    /// Separate detections merged into the event (snores of an episode, coughs of a fit).
+    /// Detections merged into the event (snores of an episode – a run heard without a break counts one per
+    /// `NightSoundRule.secondsPerDetection` –, coughs of a fit).
     public var detections: Int
     public var peakConfidence: Double
     public var meanConfidence: Double
@@ -181,8 +190,12 @@ public struct NightSoundEvent: Codable, Equatable, Sendable, Identifiable {
 
     public var duration: Double { max(0, end.timeIntervalSince(start)) }
 
+    /// "snoring-1795318080000" (a start that isn't a finite date reads as 0). Two events of a night can share
+    /// it (two labels heard in the same window); `NightSoundAnalyzer` then appends "-2", "-3", ….
     public static func makeID(kind: NightSoundKind, start: Date) -> String {
-        "\(kind.rawValue)-\(Int64((start.timeIntervalSince1970 * 1000).rounded()))"
+        let milliseconds = (start.timeIntervalSince1970 * 1000).rounded()
+        let value = milliseconds.isFinite ? Int64(max(-9e15, min(9e15, milliseconds))) : 0
+        return "\(kind.rawValue)-\(value)"
     }
 }
 
@@ -194,28 +207,54 @@ public struct NightSoundRule: Codable, Equatable, Sendable {
     /// Detections closer than this (s) are one event (an episode, a fit).
     public var mergeGap: Double
     public var minDuration: Double
-    /// Longer events are dropped (talking: a TV or podcast – the classifier has no "television" label).
+    /// Longer stretches are dropped (talking: a TV or podcast – the classifier has no "television" label) …
     public var maxDuration: Double?
+    /// … where detections up to this far apart (s) are one stretch – the pauses between a TV's lines are longer
+    /// than `mergeGap` and would cut it into "sleep talking"; nil: `mergeGap`.
+    public var maxDurationGap: Double?
     public var minDetections: Int
+    /// A detection longer than this (s) counts as one per this many seconds for `minDetections` and
+    /// `NightSoundEvent.detections` (snoring: the classifier often hears a whole run of snores as one sound,
+    /// one snore per breath is about every 4 s); nil: every detection counts once.
+    public var secondsPerDetection: Double?
 
     public init(minConfidence: Double, joinGap: Double = 1.5, mergeGap: Double, minDuration: Double = 0,
-                maxDuration: Double? = nil, minDetections: Int = 1) {
+                maxDuration: Double? = nil, maxDurationGap: Double? = nil, minDetections: Int = 1,
+                secondsPerDetection: Double? = nil) {
         self.minConfidence = minConfidence
         self.joinGap = joinGap
         self.mergeGap = mergeGap
         self.minDuration = minDuration
         self.maxDuration = maxDuration
+        self.maxDurationGap = maxDurationGap
         self.minDetections = minDetections
+        self.secondsPerDetection = secondsPerDetection
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        minConfidence = c.wakeSoundField(.minConfidence, 0.5)
+        joinGap = c.wakeSoundField(.joinGap, 1.5)
+        mergeGap = c.wakeSoundField(.mergeGap, 3)
+        minDuration = c.wakeSoundField(.minDuration, 0)
+        maxDuration = c.wakeSoundOptional(.maxDuration)
+        maxDurationGap = c.wakeSoundOptional(.maxDurationGap)
+        minDetections = c.wakeSoundField(.minDetections, 1)
+        secondsPerDetection = c.wakeSoundOptional(.secondsPerDetection)
     }
 }
 
 /// The analysis' constants – starting points to tune on recorded nights.
 public struct NightSoundSettings: Codable, Equatable, Sendable {
     /// Snoring: an episode is ≥ 3 snores no more than 10 s apart (the episode definition of a 2022 Sci Rep
-    /// study on smartphone snore recordings, PMC9042919); single snores don't count as snoring time.
-    public var snoring = NightSoundRule(minConfidence: 0.5, mergeGap: 10, minDetections: 3)
+    /// study on smartphone snore recordings, PMC9042919); single snores don't count as snoring time. Snoring
+    /// heard without a break counts one snore per 4 s (a breath).
+    public var snoring = NightSoundRule(minConfidence: 0.5, mergeGap: 10, minDetections: 3, secondsPerDetection: 4)
     public var coughing = NightSoundRule(minConfidence: 0.5, mergeGap: 5)
-    public var talking = NightSoundRule(minConfidence: 0.6, mergeGap: 3, minDuration: 0.5, maxDuration: 180)
+    /// Talking: speech that goes on for more than 3 minutes with pauses under 30 s is media or an awake
+    /// conversation, not sleep talking.
+    public var talking = NightSoundRule(minConfidence: 0.6, mergeGap: 3, minDuration: 0.5, maxDuration: 180,
+                                        maxDurationGap: 30)
     /// Other labels merge per label ("dog_bark" and "rain" stay apart).
     public var other = NightSoundRule(minConfidence: 0.6, mergeGap: 3, minDuration: 1)
     /// Labels that never become events.
@@ -280,7 +319,7 @@ public struct NightSoundSettings: Codable, Equatable, Sendable {
 }
 
 /// One of the loudest moments of the night (one per event, at least a minute apart).
-public struct LoudMoment: Codable, Equatable, Sendable {
+public struct LoudMoment: Codable, Equatable, Sendable, Identifiable {
     public var time: Date
     public var dbfs: Double
     public var aboveFloor: Double?
@@ -296,6 +335,9 @@ public struct LoudMoment: Codable, Equatable, Sendable {
         self.label = label
     }
 
+    /// The time (the loudest moments of a night are at least `loudestSpacing` apart).
+    public var id: Date { time }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         time = c.wakeSoundField(.time, Date(timeIntervalSince1970: 0))
@@ -307,7 +349,7 @@ public struct LoudMoment: Codable, Equatable, Sendable {
 }
 
 /// A slice of the night (5 minutes on the clock grid) for the chart.
-public struct NightSoundBin: Codable, Equatable, Sendable {
+public struct NightSoundBin: Codable, Equatable, Sendable, Identifiable {
     public var start: Date
     public var seconds: Double
     public var snoreSeconds: Double
@@ -347,6 +389,7 @@ public struct NightSoundBin: Codable, Equatable, Sendable {
     }
 
     public var end: Date { start.addingTimeInterval(seconds) }
+    public var id: Date { start }
     /// Share of the bin spent snoring, 0…1 (the bar height of the chart).
     public var snoreShare: Double { seconds > 0 ? min(1, snoreSeconds / seconds) : 0 }
 }
@@ -458,11 +501,11 @@ public struct NightSoundReport: Codable, Equatable, Sendable {
         return top.0
     }
 
-    /// "Snoring 47 min (10 %), mostly loud · 4× talking · 2× coughing · 1 loud noise", or "A quiet night".
+    /// "Snoring 47 min (10%), mostly loud · 4× talking · 2× coughing · 1 loud noise", or "A quiet night".
     public var summaryText: String {
         var parts: [String] = []
         if snoreMinutes >= 1 {
-            var snore = "Snoring \(Int(snoreMinutes.rounded())) min (\(Int(snorePercent.rounded())) %)"
+            var snore = "Snoring \(Int(snoreMinutes.rounded())) min (\(Int(snorePercent.rounded()))%)"
             if let main = mainSnoreIntensity { snore += ", mostly " + main.rawValue }
             parts.append(snore)
         }

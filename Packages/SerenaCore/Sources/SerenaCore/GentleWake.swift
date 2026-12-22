@@ -21,6 +21,17 @@ public struct GentleWakeStep: Codable, Equatable, Sendable {
         self.volume = volume
         self.interval = interval
     }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        offset = c.wakeSoundField(.offset, 0)
+        intensity = min(1, max(0, c.wakeSoundField(.intensity, 1)))
+        haptic = c.wakeSoundField(.haptic, GentleWakePlan.hapticLadder[4])
+        volume = min(1, max(0, c.wakeSoundField(.volume, 1)))
+        // The watch's repeat handler needs (0, 60] – a broken value must not stall the alarm.
+        let interval = c.wakeSoundField(.interval, GentleWakePlan.intervals[4])
+        self.interval = interval > 0 && interval <= 60 ? interval : GentleWakePlan.intervals[4]
+    }
 }
 
 /// How the alarm swells: haptics and sound start barely noticeable and grow over `rampSeconds`
@@ -62,9 +73,12 @@ public struct GentleWakePlan: Codable, Equatable, Sendable {
     public static let intervals: [Double] = [8, 5, 3, 2, 1.5]
     /// Volume keyframes over the ramp fraction (fraction, volume).
     public static let volumeKeyframes: [(Double, Double)] = [(0, 0.03), (0.2, 0.10), (0.6, 0.35), (1, 1)]
+    /// Longer ramps are cut to this (s): the watch session lasts 30 minutes, and a full-strength alarm after
+    /// more than 10 minutes of swelling helps nobody.
+    public static let maxRampSeconds = 600
 
     public init(rampSeconds: Int, withSound: Bool = true, snoozeCount: Int = 0) {
-        let full = Double(max(0, rampSeconds))
+        let full = Double(min(Self.maxRampSeconds, max(0, rampSeconds)))
         // After a snooze: start at the third quarter, so the remaining half of the ramp plays.
         let startFraction = snoozeCount > 0 ? 0.5 : 0
         let loopStart = full * (1 - startFraction)
@@ -115,29 +129,42 @@ public struct GentleWakePlan: Codable, Equatable, Sendable {
     /// The step in effect `elapsed` seconds after the alarm started (the loop repeats forever).
     public func step(at elapsed: Double) -> GentleWakeStep {
         if elapsed >= rampSeconds || ramp.isEmpty {
-            let repeats = max(0, ((elapsed - rampSeconds) / loop.interval).rounded(.down))
+            let interval = max(0.1, loop.interval)
+            let repeats = max(0, ((elapsed - rampSeconds) / interval).rounded(.down))
             var step = loop
-            step.offset = rampSeconds + repeats * loop.interval
+            step.offset = rampSeconds + (repeats.isFinite ? repeats : 0) * interval
             return step
         }
         return ramp.last { $0.offset <= elapsed } ?? ramp[0]
     }
 
-    /// Every step up to `seconds` after the start – the ramp, then the loop repeating.
+    /// Every step up to `seconds` after the start – the ramp, then the loop repeating (at most a day of it).
     public func steps(through seconds: Double) -> [GentleWakeStep] {
         var result = ramp.filter { $0.offset <= seconds }
-        var t = rampSeconds
-        while t <= seconds {
+        let until = min(seconds, rampSeconds + 86_400)
+        let interval = max(0.1, loop.interval)
+        var repeats = 0.0
+        while rampSeconds + repeats * interval <= until {
             var step = loop
-            step.offset = t
+            step.offset = rampSeconds + repeats * interval
             result.append(step)
-            t += loop.interval
+            repeats += 1
         }
         return result
     }
 
     /// The plan for the next ring after a snooze.
     public func snoozed(settings: SerenaSettings, withSound: Bool = true) -> GentleWakePlan {
-        GentleWakePlan(rampSeconds: settings.gentleRampSeconds, withSound: withSound, snoozeCount: snoozeCount + 1)
+        GentleWakePlan(rampSeconds: settings.gentleRampSeconds, withSound: withSound,
+                       snoozeCount: max(0, snoozeCount) + 1)
+    }
+
+    /// Lenient: a missing ramp is no ramp (full strength from the start), a missing loop the standard one.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ramp = c.wakeSoundField(.ramp, [GentleWakeStep]()).filter { $0.offset.isFinite }.sorted { $0.offset < $1.offset }
+        rampSeconds = max(0, c.wakeSoundField(.rampSeconds, ramp.last.map { $0.offset + $0.interval } ?? 0))
+        loop = c.wakeSoundField(.loop, GentleWakePlan(rampSeconds: 0).loop)
+        snoozeCount = c.wakeSoundField(.snoozeCount, 0)
     }
 }

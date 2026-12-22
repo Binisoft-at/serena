@@ -35,7 +35,7 @@ public struct HeartRateReading: Codable, Equatable, Hashable, Sendable {
 }
 
 /// The movement in one epoch (30 s by default).
-public struct ActivityEpoch: Codable, Equatable, Hashable, Sendable {
+public struct ActivityEpoch: Codable, Equatable, Hashable, Sendable, Identifiable {
     /// Start on the absolute epoch grid (multiples of the epoch length since 1970 – the same on every device).
     public var start: Date
     /// Epoch length in seconds.
@@ -56,6 +56,8 @@ public struct ActivityEpoch: Codable, Equatable, Hashable, Sendable {
     }
 
     public var end: Date { start.addingTimeInterval(seconds) }
+    /// The start (unique per epoch on the grid).
+    public var id: Date { start }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -141,8 +143,9 @@ public struct ActivityCounter: Sendable {
         self.settings = settings
     }
 
-    /// Adds samples (in time order; older or duplicate timestamps are ignored) and returns the epochs completed
-    /// by them. Epochs without any sample are not returned – a gap stays a gap.
+    /// Adds samples (in time order; older or duplicate timestamps are ignored, and so are samples with a value
+    /// that isn't a finite number – a glitch must not poison the filter) and returns the epochs completed by
+    /// them. Epochs without any sample are not returned – a gap stays a gap.
     public mutating func add(_ samples: [AccelerationSample]) -> [ActivityEpoch] {
         var done: [ActivityEpoch] = []
         for sample in samples {
@@ -153,9 +156,12 @@ public struct ActivityCounter: Sendable {
 
     /// Adds one sample; returns the previous epoch when this sample starts a new one.
     public mutating func add(_ sample: AccelerationSample) -> ActivityEpoch? {
+        let seconds = sample.time.timeIntervalSince1970
+        guard sample.x.isFinite, sample.y.isFinite, sample.z.isFinite, seconds.isFinite,
+              abs(seconds) < Self.maxSeconds else { return nil }
         if let lastTime, sample.time <= lastTime { return nil }
         let epochSeconds = max(1, settings.epochSeconds)
-        let index = Int64((sample.time.timeIntervalSince1970 / epochSeconds).rounded(.down))
+        let index = Int64((seconds / epochSeconds).rounded(.down))
         var finished: ActivityEpoch?
         if let current = epochIndex, index != current {
             finished = makeEpoch(current)
@@ -183,24 +189,27 @@ public struct ActivityCounter: Sendable {
         return finished
     }
 
-    /// The epoch in progress (partial), e.g. when the session ends. The counter keeps its filter state.
-    public mutating func flush() -> ActivityEpoch? {
+    /// The epoch in progress so far (partial), e.g. when the session ends or to show the latest movement. The
+    /// counter keeps it: samples of the same epoch added later extend it, and the complete epoch (same `start`)
+    /// comes back from `add` once the next epoch begins – it replaces the partial one in `SmartWakeEngine`.
+    public func flush() -> ActivityEpoch? {
         guard let current = epochIndex, sampleCount > 0 else { return nil }
-        let epoch = makeEpoch(current)
-        sum = 0
-        sampleCount = 0
-        covered = 0
-        return epoch
+        return makeEpoch(current)
     }
 
     /// All epochs of a recording in one go (the last, possibly partial epoch included).
     public static func epochs(_ samples: [AccelerationSample],
                               settings: ActivityCountSettings = .standard) -> [ActivityEpoch] {
         var counter = ActivityCounter(settings: settings)
-        var result = counter.add(samples.sorted { $0.time < $1.time })
+        // NaN times would scramble the sort (and are ignored anyway).
+        let usable = samples.filter { $0.time.timeIntervalSince1970.isFinite }
+        var result = counter.add(usable.sorted { $0.time < $1.time })
         if let last = counter.flush() { result.append(last) }
         return result
     }
+
+    /// Timestamps beyond this (s from 1970, about ±31 700 years) are ignored – they don't fit the epoch grid.
+    private static let maxSeconds = 1e12
 
     private func makeEpoch(_ index: Int64) -> ActivityEpoch {
         let seconds = max(1, settings.epochSeconds)

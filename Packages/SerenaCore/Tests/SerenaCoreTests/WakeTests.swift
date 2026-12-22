@@ -101,6 +101,42 @@ struct WakeActivityCountTests {
         #expect(abs(epoch.count) < 1e-9)
     }
 
+    @Test func glitchSamplesAreSkipped() throws {
+        let clean = ActivityCounter.epochs(moving(from: start, seconds: 60))
+        var samples = moving(from: start, seconds: 60)
+        samples[10].x = .nan            // one broken reading in each epoch must not poison the filter
+        samples[760].z = .infinity
+        samples += [AccelerationSample(time: Date(timeIntervalSince1970: .nan), x: 0, y: 0, z: -1),
+                    AccelerationSample(time: Date(timeIntervalSince1970: 1e300), x: 0, y: 0, z: -1)]
+        let epochs = ActivityCounter.epochs(samples)
+        #expect(epochs.count == 2)
+        for (a, b) in zip(epochs, clean) {
+            #expect(a.start == b.start)
+            #expect(a.samples == b.samples - 1)
+            #expect(abs(a.count - b.count) / b.count < 0.02)
+        }
+    }
+
+    @Test func flushPeeksAndTheCompleteEpochFollows() throws {
+        let samples = moving(from: start, seconds: 60)
+        let batch = ActivityCounter.epochs(samples)
+        var counter = ActivityCounter()
+        _ = counter.add(Array(samples.prefix(375)))
+        let partial = try #require(counter.flush())
+        #expect(partial.start == start)
+        #expect(abs(partial.coverage - 0.5) < 0.01)
+        #expect(counter.flush() == partial)
+        // The rest of the epoch extends it: nothing of the first half is lost.
+        var streamed = counter.add(Array(samples.dropFirst(375)))
+        if let last = counter.flush() { streamed.append(last) }
+        #expect(streamed == batch)
+        // In the engine the complete epoch replaces the partial one.
+        var engine = SmartWakeEngine(plan: SmartWakePlan(windowStart: start, latest: start.addingTimeInterval(1800)))
+        engine.add(partial)
+        engine.add(streamed[0])
+        #expect(engine.epochs == [streamed[0]])
+    }
+
     @Test func epochDecodesLeniently() throws {
         let json = Data(#"{"start": 1795318200, "count": 12.5}"#.utf8)
         let decoder = JSONDecoder()
@@ -319,7 +355,7 @@ struct WakeSmartWakeTests {
         #expect(trigger.evidenceAt == wakeTime("06:31"))
         #expect(trigger.at == wakeTime("06:32"))
         #expect(abs((trigger.heartRateRise ?? 0) - 0.111) < 1e-9)
-        #expect(trigger.text(clock: clock) == "Light sleep – your heart rate rose 11 % at 06:31, 18 min before 06:50")
+        #expect(trigger.text(clock: clock) == "Light sleep – your heart rate rose 11% at 06:31, 18 min before 06:50")
     }
 
     @Test func briefHeartRateSpikeOrSmallRiseDoesNotWake() {
@@ -346,6 +382,91 @@ struct WakeSmartWakeTests {
         let trigger = SmartWakeEngine.replay(plan: plan(), epochs: data, heartRates: heart)
         #expect(trigger.reason == .movement)
         #expect(trigger.at == wakeTime("06:26:30"))
+    }
+
+    @Test func sparseHeartRateBeforeTheWindowStillGivesABaseline() {
+        // Background deliveries every 8 minutes before the session, then a reading every 10 s in the window.
+        var heart = [-28.0, -20, -12, -4].map { HeartRateReading(time: wakeTime("06:20").addingTimeInterval($0 * 60), bpm: 54) }
+        var t = wakeTime("06:20")
+        while t < latest {
+            heart.append(HeartRateReading(time: t, bpm: t < wakeTime("06:31") ? 54 : 60))
+            t = t.addingTimeInterval(10)
+        }
+        var engine = SmartWakeEngine(plan: plan())
+        engine.add(heartRates: heart)
+        #expect(abs((engine.baselineHeartRate() ?? 0) - 54) < 1e-9)
+        let trigger = SmartWakeEngine.replay(plan: plan(), epochs: epochs { i, _ in quiet(i) }, heartRates: heart)
+        #expect(trigger.reason == .heartRate)
+        #expect(trigger.evidenceAt == wakeTime("06:31"))
+        #expect(trigger.at == wakeTime("06:32"))
+        // Two readings are no baseline yet.
+        var two = SmartWakeEngine(plan: plan())
+        two.add(heartRates: Array(heart.prefix(2)))
+        #expect(two.baselineHeartRate() == nil)
+    }
+
+    @Test func brokenInputIsIgnored() {
+        var engine = SmartWakeEngine(plan: plan())
+        engine.add(ActivityEpoch(start: wakeTime("06:21"), count: .nan))
+        engine.add(ActivityEpoch(start: wakeTime("06:21:30"), count: -5))
+        engine.add(ActivityEpoch(start: wakeTime("06:22"), count: 40, seconds: 0))
+        engine.add(ActivityEpoch(start: wakeTime("06:22:30"), count: .infinity))
+        engine.add(heartRate: HeartRateReading(time: wakeTime("06:23"), bpm: .nan))
+        #expect(engine.epochs.isEmpty)
+        #expect(engine.heartRates.isEmpty)
+        // A corrupt tuning record (negative baseline length) doesn't crash: the minimum threshold applies.
+        var tuning = SmartWakeTuning()
+        tuning.baselineEpochs = -3
+        let data = epochs { i, t in t == wakeTime("06:38") ? 45 : quiet(i) }
+        #expect(SmartWakeEngine.replay(plan: plan(), epochs: data, tuning: tuning).reason == .movement)
+        let odd = SmartWakeTrigger(reason: .latest, at: Date(timeIntervalSince1970: .nan), windowStart: latest, latest: latest)
+        #expect(odd.minutesBeforeTarget == 0)
+    }
+
+    @Test func gapsDontLowerTheThreshold() {
+        // A restless start with two epochs of the watch off the wrist (no movement measured) among them.
+        let restless: [Double] = [12, 14, 0, 0, 13, 15, 12, 14, 13, 12]
+        var data = epochs { i, _ in restless[i % 10] }
+        data[2].coverage = 0.1
+        data[3].coverage = 0.1
+        var engine = SmartWakeEngine(plan: plan())
+        engine.add(data)
+        // median 13 + 3 × 1.4826 × MAD 1 of the eight covered epochs (with the zeros it would be 16.95).
+        #expect(abs(engine.movementThreshold - (13 + 3 * 1.4826)) < 1e-9)
+    }
+
+    @Test func shorterEpochsScoreTheSameMinutes() {
+        // The same movement as 30-s and as 15-s epochs: the Cole–Kripke minutes, and so the scores, agree.
+        let counts: [Double] = [0, 10, 40, 30, 0, 0, 60, 20, 5, 0, 0, 0]
+        let thirty = counts.enumerated().map { i, c in
+            ActivityEpoch(start: wakeTime("06:20").addingTimeInterval(Double(i) * 30), count: c)
+        }
+        let fifteen = counts.enumerated().flatMap { i, c in
+            [0.0, 15].map { ActivityEpoch(start: wakeTime("06:20").addingTimeInterval(Double(i) * 30 + $0), count: c / 2, seconds: 15) }
+        }
+        var a = SmartWakeEngine(plan: plan())
+        a.add(thirty)
+        var b = SmartWakeEngine(plan: plan())
+        b.add(fifteen)
+        #expect(b.epochs.count == 24)
+        for i in thirty.indices {
+            // 30-s epoch i ends where 15-s epoch 2i + 1 ends.
+            #expect(abs(a.score(at: i) - b.score(at: 2 * i + 1)) < 1e-9)
+        }
+        #expect(a.score(at: 3) > 0)
+    }
+
+    @Test func planRoundTripsAndDecodesLeniently() throws {
+        let night = plan()
+        #expect(try wakeJSONRoundTrip(night) == night)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        let old = try decoder.decode(SmartWakePlan.self, from: Data(#"{"latest": 1795327800, "sleepStart": "soon"}"#.utf8))
+        #expect(old.windowStart == old.latest)
+        #expect(old.sleepStart == nil)
+        #expect(old.minimumSleepMinutes == 0)
+        #expect(!old.isSmart)
+        #expect(SmartWakeEngine(plan: night).timeline().map(\.id).isEmpty)
     }
 
     @Test func planFromSettings() throws {
@@ -571,6 +692,42 @@ struct WakeAlarmPlannerTests {
         #expect(diff.schedule.map(\.at) == [at("2026-11-24T06:05")])
     }
 
+    @Test func backupStaysWantedAfterTheWakeTime() throws {
+        let settings = SerenaSettings()
+        let monday = try #require(AlarmPlanner.occurrence("2026-11-23", settings: settings, clock: clock))
+        let scheduled = AlarmPlanner.rings(on: .phone, settings: settings, now: sundayEvening, clock: clock)
+        // 06:46: the watch rang a minute ago, its iPhone backup at 06:50 is still to come – a resync keeps it.
+        let late = at("2026-11-23T06:46")
+        let wanted = AlarmPlanner.rings(on: .phone, settings: settings, now: late, clock: clock)
+        #expect(wanted.first?.id == "serena.alarm.2026-11-23.phone-backup")
+        #expect(wanted.map(\.at) == wanted.map(\.at).sorted())
+        let diff = AlarmPlanner.diff(scheduled: scheduled, wanted: wanted)
+        #expect(diff.cancel.isEmpty)
+        #expect(diff.schedule.map(\.id) == ["serena.alarm.2026-11-30.phone-backup"])
+        // Stopped on the watch: the cancelled backup isn't scheduled again.
+        let cancelled = Set(AlarmPlanner.ringsToCancel(monday, stoppedOn: .watch).map(\.id))
+        let afterStop = AlarmPlanner.rings(on: .phone, settings: settings, now: late, excluding: cancelled, clock: clock)
+        #expect(afterStop.first?.id == "serena.alarm.2026-11-24.phone-backup")
+        // A smart wake stopped at 06:39, before the wake time: excluding the whole morning works too.
+        let early = AlarmPlanner.rings(on: .phone, settings: settings, now: at("2026-11-23T06:39"), excluding: [monday.id],
+                                       clock: clock)
+        #expect(early.first?.id == "serena.alarm.2026-11-24.phone-backup")
+        // Once it has rung, the morning drops out by itself.
+        let after = AlarmPlanner.rings(on: .phone, settings: settings, now: at("2026-11-23T06:51"), clock: clock)
+        #expect(after.first?.id == "serena.alarm.2026-11-24.phone-backup")
+        #expect(AlarmPlanner.rings(on: .phone, settings: settings, now: late, days: 0, clock: clock).isEmpty)
+    }
+
+    @Test func oddDaysAndMinutes() {
+        #expect(AlarmPlanner.relativeDay("garbage", now: sundayEvening, clock: clock) == "garbage")
+        #expect(AlarmPlanner.relativeDay("2026-11-21", now: sundayEvening, clock: clock) == "Sat 21 Nov")
+        #expect(AlarmPlanner.wakeDate(day: "2026-11-23", minutes: .max, clock: clock) == nil)
+        #expect(AlarmPlanner.wakeDate(day: "2026-11-23", minutes: .min, clock: clock) == nil)
+        var settings = SerenaSettings()
+        settings.overrides = [AlarmOverride(wakeDay: "2026-11-24", wake: .max)]
+        #expect(AlarmPlanner.occurrence("2026-11-24", settings: settings, clock: clock) == nil)
+    }
+
     @Test func occurrenceDecodesLeniently() throws {
         let settings = SerenaSettings()
         let monday = try #require(AlarmPlanner.occurrence("2026-11-23", settings: settings, clock: clock))
@@ -658,6 +815,23 @@ struct WakeGentleWakeTests {
         let instant = GentleWakePlan(rampSeconds: 0)
         #expect(instant.ramp.isEmpty)
         #expect(instant.step(at: 0).haptic == "retry")
+    }
+
+    @Test func absurdValuesStayBounded() throws {
+        let huge = GentleWakePlan(rampSeconds: .max)
+        #expect(abs(huge.rampSeconds - Double(GentleWakePlan.maxRampSeconds)) < 1e-9)
+        let plan = GentleWakePlan(rampSeconds: 90)
+        let endless = plan.steps(through: .infinity)
+        #expect(!endless.isEmpty && endless.count < 60_000)
+        #expect(plan.steps(through: .nan).isEmpty)
+        #expect(plan.step(at: .nan).haptic == "click")
+        // A stored plan with a broken loop interval still repeats every 1.5 s; a missing ramp is no ramp.
+        let json = Data(#"{"rampSeconds": 30, "loop": {"offset": 30, "interval": 0, "haptic": "retry"}, "snoozeCount": 1}"#.utf8)
+        let decoded = try JSONDecoder().decode(GentleWakePlan.self, from: json)
+        #expect(abs(decoded.loop.interval - 1.5) < 1e-9)
+        #expect(decoded.ramp.isEmpty)
+        #expect(decoded.steps(through: 33).count == 3)
+        #expect(try wakeJSONRoundTrip(plan) == plan)
     }
 
     @Test func volumeFollowsLoudness() {

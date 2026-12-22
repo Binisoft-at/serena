@@ -213,9 +213,10 @@ public enum AlarmPlanner {
 
     /// The moment `minutes` after midnight of `day` on the wall clock – 06:45 stays 06:45 on the mornings the
     /// clocks change (adding 405 minutes to midnight would land on 07:45 or 05:45 there). Minutes outside
-    /// 0..<1440 move to the days before/after. A time that doesn't exist (02:30 when the clocks jump) comes
-    /// out as the calendar resolves it (03:30).
+    /// 0..<1440 move to the days before/after (up to a year; nil beyond). A time that doesn't exist (02:30 when
+    /// the clocks jump) comes out as the calendar resolves it (03:30).
     public static func wakeDate(day: String, minutes: Int, clock: DayClock) -> Date? {
+        guard (-366 * 1440 ... 366 * 1440).contains(minutes) else { return nil }
         let dayOffset = Int((Double(minutes) / 1440).rounded(.down))
         let target = dayOffset == 0 ? day : clock.day(day, adding: dayOffset)
         let m = minutes - dayOffset * 1440
@@ -309,11 +310,20 @@ public enum AlarmPlanner {
     }
 
     /// Every ring one device has to schedule for the coming mornings (the phone: AlarmKit alarms; the watch:
-    /// the first one is the session to arm – watchOS allows one scheduled session at a time).
+    /// the first one is the session to arm – watchOS allows one scheduled session at a time), in time order.
+    ///
+    /// Rings of a morning whose wake time has passed stay in while they are ahead – the iPhone backup minutes
+    /// after the wake time must not be cancelled by a resync at 06:46. Pass the ids of rings already cancelled
+    /// (`ringsToCancel`) or of occurrences already stopped in `excluding`, so they aren't scheduled again.
     public static func rings(on device: AlarmDevice, settings: SerenaSettings, now: Date, days: Int = horizonDays,
-                             clock: DayClock) -> [AlarmRing] {
-        upcoming(settings: settings, now: now, days: days, clock: clock)
-            .flatMap(\.rings).filter { $0.device == device && $0.at > now }
+                             excluding: Set<String> = [], clock: DayClock) -> [AlarmRing] {
+        guard days > 0 else { return [] }
+        let first = comingWakeDay(settings: settings, now: now, clock: clock)
+        return (-1..<days).compactMap { occurrence(clock.day(first, adding: $0), settings: settings, clock: clock) }
+            .filter { !excluding.contains($0.id) }
+            .flatMap(\.rings)
+            .filter { $0.device == device && $0.at > now && !excluding.contains($0.id) }
+            .sorted { ($0.at, $0.id) < ($1.at, $1.id) }
     }
 
     /// What to cancel and schedule so the scheduled rings match the wanted ones (same id and time = untouched).
@@ -406,8 +416,10 @@ public enum AlarmPlanner {
 
     // MARK: Texts
 
-    /// "Today", "Tomorrow", "Saturday" (within the coming 6 days), else "Mon 30 Nov".
+    /// "Today", "Tomorrow", "Saturday" (within the coming 6 days), else "Mon 30 Nov"; a text that isn't a day
+    /// comes back unchanged.
     public static func relativeDay(_ wakeDay: String, now: Date, clock: DayClock) -> String {
+        guard BinisoftExchange.isDay(wakeDay) else { return wakeDay }
         let offset = clock.daysBetween(clock.day(now), wakeDay)
         let weekday = clock.weekday(wakeDay)
         switch offset {

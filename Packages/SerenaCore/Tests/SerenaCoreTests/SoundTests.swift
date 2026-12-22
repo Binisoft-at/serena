@@ -114,7 +114,7 @@ struct SoundNightTests {
         #expect(report.snoreScore == 23)
         #expect(report.snoreLevel == .mild)
         #expect(report.mainSnoreIntensity == .loud)
-        #expect(report.summaryText == "Snoring 5 min (8 %), mostly loud · 1× talking · 1× coughing · 2 loud noises")
+        #expect(report.summaryText == "Snoring 5 min (8%), mostly loud · 1× talking · 1× coughing · 2 loud noises")
     }
 
     @Test func snoreScoreScale() {
@@ -151,6 +151,7 @@ struct SoundNightTests {
         #expect(report.loudest.first?.label == "")
         #expect(report.loudest[1].label == "dog_bark")
         #expect(abs(report.loudest[0].dbfs + 30) < 1e-9)
+        #expect(Set(report.loudest.map(\.id)).count == report.loudest.count)
         // Every pair of loudest moments is at least a minute apart.
         for (i, a) in report.loudest.enumerated() {
             for b in report.loudest.dropFirst(i + 1) {
@@ -243,6 +244,111 @@ struct SoundNightTests {
         #expect(night.snoreLevel == .heavy)
         #expect(night.bins.count == 24)
         #expect(night.loudest.count == 1)
+    }
+
+    @Test func snoringHeardWithoutABreakIsAnEpisode() throws {
+        // The classifier hears 5 minutes of snoring as one sound: one snore per breath (4 s), not a single snore.
+        let start = SoundNightFixture.start
+        let snoring = SoundNightFixture.windows("snoring", from: 60, to: 360, confidence: 0.8)
+        let night = NightSoundAnalyzer.analyze(observations: snoring, loudness: [], from: start,
+                                               to: start.addingTimeInterval(600))
+        let episode = try #require(night.events(.snoring).first)
+        #expect(episode.detections == 75)
+        #expect(abs(night.snoreMinutes - 5) < 1e-9)
+        // 10 s of it are 2 snores – fewer than an episode needs.
+        let brief = SoundNightFixture.windows("snoring", from: 60, to: 70, confidence: 0.8)
+        #expect(NightSoundAnalyzer.analyze(observations: brief, loudness: [], from: start,
+                                           to: start.addingTimeInterval(600)).count(.snoring) == 0)
+    }
+
+    @Test func televisionWithPausesIsNotSleepTalking() {
+        // Lines of 19 s with 5-s pauses for 6 minutes: media, not a dozen bits of sleep talking.
+        let start = SoundNightFixture.start
+        var speech: [SoundObservation] = []
+        for line in stride(from: 60.0, to: 420, by: 24) {
+            speech += SoundNightFixture.windows("speech", from: line, to: line + 19, confidence: 0.9)
+        }
+        // Real sleep talking later: three mumbles within a minute.
+        for s in [500.0, 520, 540] { speech += SoundNightFixture.windows("speech", from: s, to: s + 3, confidence: 0.9) }
+        let night = NightSoundAnalyzer.analyze(observations: speech, loudness: [], from: start,
+                                               to: start.addingTimeInterval(900))
+        #expect(night.events(.talking).map(\.start) == [500.0, 520, 540].map { start.addingTimeInterval($0) })
+    }
+
+    @Test func soundsHeardTogetherGetTheirOwnIDs() {
+        let start = SoundNightFixture.start
+        let both = SoundNightFixture.windows("rain", from: 100, to: 104, confidence: 0.9)
+            + SoundNightFixture.windows("thunderstorm", from: 100, to: 104, confidence: 0.9)
+        let night = NightSoundAnalyzer.analyze(observations: both, loudness: [], from: start,
+                                               to: start.addingTimeInterval(600))
+        let base = NightSoundEvent.makeID(kind: .other, start: start.addingTimeInterval(100))
+        #expect(night.events.map(\.label) == ["rain", "thunderstorm"])
+        #expect(night.events.map(\.id) == [base, base + "-2"])
+        #expect(night.clipEventIDs == [base, base + "-2"])
+        // A bang during both takes one of them over – the other stays.
+        let loudness = (0..<1200).map { i -> LoudnessSample in
+            let s = Double(i) * 0.5
+            return LoudnessSample(time: start.addingTimeInterval(s), dbfs: s >= 101 && s < 102 ? -30 : -65 + sin(Double(i)))
+        }
+        let loud = NightSoundAnalyzer.analyze(observations: both, loudness: loudness, from: start,
+                                              to: start.addingTimeInterval(600))
+        #expect(loud.events.map(\.kind) == [.loudNoise, .other])
+        #expect(loud.events.map(\.label) == ["rain", "thunderstorm"])
+        #expect(Set(loud.events.map(\.id)).count == 2)
+    }
+
+    @Test func digitalSilenceAndBrokenLevelsAreSkipped() throws {
+        let start = SoundNightFixture.start
+        var loudness = (0..<6000).map { i in
+            LoudnessSample(time: start.addingTimeInterval(Double(i) * 0.1), dbfs: -65 + sin(Double(i)))
+        }
+        for i in 0..<1000 { loudness[i].dbfs = -.infinity }    // the microphone was taken away for 100 s
+        loudness[2000].dbfs = .nan
+        loudness[3000].dbfs = .infinity
+        loudness[4000].dbfs = -200
+        let night = NightSoundAnalyzer.analyze(observations: [], loudness: loudness, from: start,
+                                               to: start.addingTimeInterval(600))
+        let floor = try #require(night.noiseFloorDBFS)
+        #expect(floor > -67 && floor < -64)
+        #expect(night.count(.loudNoise) == 0)
+        #expect(night.loudest.allSatisfy { $0.dbfs.isFinite })
+        let encoder = JSONEncoder()
+        #expect((try? encoder.encode(night)) != nil)
+    }
+
+    @Test func emptySpansAndOddWindows() {
+        let start = SoundNightFixture.start.addingTimeInterval(7)
+        #expect(NightSoundAnalyzer.analyze(observations: [], loudness: [], from: start, to: start).bins.isEmpty)
+        #expect(NightSoundAnalyzer.analyze(observations: [], loudness: [], from: start,
+                                           to: start.addingTimeInterval(-60)).bins.isEmpty)
+        let odd = [SoundObservation(time: start.addingTimeInterval(10), label: "cough", confidence: 0.9, duration: -5),
+                   SoundObservation(time: start.addingTimeInterval(20), label: "cough", confidence: 0.9, duration: .nan),
+                   SoundObservation(time: start.addingTimeInterval(30), label: "cough", confidence: .nan)]
+        #expect(NightSoundAnalyzer.analyze(observations: odd, loudness: [], from: start,
+                                           to: start.addingTimeInterval(60)).events.isEmpty)
+        #expect(NightSoundEvent.makeID(kind: .snoring, start: Date(timeIntervalSince1970: .nan)) == "snoring-0")
+    }
+
+    @Test func rulesAndObservationsDecodeLeniently() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        let rule = try decoder.decode(NightSoundRule.self, from: Data(#"{"minConfidence": 0.7, "mergeGap": 10}"#.utf8))
+        #expect(rule == NightSoundRule(minConfidence: 0.7, mergeGap: 10))
+        let observation = try decoder.decode(SoundObservation.self,
+                                             from: Data(#"{"time": 1795327800, "label": "snoring", "confidence": 0.8}"#.utf8))
+        #expect(abs(observation.duration - 1) < 1e-9)
+        // A rule saved before a field existed keeps the values it has.
+        let json = Data(#"{"snoring": {"minConfidence": 0.4, "mergeGap": 10, "minDetections": 3}}"#.utf8)
+        let older = try decoder.decode(NightSoundSettings.self, from: json)
+        #expect(abs(older.snoring.minConfidence - 0.4) < 1e-9)
+        #expect(older.snoring.minDetections == 3)
+        #expect(older.talking == NightSoundSettings.standard.talking)
+        // Out-of-range constants don't crash the analysis.
+        let wild = try decoder.decode(NightSoundSettings.self,
+                                      from: Data(#"{"floorPercentile": 1e300, "binSeconds": -5, "loudestCount": -1}"#.utf8))
+        let night = SoundNightFixture.report(settings: wild)
+        #expect(night.bins.count == 60)
+        #expect(night.loudest.isEmpty)
     }
 
     @Test func labelsMapToKinds() {
