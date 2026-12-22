@@ -325,7 +325,8 @@ struct ScoringDebtTests {
         #expect(debt.level == .high)
         #expect(debt.nightsCounted == 14)
         #expect(debt.nights.first?.wakeDay == ScoringFixture.day(-13))
-        #expect(debt.text.hasPrefix("Hohe Schlafschuld (8 h 45 min):"))
+        #expect(debt.text.hasPrefix("Höhere Schlafschuld (8 h 45 min):"))
+        #expect(debt.text.hasSuffix("Etwas frühere Abende in den nächsten Tagen gleichen das nach und nach aus."))
     }
 
     @Test func enoughSleepMeansNoDebt() {
@@ -392,7 +393,15 @@ struct ScoringDebtTests {
             SleepDebt.Night(wakeDay: ScoringFixture.wakeDay, sleptMinutes: 280, balanceMinutes: -200, weight: 1,
                             debtAfterMinutes: 200),
         ])
-        #expect(moderate.text == "Mittlere Schlafschuld (3 h 20 min): Geh ein paar Abende lang etwas früher ins Bett.")
+        #expect(moderate.text == "Mittlere Schlafschuld (3 h 20 min): Ein paar etwas frühere Abende gleichen das nach und nach aus.")
+        var low = moderate
+        low.minutes = 45
+        low.level = .low
+        #expect(low.text == "Etwas Schlafschuld (45 min): Ein etwas früherer Abend gleicht das aus.")
+        // Calm wording: nothing to pay back or work off, no "must".
+        for text in [moderate.text, low.text] {
+            #expect(!text.contains("abbau") && !text.contains("zurück") && !text.contains("musst"))
+        }
     }
 }
 
@@ -421,7 +430,7 @@ struct ScoringNeedTests {
         #expect(need.parts.map(\.minutes) == [480, 20, 25, -20])
         #expect(need.parts.map(\.minutes).reduce(0, +) == need.totalMinutes)
         #expect(need.summary
-            == "8 h Grundbedarf + 20 min für dein Training heute + 25 min zum Abbau der Schlafschuld − 20 min Nickerchen = 8 h 25 min")
+            == "8 h Grundbedarf + 20 min für dein Training heute + 25 min zum Ausgleich der Schlafschuld − 20 min Nickerchen = 8 h 25 min")
     }
 
     @Test func strainIsCappedAndCanComeFromEnergy() {

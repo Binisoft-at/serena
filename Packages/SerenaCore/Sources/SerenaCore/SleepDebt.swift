@@ -132,19 +132,20 @@ public struct SleepDebt: Codable, Equatable, Sendable {
     public var hasData: Bool { !nights.isEmpty }
     public var nightsCounted: Int { nights.count }
 
-    /// "Mittlere Schlafschuld (3 h 20 min): Geh ein paar Abende lang etwas früher ins Bett."
+    /// "Mittlere Schlafschuld (3 h 20 min): Ein paar etwas frühere Abende gleichen das nach und nach aus." Calm on
+    /// purpose: a suggestion, no pressure, nothing to "pay back".
     public var text: String {
         guard hasData else { return "Noch keine Nächte: Serena braucht ein paar Nächte, um deine Schlafschuld zu messen." }
         let amount = ScoringFormat.duration(minutes)
         if minutes < 15 { return "Keine Schlafschuld: Du hast in den letzten zwei Wochen so viel geschlafen, wie du brauchst." }
         switch level {
         case .low:
-            return "Etwas Schlafschuld (\(amount)): Geh einmal etwas früher ins Bett, dann ist sie abgebaut."
+            return "Etwas Schlafschuld (\(amount)): Ein etwas früherer Abend gleicht das aus."
         case .moderate:
-            return "Mittlere Schlafschuld (\(amount)): Geh ein paar Abende lang etwas früher ins Bett."
+            return "Mittlere Schlafschuld (\(amount)): Ein paar etwas frühere Abende gleichen das nach und nach aus."
         case .high:
-            return "Hohe Schlafschuld (\(amount)): Du merkst sie vielleicht an Konzentration und Stimmung; "
-                + "geh diese Woche öfter früher ins Bett."
+            return "Höhere Schlafschuld (\(amount)): Du merkst sie vielleicht an Konzentration und Stimmung. "
+                + "Etwas frühere Abende in den nächsten Tagen gleichen das nach und nach aus."
         }
     }
 

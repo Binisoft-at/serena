@@ -183,7 +183,7 @@ struct WakeSmartWakeTests {
         #expect(trigger.at == wakeTime("06:38:30"))
         #expect(trigger.minutesBeforeTarget == 12)
         #expect(trigger.wasSmart)
-        #expect(trigger.text(clock: clock) == "Leichter Schlaf – Bewegung um 06:38, 12 min vor 06:50 geweckt")
+        #expect(trigger.text(clock: clock) == "Bewegung um 06:38 – 12 min vor 06:50 geweckt")
     }
 
     @Test func liveEngineWaitsThenWakesAndLatches() {
@@ -218,7 +218,7 @@ struct WakeSmartWakeTests {
         let summary = try #require(engine.summary(wakeDay: "2026-11-22"))
         let copy = try wakeJSONRoundTrip(summary)
         #expect(copy == summary)
-        #expect(copy.text(clock: clock) == "Leichter Schlaf – Bewegung um 06:38, 11 min vor 06:50 geweckt")
+        #expect(copy.text(clock: clock) == "Bewegung um 06:38 – 11 min vor 06:50 geweckt")
 
         // An older or newer build's record: unknown reason, missing fields.
         let json = Data(#"{"wakeDay": "2026-11-22", "trigger": {"reason": "sunrise", "at": 1795327800, "latest": 1795327800}}"#.utf8)
@@ -236,7 +236,7 @@ struct WakeSmartWakeTests {
         #expect(trigger.reason == .latest)
         #expect(trigger.at == latest)
         #expect(trigger.minutesBeforeTarget == 0)
-        #expect(trigger.text(clock: clock) == "Um 06:50 geweckt – kein leichter Schlaf im Weckfenster")
+        #expect(trigger.text(clock: clock) == "Um 06:50 geweckt – im Weckfenster keine Bewegung bemerkt")
     }
 
     @Test func twitchesBelowTheThresholdDontWake() {
@@ -355,7 +355,7 @@ struct WakeSmartWakeTests {
         #expect(trigger.evidenceAt == wakeTime("06:31"))
         #expect(trigger.at == wakeTime("06:32"))
         #expect(abs((trigger.heartRateRise ?? 0) - 0.111) < 1e-9)
-        #expect(trigger.text(clock: clock) == "Leichter Schlaf – Herzfrequenz ab 06:31 um 11 % gestiegen, 18 min vor 06:50 geweckt")
+        #expect(trigger.text(clock: clock) == "Puls ab 06:31 um 11 % gestiegen – 18 min vor 06:50 geweckt")
     }
 
     @Test func briefHeartRateSpikeOrSmallRiseDoesNotWake() {
@@ -492,14 +492,29 @@ struct WakeSmartWakeTests {
         #expect(fromRing.latest == smart.latest)
     }
     @Test func reasonTitlesAndRingAtTheWakeTime() {
-        #expect(SmartWakeReason.movement.title == "Leichter Schlaf")
-        #expect(SmartWakeReason.heartRate.title == "Leichter Schlaf")
+        #expect(SmartWakeReason.movement.title == "Bewegung")
+        #expect(SmartWakeReason.heartRate.title == "Puls gestiegen")
         #expect(SmartWakeReason.alreadyAwake.title == "Schon wach")
         #expect(SmartWakeReason.latest.title == "Aufwachzeit")
         // Evidence seen but the ring came at the wake time itself (a record from another build).
         let late = SmartWakeTrigger(reason: .movement, at: latest, evidenceAt: wakeTime("06:49:30"),
                                     windowStart: wakeTime("06:20"), latest: latest)
-        #expect(late.text(clock: clock) == "Leichter Schlaf – Bewegung um 06:49, kurz vor 06:50 geweckt")
+        #expect(late.text(clock: clock) == "Bewegung um 06:49 – kurz vor 06:50 geweckt")
+        // The watch sees movement and pulse, not sleep stages: no text claims light sleep.
+        for reason in SmartWakeReason.allCases {
+            for wasSmart in [true, false] {
+                let trigger = SmartWakeTrigger(reason: reason, at: wakeTime("06:40"), evidenceAt: wakeTime("06:39"),
+                                               windowStart: wakeTime("06:20"), latest: latest, heartRateRise: 0.08,
+                                               wasSmart: wasSmart, heldBackByMinimumSleep: !wasSmart)
+                for text in [reason.title, trigger.text(clock: clock)] {
+                    #expect(!text.lowercased().contains("leicht"), "\(text)")
+                    #expect(!text.lowercased().contains("schlafphase"), "\(text)")
+                }
+            }
+        }
+        let pulse = SmartWakeTrigger(reason: .heartRate, at: wakeTime("06:38:30"), evidenceAt: wakeTime("06:38"),
+                                     windowStart: wakeTime("06:20"), latest: latest, heartRateRise: 0.08)
+        #expect(pulse.text(clock: clock) == "Puls ab 06:38 um 8 % gestiegen – 12 min vor 06:50 geweckt")
     }
 }
 

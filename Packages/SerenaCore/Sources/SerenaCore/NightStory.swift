@@ -69,7 +69,7 @@ public struct NightStory: Codable, Equatable, Sendable {
         case 88... where best && scores.count >= 4:
             headline = "Eine herausragende Nacht"; mood = .great
         case 85...:
-            headline = debt >= 60 ? "Eine starke Nacht, aber noch Schlafschuld" : "Eine starke Nacht"; mood = .great
+            headline = "Eine starke Nacht"; mood = .great
         case _ where short && broken:
             headline = "Kurze Nacht, unruhiger Schlaf"; mood = .tough
         case _ where short && goodStages:
@@ -77,9 +77,9 @@ public struct NightStory: Codable, Equatable, Sendable {
         case _ where broken:
             headline = "Eine unruhige Nacht"; mood = score.score >= 60 ? .mixed : .tough
         case ..<60 where drop >= 15:
-            headline = "Deutlich schlechter geschlafen"; mood = .tough
+            headline = "Schwächer als die Nacht davor"; mood = .tough
         case ..<60:
-            headline = "Eine schwierige Nacht"; mood = .tough
+            headline = short ? "Eine kurze Nacht" : "Eine schwächere Nacht"; mood = .tough
         case 70...:
             headline = "Gut geschlafen"; mood = .good
         default:
@@ -147,12 +147,12 @@ public struct NightStory: Codable, Equatable, Sendable {
             sentences.append("Dein Training gestern (\(SerenaFormat.duration(exercise))) könnte eine Rolle gespielt haben.")
         }
 
+        // The bank, calmly: no "debt to pay off", just a good moment for tonight.
         if debt >= 60 {
-            var closing = "Dein Schlafkonto zeigt noch \(SerenaFormat.duration(debt)) Schlafschuld"
+            sentences.append("Dein Schlafkonto ist noch nicht ganz ausgeglichen (\(SerenaFormat.duration(debt))).")
             if let lightsOut = context.tonightLightsOut {
-                closing += " – Licht aus spätestens um \(SerenaFormat.clock(lightsOut, clock: clock)) hilft dir heute, sie abzubauen"
+                sentences.append("Licht aus um \(SerenaFormat.clock(lightsOut, clock: clock)) wäre heute ein guter Zeitpunkt.")
             }
-            sentences.append(closing + ".")
         }
         return NightStory(headline: headline, body: sentences.joined(separator: " "), mood: mood)
     }
@@ -195,7 +195,7 @@ public struct NightStory: Codable, Equatable, Sendable {
         "caffeine_late": "Du hast Koffein nach 14 Uhr eingetragen; es kann dich 6 Stunden und länger wach halten.",
         "late_meal": "Du hast spätes, schweres Essen eingetragen; das kann deine Herzfrequenz in der Nacht erhöht halten.",
         "late_workout": "Du hast intensives Training am Abend eingetragen; bei manchen Menschen verzögert es das Einschlafen.",
-        "stress": "Du hast Stress eingetragen; er zeigt sich oft in längerem Einschlafen und leichterem Schlaf.",
+        "stress": "Du hast Stress eingetragen; er zeigt sich oft in längerem Einschlafen und unruhigerem Schlaf.",
         "worry": "Du hast Gedankenkreisen eingetragen – was dich beschäftigt, vor dem Schlafengehen aufzuschreiben, kann helfen.",
         "sick": "Du hast eingetragen, dass du krank bist; jetzt zählt Ruhe mehr als jeder Wert.",
         "pain": "Du hast Schmerzen eingetragen; sie unterbrechen den Schlaf oft.",
