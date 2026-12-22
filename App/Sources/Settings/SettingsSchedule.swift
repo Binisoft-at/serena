@@ -16,8 +16,10 @@ struct SettingsScheduleSection: View {
             }
         } header: {
             Text("Zeitplan")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
-            Text("Jeder Tag gilt für den Morgen, an dem du aufwachst; „Licht aus“ ist am Abend davor. Einmalige Änderungen machst du unter „Wecker“.")
+            Text("Jeder Tag gilt für den Morgen, an dem du aufwachst; „Licht aus“ ist am Abend davor. Einmalige Änderungen machst du im Tab „Wecker“.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 
@@ -31,17 +33,17 @@ private struct SettingsScheduleRow: View {
     let day: ScheduleDay
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.item) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(day.name)
                 Text("Licht aus \(SerenaFormat.clock(day.bedtime)) · Aufwachen \(SerenaFormat.clock(day.wake))")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.textSecondary)
                     .monospacedDigit()
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: Spacing.tight)
             Image(systemName: day.alarmOn ? "alarm.fill" : "alarm")
-                .foregroundStyle(day.alarmOn ? Palette.moon : Palette.inkSoft)
+                .foregroundStyle(day.alarmOn ? Palette.accent : Palette.textSecondary)
                 .accessibilityHidden(true)
         }
         .accessibilityElement(children: .combine)
@@ -65,12 +67,16 @@ struct SettingsScheduleDayView: View {
                 Toggle("Wecker", isOn: alarmBinding)
             } footer: {
                 Text(day.alarmOn ? "Der Wecker klingelt an diesem Morgen." : "An diesem Morgen klingelt kein Wecker; die Zeit gilt trotzdem als Plan.")
+                    .foregroundStyle(Palette.textSecondary)
             }
+            .settingsRows()
             Section {
                 DatePicker("Licht aus", selection: timeBinding(\.bedtime), displayedComponents: .hourAndMinute)
             } footer: {
                 Text("Am Abend davor. Geplant sind \(SerenaFormat.duration(Double(plannedMinutes))) im Bett.")
+                    .foregroundStyle(Palette.textSecondary)
             }
+            .settingsRows()
             Section {
                 if app.settings.value.workdays.contains(weekday) {
                     Button(copied == "workdays" ? "Für alle Arbeitstage übernommen" : "Für alle Arbeitstage übernehmen") {
@@ -86,10 +92,11 @@ struct SettingsScheduleDayView: View {
                 }
             } footer: {
                 Text("Übernimmt Aufwachzeit, Licht aus und Wecker dieses Tages.")
+                    .foregroundStyle(Palette.textSecondary)
             }
+            .settingsRows()
         }
-        .formStyle(.grouped)
-        .tint(Palette.moon)
+        .settingsForm()
         .environment(\.locale, Locale(identifier: "de_AT"))
         .navigationTitle(day.name)
         .navigationBarTitleDisplayMode(.inline)

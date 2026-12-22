@@ -26,9 +26,12 @@ struct AlarmsDayView: View {
                 }
             } header: {
                 Text(relative)
+                    .foregroundStyle(Palette.textSecondary)
             } footer: {
                 Text(AlarmPlanner.text(day, now: now, clock: clock))
+                    .foregroundStyle(Palette.textSecondary)
             }
+            .settingsRows()
             Section {
                 if day.plan.alarmOn {
                     Button(AlarmsText.skipTitle(wakeDay, now: now, clock: clock), role: .destructive) {
@@ -44,11 +47,11 @@ struct AlarmsDayView: View {
                 Text(regular.alarmOn
                      ? "Normal: \(regular.name) um \(SerenaFormat.clock(regular.wake)). Änderungen hier gelten nur für diesen Morgen."
                      : "Normal: am \(regular.name) kein Wecker. Änderungen hier gelten nur für diesen Morgen.")
+                    .foregroundStyle(Palette.textSecondary)
             }
+            .settingsRows()
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .background(SerenaBackground())
+        .settingsForm()
         .navigationTitle(relative)
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: day.plan.wake)
@@ -99,16 +102,18 @@ struct AlarmsWeekdayView: View {
                 Toggle("Wecker", isOn: alarmBinding)
             } footer: {
                 Text(day.alarmOn ? "Der Wecker klingelt jeden \(day.name)." : "Am \(day.name) klingelt kein Wecker. Die Aufwachzeit gilt trotzdem als Plan.")
+                    .foregroundStyle(Palette.textSecondary)
             }
+            .settingsRows()
             Section {
                 DatePicker("Licht aus", selection: timeBinding(\.bedtime), displayedComponents: .hourAndMinute)
             } footer: {
                 Text("Am Abend davor. Geplant sind \(SerenaFormat.duration(Double(planned))) im Bett.")
+                    .foregroundStyle(Palette.textSecondary)
             }
+            .settingsRows()
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .background(SerenaBackground())
+        .settingsForm()
         .navigationTitle(day.name)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -239,9 +244,10 @@ enum AlarmsText {
         guard settings.smartWake else {
             return "Der Wecker klingelt genau zur Weckzeit."
         }
-        var text = "Im Weckfenster vor deiner Weckzeit weckt dich Serena, sobald du leicht schläfst – spätestens zur "
-            + "Weckzeit. Hast du weniger als \(SerenaFormat.duration(Double(settings.smartMinimumSleepMinutes))) "
-            + "geschlafen, weckt sie erst zur Weckzeit."
+        // What the watch notices (movement, a rising pulse) – never a sleep stage it can't measure.
+        var text = "Im Weckfenster vor deiner Weckzeit weckt dich Serena, sobald deine Uhr Bewegung oder einen "
+            + "steigenden Puls bemerkt – spätestens zur Weckzeit. Hast du weniger als "
+            + "\(SerenaFormat.duration(Double(settings.smartMinimumSleepMinutes))) geschlafen, weckt sie erst zur Weckzeit."
         if settings.alarmDevices.usesWatch, settings.smartWindowMinutes > AlarmPlanner.maxWatchWindowMinutes {
             text += " Auf der Apple Watch ist das Fenster höchstens \(AlarmPlanner.maxWatchWindowMinutes) min lang."
         }

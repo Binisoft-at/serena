@@ -1,8 +1,9 @@
 import Foundation
 
 /// The written story of a night: a headline ("Eine herausragende Nacht", "Kurze Nacht, unruhiger Schlaf")
-/// and a few sentences that compare it with the night before and your typical range, name what stood
-/// out, and what it means for tonight.
+/// and a few sentences that compare it with the night before and your typical range and name what stood
+/// out. What it means for tonight – the sleep debt and tonight's lights-out – is apart (`tonightHint`), so the
+/// app shows it only in the morning and the daytime (`BuddyPhase.showsSleepDebt`), never before sleep.
 ///
 /// Written by fixed rules from the analysis, so it works offline, is the same on every device and never
 /// claims more than the numbers show. Only facts Serena has go in: stages only with stages, heart rate
@@ -15,11 +16,16 @@ public struct NightStory: Codable, Equatable, Sendable {
     public var headline: String
     public var body: String
     public var mood: Mood
+    /// The sleep debt, calmly, and tonight's lights-out ("Etwas Schlafschuld ist noch offen (1 h 20 min).
+    /// Licht aus um 22:30 wäre heute ein guter Zeitpunkt."); nil below an hour of debt. Morning and daytime
+    /// only – never in the evening or at night.
+    public var tonightHint: String?
 
-    public init(headline: String, body: String, mood: Mood) {
+    public init(headline: String, body: String, mood: Mood, tonightHint: String? = nil) {
         self.headline = headline
         self.body = body
         self.mood = mood
+        self.tonightHint = tonightHint
     }
 
     /// What the story may mention besides the analysis.
@@ -149,14 +155,17 @@ public struct NightStory: Codable, Equatable, Sendable {
             sentences.append("Dein Training gestern (\(SerenaFormat.duration(exercise))) könnte eine Rolle gespielt haben.")
         }
 
-        // The bank, calmly: no "debt to pay off", just a good moment for tonight.
+        // The debt, calmly and apart from the body: no "debt to pay off", just a good moment for tonight. The
+        // unsigned amount is "Schlafschuld"; "Schlafkonto" is only the signed bank.
+        var hint: [String] = []
         if debt >= 60 {
-            sentences.append("Dein Schlafkonto ist noch nicht ganz ausgeglichen (\(SerenaFormat.duration(debt))).")
+            hint.append("Etwas Schlafschuld ist noch offen (\(SerenaFormat.duration(debt))).")
             if let lightsOut = context.tonightLightsOut {
-                sentences.append("Licht aus um \(SerenaFormat.clock(lightsOut, clock: clock)) wäre heute ein guter Zeitpunkt.")
+                hint.append("Licht aus um \(SerenaFormat.clock(lightsOut, clock: clock)) wäre heute ein guter Zeitpunkt.")
             }
         }
-        return NightStory(headline: headline, body: sentences.joined(separator: " "), mood: mood)
+        return NightStory(headline: headline, body: sentences.joined(separator: " "), mood: mood,
+                          tonightHint: hint.isEmpty ? nil : hint.joined(separator: " "))
     }
 
     /// The stage that stood out against your typical range (or the healthy range without history).

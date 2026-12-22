@@ -2,10 +2,10 @@ import SwiftUI
 import BinisoftKit
 import SerenaCore
 
-// Small helpers shared by the Sleep screens: German dates, numbers, typical ranges and the selected
+// Small helpers shared by the Nächte screens: German dates, numbers, typical ranges and the selected
 // night. Everything here is prefixed "Sleep" so it can't clash with the other areas.
 
-/// German dates for the Sleep screens (de_AT): "So., 22. Nov.", "Sonntag, 22. November", "Heute".
+/// German dates for the Nächte screens (de_AT): "So., 22. Nov.", "Sonntag, 22. November", "Heute".
 enum SleepDates {
     private static let cache = SleepFormatterCache()
 
@@ -53,7 +53,7 @@ enum SleepDates {
     }
 }
 
-/// DateFormatters are costly to make; the Sleep screens format many dates per frame.
+/// DateFormatters are costly to make; the Nächte screens format many dates per frame.
 private final class SleepFormatterCache: @unchecked Sendable {
     private var formatters: [String: DateFormatter] = [:]
     private let lock = NSLock()
@@ -148,11 +148,49 @@ enum SleepSegments {
         return result
     }
 
-    /// Share of awake time between falling asleep and the final wake-up (0…1).
+    /// Share of awake time between falling asleep and the final wake-up (0…1); nil when the source
+    /// recorded no wake-ups at all (one unbroken block: "Wachphasen nicht gemessen", not "none").
     static func awakeShare(_ m: NightMetrics) -> Double? {
+        guard m.interruptionsMeasured else { return nil }
         let total = m.asleepMinutes + m.wasoMinutes
         guard total > 0 else { return nil }
         return m.wasoMinutes / total
+    }
+}
+
+/// A diary night in several parts ("In 2 Teilen · dazwischen 25 min wach").
+enum SleepNightParts {
+    /// The text for a night with two or more parts (the breaks between them count as awake); nil otherwise.
+    static func text(_ log: NightLog) -> String? {
+        let parts = log.parts.filter { $0.end > $0.start }.sorted { $0.start < $1.start }
+        guard parts.count > 1 else { return nil }
+        let breaks = zip(parts, parts.dropFirst()).map { max(0, $1.start.timeIntervalSince($0.end)) }.reduce(0, +)
+        let minutes = (breaks / 60).rounded()
+        let count = "In \(parts.count) Teilen"
+        guard minutes >= 1 else { return count }
+        return "\(count) · dazwischen \(SerenaFormat.duration(minutes)) wach"
+    }
+}
+
+extension SleepScore.Factor {
+    /// SF Symbol of a Sleep Score part (the coach card).
+    var sleepSymbol: String {
+        switch self {
+        case .duration: "clock"
+        case .continuity: "waveform.path"
+        case .timing: "calendar.badge.clock"
+        case .depth: "water.waves"
+        case .latency: "moon.zzz"
+        }
+    }
+}
+
+extension View {
+    /// The Nächte screens' solid background (no gradients outside the Buddy tile).
+    func sleepBackground() -> some View {
+        background {
+            Palette.background.ignoresSafeArea()
+        }
     }
 }
 
@@ -176,13 +214,28 @@ extension AnalysisStore {
 }
 
 extension AppModel {
-    /// The night the Sleep tab shows: the chosen wake day while it has a night, else the latest.
+    /// The part of the day on the Nächte tab (`BuddyPhase`, the same rule as the Heute card): the coach
+    /// card shows only in the morning and the daytime, never in the evening or at night.
+    var sleepPhase: BuddyPhase { sleepPhase(at: now) }
+
+    /// The part of the day at `date` (a view that re-renders each minute passes its timeline's date).
+    func sleepPhase(at date: Date) -> BuddyPhase {
+        let bedtime = analysis.tonight?.bedtime
+        // The night in progress by the night button's rule (started in the last 18 hours), so an old night
+        // that was never ended doesn't keep the tab in the night.
+        let openSince = NightFlow.openNight(at: date, nights: Array(analysis.logs.values))?.inBedAt
+        return BuddyPhase.phase(now: date, openNightSince: openSince, windDownAt: bedtime?.windDownAt,
+                                lightsOutAt: bedtime?.lightsOut, wokeAt: analysis.latest?.metrics?.finalWake,
+                                clock: analysis.clock)
+    }
+
+    /// The night the Nächte tab shows: the chosen wake day while it has a night, else the latest.
     var sleepSelectedDay: String? {
         if let day = sleepDay, analysis.night(day) != nil { return day }
         return analysis.latest?.wakeDay
     }
 
-    /// Moves the Sleep tab to a night (nil for the latest one).
+    /// Moves the Nächte tab to a night (nil for the latest one).
     func showSleep(day: String?) {
         if let day, day != analysis.latest?.wakeDay {
             sleepDay = day
@@ -218,16 +271,21 @@ struct SleepLegendItem: View {
             Text(title)
         }
         .font(.caption)
-        .foregroundStyle(Palette.inkSoft)
+        .foregroundStyle(Palette.textSecondary)
     }
 }
 
 /// The legend under a hypnogram.
 struct SleepStageLegend: View {
     var hasStages = true
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        // In a row; under each other at the accessibility sizes, where four would not fit.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             if hasStages {
                 ForEach([SleepStage.awake, .rem, .core, .deep], id: \.self) { stage in
                     SleepLegendItem(title: stage.title, color: Palette.stage(stage))
@@ -246,10 +304,10 @@ struct SleepLinkRow: View {
     let title: String
     let symbol: String
     var value: String?
-    var tint: Color = Palette.moon
+    var tint: Color = Palette.accent
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.item) {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(tint)
@@ -257,43 +315,53 @@ struct SleepLinkRow: View {
                 .accessibilityHidden(true)
             Text(title)
                 .font(.body.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Palette.textPrimary)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
             if let value {
                 Text(value)
                     .font(.body.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
             }
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .accessibilityHidden(true)
         }
         .contentShape(.rect)
-        .serenaCard(padding: 14)
+        .serenaCard(padding: 16)
     }
 }
 
 /// The night story as text: mood symbol, headline and body (from SerenaCore `NightStory`).
 struct SleepStoryText: View {
     let story: NightStory
+    /// The sleep debt and tonight's lights-out (`NightStory.tonightHint`): only in the morning and the daytime
+    /// (`BuddyPhase.showsSleepDebt`), never in the evening or at night.
+    var showsTonightHint = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label {
                 Text(story.headline)
                     .font(.headline)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
             } icon: {
                 Image(systemName: story.mood.symbol)
                     .foregroundStyle(story.mood.color)
             }
             Text(story.body)
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink.opacity(0.88))
+                .foregroundStyle(Palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+            if showsTonightHint, let hint = story.tonightHint {
+                Text(hint)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.textSecondary)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .accessibilityElement(children: .combine)
     }

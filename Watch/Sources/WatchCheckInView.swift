@@ -3,7 +3,9 @@ import SwiftData
 import SerenaCore
 
 /// The quick morning check-in on the wrist: how you slept, how fit you feel, and a few tags (Core's titles).
-/// Opened from the home list or, as a sheet, after the alarm was stopped.
+/// Opened from the home list or, as a sheet, after the alarm was stopped. Reads and writes the diary night of the
+/// wake day (`SerenaStore.diaryNight` / `checkIn`, the record that holds the night's times), so a nap or a second
+/// copy of the night never takes the answers.
 struct WatchCheckInView: View {
     let wakeDay: String
     var isSheet = false
@@ -15,6 +17,8 @@ struct WatchCheckInView: View {
     @State private var tags: Set<String> = []
     @State private var loaded = false
     @State private var saves = 0
+    /// The last save failed: the input stays, the button offers to save again.
+    @State private var saveFailed = false
 
     /// The tags worth a tap in the morning; everything else stays on the iPhone.
     static let quickTagIDs = ["caffeine_late", "alcohol", "late_meal", "late_workout", "stress", "worry", "screens_late",
@@ -27,40 +31,48 @@ struct WatchCheckInView: View {
             Section {
                 Text(dayTitle)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .listRowBackground(Color.clear)
             }
             Section("Wie hast du geschlafen?") {
-                WatchRatingRow(value: $quality, symbol: "moon.fill", color: Palette.moon, words: Self.qualityWords)
+                WatchRatingRow(value: $quality, symbol: "moon.fill", color: Palette.accent, words: Self.qualityWords)
             }
             Section("Wie fit fühlst du dich?") {
-                WatchRatingRow(value: $energy, symbol: "bolt.fill", color: Palette.temperature, words: Self.energyWords)
+                WatchRatingRow(value: $energy, symbol: "bolt.fill", color: Palette.accent, words: Self.energyWords)
             }
             Section("Am Abend davor") {
                 ForEach(quickTags, id: \.id) { tag in
                     Toggle(isOn: binding(for: tag.id)) {
                         Label(tag.title, systemImage: tag.symbol)
                     }
-                    .tint(Palette.moon)
+                    .tint(Palette.accent)
                 }
             }
             Section {
+                if saveFailed {
+                    Text(BuddyCopy.saveFailed)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.warningText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .listRowBackground(Color.clear)
+                }
                 Button {
                     save()
                 } label: {
-                    Label("Fertig", systemImage: "checkmark")
+                    Label(saveFailed ? BuddyCopy.saveRetry : "Fertig",
+                          systemImage: saveFailed ? "arrow.clockwise" : "checkmark")
                         .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: Spacing.touch)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Palette.moon)
-                .foregroundStyle(Color.black.opacity(0.85))
+                .tint(Palette.actionFill)
+                .foregroundStyle(Palette.actionForeground)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
         }
         .navigationTitle("Check-in")
-        .containerBackground(Palette.skyTop.gradient, for: .navigation)
+        // No container background: the system black stays (calm at night, OLED).
         .modifier(WatchCancelToolbar(isShown: isSheet) { dismiss() })
         .sensoryFeedback(.success, trigger: saves)
         .onAppear(perform: load)
@@ -81,22 +93,30 @@ struct WatchCheckInView: View {
         })
     }
 
+    /// The answers already given for the diary night of the wake day (all its records by the diary rule).
     private func load() {
         guard !loaded else { return }
         loaded = true
-        guard let night = model.store.night(wakeDay: wakeDay) else { return }
-        quality = night.quality
-        energy = night.energy
+        guard let night = model.store.diaryNight(wakeDay: wakeDay) else { return }
+        quality = night.quality ?? 0
+        energy = night.energy ?? 0
         tags = Set(night.tags)
     }
 
+    /// Saves into the record that holds the night's times. The success haptic and closing only follow a confirmed
+    /// save; a failed one keeps the input and offers to save again.
     private func save() {
         // Tags that aren't offered here stay as they are.
-        let existing = model.store.night(wakeDay: wakeDay)?.tags ?? []
+        let existing = model.store.diaryNight(wakeDay: wakeDay)?.tags ?? []
         let kept = existing.filter { !Self.quickTagIDs.contains($0) }
         let chosen = Self.quickTagIDs.filter { tags.contains($0) }
-        model.store.checkIn(wakeDay: wakeDay, quality: quality > 0 ? quality : nil, energy: energy > 0 ? energy : nil,
-                            tags: kept + chosen)
+        let saved = model.store.checkIn(wakeDay: wakeDay, quality: quality > 0 ? quality : nil,
+                                        energy: energy > 0 ? energy : nil, tags: kept + chosen)
+        guard saved else {
+            saveFailed = true
+            return
+        }
+        saveFailed = false
         saves += 1
         dismiss()
     }
@@ -118,8 +138,8 @@ struct WatchRatingRow: View {
                     } label: {
                         Image(systemName: symbol)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(level <= value ? color : Palette.inkSoft.opacity(0.45))
-                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .foregroundStyle(level <= value ? color : Palette.controlBorder)
+                            .frame(maxWidth: .infinity, minHeight: Spacing.touch)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -129,7 +149,7 @@ struct WatchRatingRow: View {
             }
             Text(value > 0 ? words[value - 1] : "Tippe zum Bewerten")
                 .font(.footnote)
-                .foregroundStyle(value > 0 ? Palette.ink : Palette.inkSoft)
+                .foregroundStyle(value > 0 ? Palette.textPrimary : Palette.textSecondary)
         }
         .sensoryFeedback(.selection, trigger: value)
     }

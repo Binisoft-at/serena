@@ -24,7 +24,14 @@ enum DemoData {
             day.updatedAt = record.updatedAt
             context.insert(day)
         }
-        for log in DemoSleep.logs(endingOn: today, clock: clock) {
+        let logs = DemoSleep.logs(endingOn: today, clock: clock)
+        for (index, demo) in logs.enumerated() {
+            var log = demo
+            // A few short notes on earlier nights (the latest stays without one, so Heute offers
+            // „Schlafnotiz hinzufügen“).
+            if let note = Self.notes[logs.count - 1 - index], log.note.isEmpty {
+                log.note = note
+            }
             let night = Night(wakeDay: log.wakeDay, origin: log.origin)
             night.apply(log, now: log.modifiedAt)
             context.insert(night)
@@ -42,6 +49,14 @@ enum DemoData {
         reading.symbol = "book"
         reading.timing = .evening
         reading.sortOrder = 1
+        reading.steps = ["Leselampe statt Deckenlicht", "Danach gleich Licht aus"]
         context.insert(reading)
     }
+
+    /// Notes by age (1: the night before the latest), made up and generic.
+    private static let notes: [Int: String] = [
+        1: "Abendspaziergang, danach gut eingeschlafen.",
+        3: "Spät gegessen, etwas unruhig.",
+        6: "Lange gelesen, Licht erst spät aus.",
+    ]
 }

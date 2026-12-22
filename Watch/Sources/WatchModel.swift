@@ -199,7 +199,7 @@ final class WatchModel {
             generatedAt: now,
             lastNight: SerenaBrief.LastNight(wakeDay: today, score: 84, label: ScoreLabel(score: 84).title,
                                              asleepMinutes: 452, headline: "Beispielnacht: ruhig und erholsam"),
-            recoveryScore: 78, recoveryTitle: RecoveryLevel(score: 78).title, debtMinutes: 25,
+            debtMinutes: 25,
             tonight: SerenaBrief.Tonight(wakeDay: tomorrow, windDownAt: clock.date(day: tomorrow, minutes: -105),
                                          lightsOutAt: clock.date(day: tomorrow, minutes: -60),
                                          wakeAt: clock.date(day: tomorrow, minutes: 405), alarmOn: true,

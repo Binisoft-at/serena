@@ -2,8 +2,8 @@ import SwiftUI
 import SerenaCore
 
 /// The 24-hour bedtime dial (midnight at the top, noon at the bottom): the sleep arc from lights out (bed)
-/// to the wake-up (alarm handle), the wind-down segment before it, the smart window as a lighter end of the
-/// arc and a marker for now. Dragging the alarm handle changes the wake time in 5-minute steps with a light
+/// to the wake-up (alarm handle), the wind-down segment before it, the smart window as a band inside the end
+/// of the arc and a marker for now. Dragging the alarm handle changes the wake time in 5-minute steps with a light
 /// haptic tick; VoiceOver adjusts it with swipes up and down.
 struct TonightDial: View {
     /// Wake time from the settings (minutes after midnight) – changes as soon as the settings do.
@@ -16,10 +16,13 @@ struct TonightDial: View {
     let smartWindowMinutes: Int
     let alarmOn: Bool
     let clock: DayClock
+    /// The time the now-marker shows (Heute's time, which demo launches can set); nil: the real time.
+    var now: Date? = nil
     /// Called with the new wake time when a drag ends or VoiceOver adjusts it.
     let onChange: (Int) -> Void
 
     @State private var draft: Int? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let space = "tonightDial"
     private static let lineWidth: CGFloat = 18
@@ -37,22 +40,22 @@ struct TonightDial: View {
             let radius = side / 2 - Self.lineWidth / 2 - 14
             ZStack {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
-                    dialCanvas(center: center, radius: radius, now: context.date)
+                    dialCanvas(center: center, radius: radius, now: now ?? context.date)
                 }
                 hourLabels(center: center, radius: radius)
-                Image(systemName: "moon.stars.fill")
+                Image(systemName: "moon.stars")
                     .font(.footnote)
-                    .foregroundStyle(Palette.moonGlow)
+                    .foregroundStyle(Palette.accent)
                     .position(Self.point(0, center: center, radius: radius - 52))
-                Image(systemName: "sun.max.fill")
+                Image(systemName: "sun.max")
                     .font(.footnote)
-                    .foregroundStyle(Palette.temperature)
+                    .foregroundStyle(Palette.warningText)
                     .position(Self.point(720, center: center, radius: radius - 52))
                 centerText
                     .frame(width: max(0, radius * 1.15))
                     .position(center)
                 if let lightsOut {
-                    marker(symbol: "bed.double.fill", tint: Palette.moon)
+                    marker(symbol: "bed.double.fill", tint: Palette.accent)
                         .position(Self.point(Double(lightsOut), center: center, radius: radius))
                 }
                 handle
@@ -105,7 +108,7 @@ struct TonightDial: View {
             }
             // Track and hour ticks.
             let track = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-            context.stroke(track, with: .color(Palette.hairline.opacity(0.7)), lineWidth: width)
+            context.stroke(track, with: .color(Palette.divider), lineWidth: width)
             for hour in 0..<24 {
                 let major = hour % 6 == 0
                 let inner = TonightDial.point(Double(hour * 60), center: center, radius: radius - width / 2 - (major ? 9 : 6))
@@ -113,29 +116,29 @@ struct TonightDial: View {
                 var tick = Path()
                 tick.move(to: inner)
                 tick.addLine(to: outer)
-                context.stroke(tick, with: .color(Palette.inkSoft.opacity(major ? 0.8 : 0.4)),
+                context.stroke(tick, with: .color(Palette.textSecondary.opacity(major ? 0.8 : 0.4)),
                                style: StrokeStyle(lineWidth: major ? 2 : 1, lineCap: .round))
             }
             // Wind-down before lights out.
             if let windDown, let lightsOut, windDown != lightsOut {
-                context.stroke(arc(from: windDown, to: lightsOut), with: .color(Palette.rem.opacity(0.55)),
+                context.stroke(arc(from: windDown, to: lightsOut), with: .color(Palette.accent.opacity(0.4)),
                                style: StrokeStyle(lineWidth: width, lineCap: .butt))
             }
             // Sleep from lights out to the wake-up.
             if let lightsOut, lightsOut != wake {
-                context.stroke(arc(from: lightsOut, to: wake), with: .color(Palette.moon),
+                context.stroke(arc(from: lightsOut, to: wake), with: .color(Palette.accent),
                                style: StrokeStyle(lineWidth: width, lineCap: .round))
             }
-            // The smart window: the lighter end of the arc.
+            // The smart window: a band inside the end of the arc.
             if window > 0 {
-                context.stroke(arc(from: TonightDial.wrap(wake - window), to: wake), with: .color(Palette.moonGlow),
+                context.stroke(arc(from: TonightDial.wrap(wake - window), to: wake), with: .color(Palette.surface.opacity(0.6)),
                                style: StrokeStyle(lineWidth: width * 0.55, lineCap: .round))
             }
             // Now.
             let dot = TonightDial.point(Double(nowMinutes), center: center, radius: radius)
             let rect = CGRect(x: dot.x - 6, y: dot.y - 6, width: 12, height: 12)
-            context.fill(Path(ellipseIn: rect), with: .color(Palette.awake))
-            context.stroke(Path(ellipseIn: rect), with: .color(Palette.card), lineWidth: 2)
+            context.fill(Path(ellipseIn: rect), with: .color(Palette.textPrimary))
+            context.stroke(Path(ellipseIn: rect), with: .color(Palette.surface), lineWidth: 2)
         }
     }
 
@@ -145,7 +148,7 @@ struct TonightDial: View {
                 Text(String(format: "%02d", hour))
                     .font(.caption2.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .position(Self.point(Double(hour * 60), center: center, radius: radius - Self.lineWidth / 2 - 22))
             }
         }
@@ -155,13 +158,13 @@ struct TonightDial: View {
         VStack(spacing: 2) {
             Text(alarmOn ? "Wecker" : "Aufwachen")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
             ValueText(value: SerenaFormat.clock(wake), size: 32)
             if let lightsOut {
                 let inBed = Self.wrap(wake - lightsOut)
                 Text("\(SerenaFormat.duration(Double(inBed))) im Bett")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .monospacedDigit()
             }
         }
@@ -175,20 +178,19 @@ struct TonightDial: View {
             .font(.system(size: 12, weight: .bold))
             .foregroundStyle(tint)
             .frame(width: 30, height: 30)
-            .background(Palette.cardRaised, in: .circle)
+            .background(Palette.surfaceRaised, in: .circle)
             .overlay(Circle().strokeBorder(tint.opacity(0.6), lineWidth: 1.5))
     }
 
     private var handle: some View {
         Image(systemName: alarmOn ? "alarm.fill" : "sun.horizon.fill")
             .font(.system(size: 16, weight: .bold))
-            .foregroundStyle(Color.black.opacity(0.82))
+            .foregroundStyle(Palette.actionForeground)
             .frame(width: 38, height: 38)
-            .background(Palette.moon, in: .circle)
-            .overlay(Circle().strokeBorder(Palette.card, lineWidth: 3))
-            .shadow(color: Color.black.opacity(0.25), radius: 4, y: 2)
-            .scaleEffect(draft == nil ? 1 : 1.15)
-            .animation(.snappy, value: draft == nil)
+            .background(Palette.actionFill, in: .circle)
+            .overlay(Circle().strokeBorder(Palette.surface, lineWidth: 3))
+            .scaleEffect(draft == nil || reduceMotion ? 1 : 1.1)
+            .animation(.easeOut(duration: Motion.fast), value: draft == nil)
             .frame(width: 48, height: 48)
             .contentShape(.circle)
     }

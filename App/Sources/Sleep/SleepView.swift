@@ -3,8 +3,8 @@ import TipKit
 import BinisoftKit
 import SerenaCore
 
-/// The Sleep tab: one night at a time under the night sky (pick a day or swipe), its score, story and
-/// stages, tonight's plan and the trends of the last two weeks.
+/// The Nächte tab: one night at a time (pick a day or swipe) with its score, story and stages, today's
+/// energy, tonight's plan, in the daytime what lifts the score, and the trends of the last two weeks.
 struct SleepView: View {
     @Environment(AppModel.self) private var app
     @State private var showsHistory = false
@@ -17,23 +17,20 @@ struct SleepView: View {
                 SleepEmptyState()
             }
         }
-        .navigationTitle("Schlaf")
+        .navigationTitle("Nächte")
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    showsHistory = true
-                } label: {
-                    Label("Alle Nächte", systemImage: "calendar")
-                }
-                Button {
-                    app.sheet = .alarms
-                } label: {
-                    Label("Wecker", systemImage: "alarm")
-                }
+            ToolbarItem(placement: .topBarLeading) {
                 Button {
                     app.sheet = .settings
                 } label: {
                     Label("Einstellungen", systemImage: "gearshape")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showsHistory = true
+                } label: {
+                    Label("Alle Nächte", systemImage: "calendar")
                 }
             }
         }
@@ -51,16 +48,25 @@ private struct SleepOverview: View {
     var body: some View {
         let selected = app.sleepSelectedDay
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: Spacing.section) {
+                if let inBedOnly = app.analysis.analysis?.latestInBedOnly {
+                    SleepInBedOnlyCard(night: inBedOnly)
+                        .padding(.horizontal, Spacing.page)
+                }
                 if let selected, let night = app.analysis.night(selected) {
                     SleepHeroSection(day: selected, night: night)
-                    SleepNightSections(day: selected, night: night)
-                        .padding(.horizontal, 16)
+                    // Each minute, so the daytime-only parts (the debt hint, the coach) leave at the evening
+                    // start even when nothing else re-renders the tab.
+                    TimelineView(.everyMinute) { context in
+                        SleepNightSections(day: selected, night: night, now: app.demoNow ?? context.date)
+                    }
+                    .padding(.horizontal, Spacing.page)
                 }
             }
+            .padding(.top, Spacing.tight)
             .padding(.bottom, 28)
         }
-        .background(SerenaBackground())
+        .sleepBackground()
         .refreshable {
             await app.analysis.refresh(days: AnalysisStore.refreshDays)
         }
@@ -68,32 +74,35 @@ private struct SleepOverview: View {
     }
 }
 
-/// The night sky with the day strip, the score dial and the time tiles. Swiping left or right moves
-/// to the next or previous night.
+/// The day strip, the score dial and the time tiles. Swiping left or right moves to the next or
+/// previous night.
 private struct SleepHeroSection: View {
     let day: String
     let night: NightAnalysis
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let clock = app.analysis.clock
         let metrics = night.metrics
         // Side by side; stacked at the accessibility sizes, where half the width breaks words apart.
         let tiles = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            ? AnyLayout(VStackLayout(spacing: Spacing.item))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.item))
         VStack(spacing: 14) {
             SleepDayStrip(days: stripDays, selected: day)
                 .popoverTip(SerenaTips.DayStripTip(), arrowEdge: .top)
             VStack(spacing: 14) {
                 Text(SleepDates.relative(day, clock: clock))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                 Button {
                     app.sheet = .nightDetail(day)
                 } label: {
-                    ScoreDial(score: night.score?.score, caption: night.score?.label.title ?? "Ohne Wert", size: 190)
+                    // Still at night: the value at once.
+                    ScoreDial(score: night.score?.score, caption: night.score?.label.title ?? "Ohne Wert", size: 190,
+                              animated: app.sleepPhase != .night)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Öffnet die Details der Nacht")
@@ -106,14 +115,9 @@ private struct SleepHeroSection: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Spacing.page)
             .contentShape(.rect)
             .simultaneousGesture(swipe)
-        }
-        .padding(.top, 8)
-        .background(alignment: .top) {
-            NightSky(height: 470)
-                .ignoresSafeArea(edges: .top)
         }
     }
 
@@ -138,34 +142,40 @@ private struct SleepHeroSection: View {
     private func step(_ offset: Int) {
         let days = app.analysis.days
         guard let index = days.firstIndex(of: day), days.indices.contains(index + offset) else { return }
-        withAnimation(.snappy) {
+        withAnimation(reduceMotion ? nil : .snappy) {
             app.showSleep(day: days[index + offset])
         }
     }
 }
 
-/// Everything below the hero.
+/// Everything below the hero. `now` comes from a minute timeline, so the phase-dependent parts follow the clock.
 private struct SleepNightSections: View {
     let day: String
     let night: NightAnalysis
+    let now: Date
     @Environment(AppModel.self) private var app
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let clock = app.analysis.clock
-        VStack(spacing: 16) {
+        let today = clock.day(now)
+        let phase = app.sleepPhase(at: now)
+        VStack(spacing: Spacing.section) {
             if let story = app.analysis.story(day) {
-                VStack(alignment: .leading, spacing: 12) {
-                    SleepStoryText(story: story)
+                VStack(alignment: .leading, spacing: Spacing.item) {
+                    // The debt and tonight's lights-out only in the morning and the daytime.
+                    SleepStoryText(story: story, showsTonightHint: phase.showsSleepDebt)
                     Button {
                         app.sheet = .nightDetail(day)
                     } label: {
                         HStack(spacing: 4) {
                             Text("Nacht öffnen")
                             Image(systemName: "chevron.right")
+                                .accessibilityHidden(true)
                         }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.moon)
+                        .foregroundStyle(Palette.accent)
+                        .frame(minHeight: Spacing.touch)
+                        .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                 }
@@ -175,7 +185,7 @@ private struct SleepNightSections: View {
             Button {
                 app.sheet = .insights
             } label: {
-                SleepLinkRow(title: "Was deinen Schlaf beeinflusst", symbol: "sparkles", tint: Palette.rem)
+                SleepLinkRow(title: "Was deinen Schlaf beeinflusst", symbol: "sparkles", tint: Palette.accent)
             }
             .buttonStyle(.plain)
 
@@ -184,40 +194,28 @@ private struct SleepNightSections: View {
                 Button {
                     app.sheet = .nightDetail(day)
                 } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        let caption = CaptionLabel(title: "Schlafphasen", symbol: "chart.bar.xaxis")
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.5)
-                        let period = night.metrics.map { metrics in
-                            Text("\(SleepText.clock(metrics.inBedStart, clock: clock)) – \(SleepText.clock(metrics.inBedEnd, clock: clock))")
-                                .font(.caption.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(Palette.inkSoft)
-                        }
-                        if dynamicTypeSize.isAccessibilitySize {
-                            // Under each other: side by side, the title would break inside the word.
-                            VStack(alignment: .leading, spacing: 4) {
-                                caption
-                                period
-                            }
-                        } else {
-                            HStack {
-                                caption
-                                Spacer()
-                                period
-                            }
-                        }
-                        SleepHypnogramChart(segments: segments, clock: clock, compact: true)
-                            .frame(height: 72)
-                        SleepStageLegend(hasStages: night.metrics?.hasStages ?? false)
-                    }
-                    .serenaCard()
+                    SleepStagesPreview(night: night, segments: segments, clock: clock)
                 }
                 .buttonStyle(.plain)
             }
 
+            // Today's energy belongs to last night only: an older night never shows today's curve.
+            if let forecast = app.analysis.analysis?.energy, forecast.wakeDay == day, day == today {
+                VStack(alignment: .leading, spacing: Spacing.item) {
+                    SectionTitle("Energie heute", subtitle: "Aus deiner letzten Nacht und deinem Rhythmus")
+                    SleepEnergyCard(forecast: forecast, clock: clock)
+                }
+            }
+
             if let tonight = app.analysis.tonight {
                 SleepTonightSection(tonight: tonight)
+            }
+
+            // In the morning and the daytime only: never numbers or advice in the evening or at night.
+            if [BuddyPhase.morning, .day].contains(phase),
+               let analysis = app.analysis.analysis,
+               let coaching = ScoreCoach.coach(analysis, clock: clock) {
+                SleepCoachCard(coaching: coaching)
             }
 
             SleepTrendsSection(day: day)
@@ -232,6 +230,83 @@ private struct SleepNightSections: View {
     }
 }
 
+/// The night's stages as a small card ("Schlafphasen 23:10 – 06:55"); opens the night detail.
+private struct SleepStagesPreview: View {
+    let night: NightAnalysis
+    let segments: [StageSegment]
+    let clock: DayClock
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            let caption = CaptionLabel(title: "Schlafphasen", symbol: "chart.bar.xaxis")
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            let period = night.metrics.map { metrics in
+                Text("\(SleepText.clock(metrics.inBedStart, clock: clock)) – \(SleepText.clock(metrics.inBedEnd, clock: clock))")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            if dynamicTypeSize.isAccessibilitySize {
+                // Under each other: side by side, the title would break inside the word.
+                VStack(alignment: .leading, spacing: 4) {
+                    caption
+                    period
+                }
+            } else {
+                HStack {
+                    caption
+                    Spacer()
+                    period
+                }
+            }
+            SleepHypnogramChart(segments: segments, clock: clock, compact: true)
+                .frame(height: 72)
+            SleepStageLegend(hasStages: night.metrics?.hasStages ?? false)
+            if night.metrics?.interruptionsMeasured == false {
+                Text("Wachphasen nicht gemessen")
+                    .font(.caption)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+        }
+        .serenaCard()
+    }
+}
+
+// MARK: - In bed only
+
+/// The most recent night when its source wrote only the time in bed: shown as incomplete, never scored.
+/// Its times stay here: they never go into the diary.
+private struct SleepInBedOnlyCard: View {
+    let night: InBedOnlyNight
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let clock = app.analysis.clock
+        VStack(alignment: .leading, spacing: Spacing.tight) {
+            Label {
+                Text(SleepDates.relative(night.wakeDay, clock: clock))
+                    .foregroundStyle(Palette.textPrimary)
+            } icon: {
+                Image(systemName: "bed.double")
+                    .foregroundStyle(Palette.accent)
+            }
+            .font(.headline)
+            Text("Im Bett \(SleepText.clock(night.start, clock: clock)) – \(SleepText.clock(night.end, clock: clock)) · \(SerenaFormat.duration(night.minutes))")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Palette.textPrimary)
+            Text(night.message)
+                .font(.subheadline)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .serenaCard()
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - Day strip
 
 private struct SleepDayStrip: View {
@@ -239,15 +314,16 @@ private struct SleepDayStrip: View {
     let days: [String]
     let selected: String
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let clock = app.analysis.clock
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: 8) {
+                HStack(spacing: Spacing.tight) {
                     ForEach(days, id: \.self) { day in
                         Button {
-                            withAnimation(.snappy) {
+                            withAnimation(reduceMotion ? nil : .snappy) {
                                 app.showSleep(day: day)
                             }
                         } label: {
@@ -258,7 +334,7 @@ private struct SleepDayStrip: View {
                         .id(day)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Spacing.page)
                 .padding(.vertical, 2)
             }
             // A compact date picker, capped like the ones in Calendar and Health: up to the first
@@ -270,7 +346,7 @@ private struct SleepDayStrip: View {
                 proxy.scrollTo(selected, anchor: .center)
             }
             .onChange(of: selected) { _, value in
-                withAnimation(.snappy) {
+                withAnimation(reduceMotion ? nil : .snappy) {
                     proxy.scrollTo(value, anchor: .center)
                 }
             }
@@ -291,23 +367,23 @@ private struct SleepDayChip: View {
         VStack(spacing: 4) {
             Text(SleepDates.weekday(day, clock: clock))
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(isSelected ? Palette.ink : Palette.inkSoft)
+                .foregroundStyle(isSelected ? Palette.onSubtle : Palette.textSecondary)
             Text(SleepDates.dayNumber(day, clock: clock))
-                .font(.system(.headline, design: .rounded).weight(.bold))
+                .font(.headline.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(isSelected ? Palette.onSubtle : Palette.textPrimary)
             Circle()
-                .fill(score.map { Palette.score($0) } ?? Palette.hairline)
+                .fill(score.map { Palette.score($0) } ?? Palette.divider)
                 .frame(width: 6, height: 6)
         }
         // Never below 44 × 64: the smaller text sizes keep today's chips (and the 44 pt tap target).
-        .frame(width: max(44, width), height: max(64, height))
-        .background(isSelected ? Palette.moon.opacity(0.28) : Palette.card.opacity(0.55),
-                    in: .rect(cornerRadius: 14, style: .continuous))
+        .frame(width: max(Spacing.touch, width), height: max(64, height))
+        .background(isSelected ? Palette.subtleSurface : Palette.surface,
+                    in: .rect(cornerRadius: Radius.small, style: .continuous))
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Palette.moon, lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                    .stroke(Palette.accent, lineWidth: 1.5)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -343,23 +419,24 @@ private struct SleepMinutesTile: View {
                 .minimumScaleFactor(0.5)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(SerenaFormat.duration(minutes))
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .font(.title2.weight(.bold))
                     .monospacedDigit()
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if let position, position != .within {
                     Image(systemName: position.symbol)
                         .font(.footnote.weight(.bold))
-                        .foregroundStyle(Palette.moon)
+                        .foregroundStyle(Palette.accent)
+                        .accessibilityHidden(true)
                 }
             }
             Text(position?.text ?? "Typischer Bereich ab 5 Nächten")
                 .font(.caption)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .serenaCard(padding: 14)
+        .serenaCard(padding: 16)
         .accessibilityElement(children: .combine)
     }
 }
@@ -377,11 +454,11 @@ private struct SleepClockTile: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
             Text(date.map { SerenaFormat.clock($0, clock: clock) } ?? "–")
-                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .font(.title2.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Palette.textPrimary)
         }
-        .serenaCard(padding: 14)
+        .serenaCard(padding: 16)
         .accessibilityElement(children: .combine)
     }
 }
@@ -399,9 +476,9 @@ private struct SleepTonightSection: View {
         let windDown = tonight.bedtime?.windDownAt
             ?? lightsOut.map { $0.addingTimeInterval(-Double(app.settings.value.windDownMinutes) * 60) }
         let tiles = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 12))
-            : AnyLayout(HStackLayout(spacing: 12))
-        VStack(alignment: .leading, spacing: 12) {
+            ? AnyLayout(VStackLayout(spacing: Spacing.item))
+            : AnyLayout(HStackLayout(spacing: Spacing.item))
+        VStack(alignment: .leading, spacing: Spacing.item) {
             SectionTitle("Heute Nacht", subtitle: wakeText(clock: clock))
             tiles {
                 SleepClockTile(title: "Abendroutine", symbol: "sparkles", date: windDown, clock: clock)
@@ -424,6 +501,72 @@ private struct SleepTonightSection: View {
     }
 }
 
+// MARK: - Coach
+
+/// "Was deinen Schlafwert hebt" (morning and daytime only): the parts of the score that cost the most
+/// points in your last nights, each with one step for tonight, and the reminder that how you feel comes
+/// first. Never a projected score.
+private struct SleepCoachCard: View {
+    let coaching: ScoreCoaching
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.item) {
+            SectionTitle("Was deinen Schlafwert hebt", subtitle: "Aus deinen letzten \(coaching.nights) Nächten")
+            VStack(alignment: .leading, spacing: Spacing.item) {
+                if coaching.levers.isEmpty {
+                    Text(coaching.dayHeadline)
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    // At most two levers (Core already caps them).
+                    let levers = Array(coaching.levers.prefix(2))
+                    ForEach(levers) { lever in
+                        SleepLeverRow(lever: lever)
+                        if lever.id != levers.last?.id {
+                            Divider()
+                                .overlay(Palette.divider)
+                        }
+                    }
+                    Text(coaching.selfDetermination)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .serenaCard()
+        }
+    }
+}
+
+/// One lever: the part of the score, its average cost and tonight's step.
+private struct SleepLeverRow: View {
+    let lever: ScoreLever
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label {
+                Text(lever.factor.title)
+                    .foregroundStyle(Palette.textPrimary)
+            } icon: {
+                Image(systemName: lever.factor.sleepSymbol)
+                    .foregroundStyle(Palette.accent)
+            }
+            .font(.subheadline.weight(.semibold))
+            Text("Im Schnitt \(Int(lever.averageLostPoints.rounded())) Punkte pro Nacht")
+                .font(.footnote)
+                .monospacedDigit()
+                .foregroundStyle(Palette.textSecondary)
+            Text(lever.actionText)
+                .font(.subheadline)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - Trends
 
 private struct SleepTrendsSection: View {
@@ -431,21 +574,23 @@ private struct SleepTrendsSection: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// The cards the Sleep tab shows (the trend detail has every metric).
+    /// The cards the Nächte tab shows (the trend detail has every metric). The three vitals only show
+    /// when a source measured them (the filter below), so a diary-only night keeps a short grid.
     static let metrics: [TrendMetric] = [
         .sleepScore, .timeAsleep, .sleepBank, .deep, .rem, .heartRateDip, .bedtime, .wakeTime, .latency, .efficiency,
+        .sleepingHeartRate, .hrv, .respiratoryRate,
     ]
 
     var body: some View {
         let cards = app.analysis.trendCards(day, metrics: Self.metrics)
             .filter { $0.value != nil || $0.samples.count >= 2 }
         if !cards.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Spacing.item) {
                 SectionTitle("Trends", subtitle: "Die letzten 14 Nächte und dein typischer Bereich")
                 // One column at the accessibility sizes, so the titles keep their words whole.
                 let columns = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns),
-                          spacing: 12) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.item), count: columns),
+                          spacing: Spacing.item) {
                     ForEach(cards) { card in
                         Button {
                             app.sheet = .trend(card.metric, day)
@@ -468,14 +613,14 @@ private struct SleepTrendCardView: View {
     var body: some View {
         // At the accessibility sizes long words („Herzfrequenz-Absenkung“) shrink rather than cut off.
         let isLarge = dynamicTypeSize.isAccessibilitySize
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.tight) {
             CaptionLabel(title: card.metric.title, symbol: card.metric.symbol, color: Palette.metric(card.metric))
                 .lineLimit(1)
                 .minimumScaleFactor(isLarge ? 0.5 : 1)
             Text(card.valueText)
-                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .font(.title2.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Palette.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             StatusLabel(status: card.status, tone: card.tone)
@@ -486,7 +631,7 @@ private struct SleepTrendCardView: View {
                 .frame(height: 34)
         }
         .frame(maxWidth: .infinity, minHeight: 146, alignment: .topLeading)
-        .serenaCard(padding: 14)
+        .serenaCard(padding: 16)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Öffnet den Verlauf")
     }
@@ -494,34 +639,70 @@ private struct SleepTrendCardView: View {
 
 // MARK: - Empty state
 
+/// No night yet: the Buddy tile (not in "Leise", not at the accessibility sizes), the handoff's empty
+/// sentence and the ways to a first night.
 private struct SleepEmptyState: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        ZStack(alignment: .top) {
-            SerenaBackground()
-            NightSky(height: 360)
-                .ignoresSafeArea(edges: .top)
-            ContentUnavailableView {
-                Label("Noch keine Nächte", systemImage: "moon.zzz")
-            } description: {
-                Text(message)
-            } actions: {
-                if canConnect {
-                    Button("Mit Apple Health verbinden", systemImage: "heart.text.square") {
-                        app.sheet = .connectHealth
+        ScrollView {
+            VStack(spacing: Spacing.section) {
+                if let inBedOnly = app.analysis.analysis?.latestInBedOnly {
+                    SleepInBedOnlyCard(night: inBedOnly)
+                }
+                VStack(spacing: Spacing.item) {
+                    if showsBuddy {
+                        // The small tile (its 64 pt art); the one Buddy anchor on this screen.
+                        BuddyAvatar(size: 64)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Palette.moon)
-                    .foregroundStyle(Color.black.opacity(0.85))
+                    Text(BuddyCopy.empty)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Palette.textPrimary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Nacht eintragen", systemImage: "plus") {
-                    app.sheet = .editNight(nil)
+                VStack(spacing: Spacing.item) {
+                    if canConnect {
+                        Button {
+                            app.sheet = .connectHealth
+                        } label: {
+                            Label("Mit Apple Health verbinden", systemImage: "heart.text.square")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .serenaPrimaryAction()
+                    }
+                    Button {
+                        app.sheet = .editNight(nil)
+                    } label: {
+                        Label("Nacht eintragen", systemImage: "plus")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .serenaSecondaryAction()
                 }
-                .buttonStyle(.bordered)
-                .tint(Palette.moon)
             }
+            .padding(.horizontal, Spacing.page)
+            .padding(.top, 48)
+            .padding(.bottom, Spacing.section)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
         }
+        .sleepBackground()
+        .refreshable {
+            await app.analysis.refresh(days: AnalysisStore.refreshDays)
+        }
+    }
+
+    /// The figure is decorative: hidden in "Leise" and at the accessibility sizes, where the text needs
+    /// the room.
+    private var showsBuddy: Bool {
+        app.settings.value.buddyPresence != .quiet && !dynamicTypeSize.isAccessibilitySize
     }
 
     private var canConnect: Bool {

@@ -132,12 +132,26 @@ struct NightStoryTests {
         let lightsOut = nsClock.date(day: "2026-11-21", minutes: 22 * 60 + 30)!
         let story = NightStory.write(for: night, history: Array(analysis.nights.values),
                                      context: NightStory.Context(tonightLightsOut: lightsOut), clock: nsClock)
-        #expect(story.body.contains("Dein Schlafkonto ist noch nicht ganz ausgeglichen ("))
-        #expect(story.body.hasSuffix("Licht aus um 22:30 wäre heute ein guter Zeitpunkt."))
-        #expect(!story.body.contains("spätestens"))
-        #expect(!story.body.contains("abzubauen"))
+        // The debt and tonight's lights-out stay out of the body: the app shows them only by day.
+        let hint = try #require(story.tonightHint)
+        #expect(hint.hasPrefix("Etwas Schlafschuld ist noch offen ("))
+        #expect(hint.hasSuffix("Licht aus um 22:30 wäre heute ein guter Zeitpunkt."))
+        #expect(!story.body.contains("Schlafschuld"))
+        #expect(!story.body.contains("Schlafkonto"))
+        #expect(!story.body.contains("Licht aus"))
+        #expect(!hint.contains("Schlafkonto"))
+        #expect(!hint.contains("spätestens"))
+        #expect(!hint.contains("abzubauen"))
         let plain = NightStory.write(for: night, history: Array(analysis.nights.values), clock: nsClock)
-        #expect(plain.body.hasSuffix("ausgeglichen (\(SerenaFormat.duration(night.debt?.minutes ?? 0)))."))
+        #expect(plain.tonightHint == "Etwas Schlafschuld ist noch offen (\(SerenaFormat.duration(night.debt?.minutes ?? 0))).")
+        // Under an hour of debt: no hint at all.
+        let rested = (0..<6).map { nsClock.day("2026-11-16", adding: $0) }.map { nsNight($0, asleepHours: 8.5) }
+        let restedAnalysis = nsAnalysis(rested, today: "2026-11-21")
+        let restedNight = try #require(restedAnalysis.nights["2026-11-21"])
+        #expect((restedNight.debt?.minutes ?? 0) < 60)
+        let calm = NightStory.write(for: restedNight, history: Array(restedAnalysis.nights.values),
+                                    context: NightStory.Context(tonightLightsOut: lightsOut), clock: nsClock)
+        #expect(calm.tonightHint == nil)
     }
 
     @Test func headlinesStayCalmAndWithinTheNumbers() throws {

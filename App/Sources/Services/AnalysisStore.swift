@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import SwiftData
 import CoreData
+import UIKit
 import BinisoftKit
 import SerenaCore
 
@@ -16,15 +17,17 @@ protocol HealthSource: AnyObject {
     /// Returns false when Health is unavailable or the request failed – read access itself can't be checked.
     func requestAuthorization() async -> Bool
     /// What Health has for the wake-up days `from`…`to` (inclusive): the main night per day (sources
-    /// merged), naps, vitals, training and overnight chart readings.
+    /// merged) or, without one, a night with only time in bed; naps, vitals, training and overnight chart
+    /// readings.
     func records(from: String, to: String, clock: DayClock) async throws -> [HealthDayRecord]
     /// Registers background delivery and observer queries; calls `onChange` when sleep or vitals arrive.
     func observeChanges(_ onChange: @escaping @MainActor () -> Void)
 }
 
-/// The analysis behind the Sleep, Tonight and Recovery screens: reads Apple Health into the device-only
-/// cache (`HealthDay`), combines it with the diary and runs SerenaCore's `DayAnalysis`. Recomputes when
-/// the diary, the settings or Health change.
+/// The analysis behind the Heute and Nächte screens, the Buddy, the widgets, the watch and the Hera file:
+/// reads Apple Health into the device-only cache (`HealthDay`), combines it with the diary and runs
+/// SerenaCore's `DayAnalysis`. Recomputes when the diary, the settings or Health change; reads Health again
+/// when the app comes to the foreground and the last read is a while ago.
 @MainActor
 @Observable
 final class AnalysisStore {
@@ -33,12 +36,23 @@ final class AnalysisStore {
     /// History read on the first connection.
     static let historyDays = 90
     static let healthAskedKey = "serena.health.asked"
+    /// How the cached `HealthDay` payloads were built (night building and source classification in
+    /// `NightBuilder` / `SleepSource.health`, the values read). When the stored value is older, the next
+    /// refresh reads the whole history again once. 2 = per-episode sources, one in-bed window, in-bed-only
+    /// nights, no wrist temperature.
+    static let builderVersion = 2
+    static let builderVersionKey = "serena.health.builderVersion"
+    /// Coming to the foreground reads Health again when the last read is older than this.
+    static let foregroundRefreshAfter: TimeInterval = 15 * 60
 
     private(set) var analysis: SleepAnalysis?
     private(set) var records: [String: HealthDayRecord] = [:]
     private(set) var logs: [String: NightLog] = [:]
     private(set) var isRefreshing = false
+    /// The last successful Health read in this run of the app (nil: none yet – "unknown", never "stale").
     private(set) var lastRefresh: Date?
+    /// Why the last Health read failed (German, for the data status); nil after a successful read.
+    private(set) var lastRefreshError: String?
     /// The person was asked for Health access on this device.
     private(set) var healthAsked: Bool
     /// Bumped on every recompute – views that cache derived values can watch it.
@@ -56,6 +70,9 @@ final class AnalysisStore {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var recomputeTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    /// Held while Health is read in the background (HealthKit woke the app), so the read, the recompute and
+    /// what follows it (widgets, Hera's file) can finish.
+    @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
     init(context: ModelContext, settings: SettingsStore, health: HealthSource?, isDemo: Bool, clock: DayClock = .current) {
         self.context = context
@@ -85,10 +102,23 @@ final class AnalysisStore {
                   event.type == .import, event.endDate != nil else { return }
             MainActor.assumeIsolated { self?.scheduleRecompute() }
         })
-        guard !isDemo, let health, healthAsked else { return }
+        guard !isDemo else { return }
+        // Health can't be read while the device is locked: catch up when the app is opened.
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
+                                            queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshIfDue() }
+        })
+        guard let health, healthAsked else { return }
         health.observeChanges { [weak self] in
             Task { await self?.refresh() }
         }
+        Task { await refresh() }
+    }
+
+    /// Reads Health again unless the last read is recent (or one is running).
+    func refreshIfDue(now: Date = Date()) {
+        guard healthConnected, !isRefreshing else { return }
+        if let lastRefresh, now.timeIntervalSince(lastRefresh) < Self.foregroundRefreshAfter { return }
         Task { await refresh() }
     }
 
@@ -106,13 +136,19 @@ final class AnalysisStore {
     }
 
     /// Reads the last `days` wake days from Health (default: a few, or the full history when the cache
-    /// is empty), saves them in the device-only cache and recomputes.
+    /// is empty or was built by an older `builderVersion`), saves them in the device-only cache and
+    /// recomputes.
     func refresh(days: Int? = nil) async {
         guard let health, health.isAvailable, healthAsked, !isDemo, !isRefreshing else { return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        beginBackgroundTask()
+        defer {
+            isRefreshing = false
+            endBackgroundTask()
+        }
         let today = clock.day(Date())
-        let count = days ?? (records.isEmpty ? Self.historyDays : Self.refreshDays)
+        let rebuild = records.isEmpty || cacheIsOutdated
+        let count = max(days ?? Self.refreshDays, rebuild ? Self.historyDays : 1)
         let from = clock.day(today, adding: -(count - 1))
         do {
             // Through tomorrow: today's training, caffeine and naps belong to tomorrow's wake day and feed
@@ -121,12 +157,43 @@ final class AnalysisStore {
             let fresh = try await health.records(from: from, to: through, clock: clock)
             store(fresh, from: from, to: through)
             lastRefresh = Date()
+            lastRefreshError = nil
+            if count >= Self.historyDays {
+                UserDefaults.standard.set(Self.builderVersion, forKey: Self.builderVersionKey)
+            }
             AppLog.info("Health read: \(fresh.count) days from \(from)", category: "health")
         } catch {
             // Health is locked while the iPhone is locked; the next foreground refresh catches up.
+            lastRefreshError = Self.problemText(error)
             AppLog.notice("Health not read: \(error.localizedDescription)", category: "health")
         }
         recomputeNow()
+    }
+
+    /// In the background (a HealthKit launch or wake-up): keep running until the read is done.
+    private func beginBackgroundTask() {
+        guard backgroundTask == .invalid, UIApplication.shared.applicationState == .background else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Health") { [weak self] in
+            MainActor.assumeIsolated { self?.endBackgroundTask() }
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+
+    /// The cache was built before the current `builderVersion` (or never fully): read the history again.
+    private var cacheIsOutdated: Bool {
+        UserDefaults.standard.integer(forKey: Self.builderVersionKey) < Self.builderVersion
+    }
+
+    /// A failed read in plain German (the data status shows it).
+    private static func problemText(_ error: Error) -> String {
+        HealthKitTypes.isLocked(error)
+            ? "Apple Health lässt sich nur lesen, solange das Gerät entsperrt ist. Serena liest beim nächsten Öffnen nach."
+            : "Apple Health konnte gerade nicht gelesen werden. Serena versucht es beim nächsten Öffnen wieder."
     }
 
     // MARK: Reading
@@ -136,8 +203,21 @@ final class AnalysisStore {
     var latest: NightAnalysis? { analysis?.latest }
     var hasNights: Bool { !(analysis?.days.isEmpty ?? true) }
     var tonight: TonightOutlook? { analysis?.tonight }
+    /// Health is connected on this device (asked, available, not the demo) – with `lastRefresh` the Buddy's
+    /// "stale" check (`BuddyContext.healthConnected`).
+    var healthConnected: Bool { !isDemo && healthAsked && (health?.isAvailable ?? false) }
+    /// The newest night with only time in bed when it is newer than every analysed night (no score; show
+    /// `InBedOnlyNight.message`).
+    var latestInBedOnly: InBedOnlyNight? { analysis?.latestInBedOnly }
+    /// The diary's open night (in bed, not up yet), the newest one.
+    var openNight: NightLog? {
+        logs.values.filter { $0.wokeAt == nil && $0.inBedAt != nil }
+            .max { ($0.inBedAt ?? .distantPast) < ($1.inBedAt ?? .distantPast) }
+    }
 
     func night(_ day: String) -> NightAnalysis? { analysis?.nights[day] }
+    /// A wake day for which a source wrote only time in bed (never scored).
+    func inBedOnly(_ day: String) -> InBedOnlyNight? { analysis?.inBedOnly[day] }
     func record(_ day: String) -> HealthDayRecord? { records[day] }
     func log(_ day: String) -> NightLog? { logs[day] }
 
@@ -194,9 +274,8 @@ final class AnalysisStore {
 
     /// The brief for widgets and the watch.
     var brief: SerenaBrief {
-        let openNight = logs.values.first { $0.wokeAt == nil && $0.inBedAt != nil }
-        return SerenaBrief.make(analysis: analysis, story: latest.flatMap { story($0.wakeDay) },
-                                settings: settings.value, openNight: openNight, clock: clock)
+        SerenaBrief.make(analysis: analysis, story: latest.flatMap { story($0.wakeDay) },
+                         settings: settings.value, openNight: openNight, clock: clock)
     }
 
     var age: Int? {
@@ -225,7 +304,7 @@ final class AnalysisStore {
         boardCache = nil
         reportCache = nil
         revision += 1
-        // Demo and tour practice data never reach the real widgets or the watch.
+        // Demo and tour practice data never reach the real widgets, the watch or Hera.
         if !isDemo { WidgetBridge.publish(brief) }
         NotificationCenter.default.post(name: .serenaAnalysisChanged, object: nil)
     }
@@ -276,6 +355,6 @@ final class AnalysisStore {
 }
 
 extension Notification.Name {
-    /// The analysis was recomputed (widgets, watch and notifications follow).
+    /// The analysis was recomputed (widgets, watch, notifications and the Hera file follow).
     static let serenaAnalysisChanged = Notification.Name("at.binisoft.serena.analysisChanged")
 }

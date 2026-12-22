@@ -18,6 +18,11 @@ struct LibraryArticle: Identifiable, Hashable, Sendable {
 enum LibraryLearn {
     static func article(_ id: String) -> LibraryArticle? { all.first { $0.id == id } }
 
+    /// "Schlafdauer zählt 40": a score part with its weight, straight from Core so the article can't drift.
+    private static func weight(_ factor: SleepScore.Factor) -> String {
+        "\(factor.title) zählt \(Int(factor.weight.rounded()))"
+    }
+
     static let all: [LibraryArticle] = [
         LibraryArticle(
             id: "two-process",
@@ -53,32 +58,35 @@ enum LibraryLearn {
             id: "sleep-score",
             title: "Wie Serena deinen Schlafwert berechnet",
             symbol: "gauge.with.dots.needle.67percent",
-            minutes: 3,
-            summary: "Fünf Teile, offen gewichtet: Dauer, Durchschlafen, Schlafzeitpunkt, Tiefe und Einschlafzeit.",
+            minutes: 4,
+            summary: "Fünf Teile, offen gewichtet: Schlafdauer, Durchschlafen, Schlafzeitpunkt, Tief- & REM-Schlaf und Einschlafzeit.",
             paragraphs: [
                 "Dein Schlafwert von 0 bis 100 fasst eine Nacht in einer Zahl zusammen. Er besteht aus fünf Teilen, die du in der Ansicht der Nacht einzeln siehst. Jeder Teil bekommt selbst 0 bis 100 Punkte und zählt unterschiedlich viel.",
-                "Dauer zählt 40 von 100: wie lange du geschlafen hast, gemessen an deinem Schlafbedarf für diese Nacht. Zu wenig Schlaf wirkt sich am stärksten auf den nächsten Tag aus, deshalb zählt die Dauer am meisten.",
-                "Durchschlafen zählt 25: wie viel der Zeit im Bett du wirklich geschlafen hast, wie lange du nach dem Einschlafen wach warst und wie oft du aufgewacht bist.",
-                "Schlafzeitpunkt zählt 20: ob die Mitte deiner Nacht nahe an deiner üblichen Schlafmitte lag. Wenn du eine Zeit fürs Licht-aus festgelegt hast, zählt auch, ob du sie eingehalten hast. Früher ins Bett zu gehen kostet nie Punkte.",
-                "Tiefe zählt 10: deine Anteile an Tief- und REM-Schlaf im Vergleich zu üblichen Bereichen für dein Alter. Bewusst wenig, weil eine Uhr die Phasen nur schätzt.",
-                "Einschlafzeit zählt 5: 5 bis 20 Minuten bis zum Einschlafen sind ideal. Deutlich länger kann auf Unruhe hindeuten, sofortiges Einschlafen auf großen Schlafmangel.",
+                "\(weight(.duration)) von 100: wie lange du geschlafen hast, gemessen an deinem Schlafbedarf für diese Nacht. Zu wenig Schlaf wirkt sich am stärksten auf den nächsten Tag aus, deshalb zählt die Dauer am meisten.",
+                "\(weight(.continuity)): wie viel der Zeit im Bett du wirklich geschlafen hast, wie lange du nach dem Einschlafen wach warst und wie oft du aufgewacht bist. Manche Quellen schreiben nur einen durchgehenden Schlafblock ohne Wachphasen. Dann steht bei der Nacht „Wachphasen nicht gemessen“, und hier zählt nur, wie viel der Zeit im Bett du geschlafen hast.",
+                "\(weight(.timing)): ob die Mitte deiner Nacht nahe an deiner üblichen Schlafmitte lag und ob du ungefähr zu deiner gewohnten Zeit aufgewacht bist. Beim Aufwachen hast du 15 Minuten Spielraum. Üblich heißt: wie in deinen Nächten der zwei Wochen davor. Wenn du eine Zeit fürs Licht-aus festgelegt hast, zählt auch, ob du sie eingehalten hast.",
+                "Früher ins Bett zu gehen kostet nie Punkte: Bist du zur gewohnten Zeit aufgewacht, zählt eine frühere Schlafmitte als pünktlich.",
+                "\(weight(.depth)): deine Anteile an Tief- und REM-Schlaf im Vergleich zu üblichen Bereichen für dein Alter. Bewusst wenig, weil eine Uhr die Phasen nur schätzt.",
+                "\(weight(.latency)): 5 bis 20 Minuten bis zum Einschlafen sind ideal. Deutlich länger kann auf Unruhe hindeuten, sofortiges Einschlafen auf hohen Schlafdruck.",
                 "Fehlt ein Teil, etwa die Phasen ohne Uhr, verteilt Serena sein Gewicht auf die anderen. Ab 85 Punkten heißt die Nacht „\(ScoreLabel.excellent.title)“, ab 70 „\(ScoreLabel.good.title)“, ab 55 „\(ScoreLabel.fair.title)“, darunter „\(ScoreLabel.poor.title)“.",
+                "Serena rechnet auch deine früheren Nächte immer mit der aktuellen Formel. Ändert sich die Gewichtung, verschieben sich ältere Werte darum ein wenig.",
+                "Ab drei bewerteten Nächten in den letzten zwei Wochen kann dir Serena tagsüber unter „Nächte“ zeigen, was deinen Schlafwert am ehesten hebt – höchstens zwei Dinge, jeweils mit einem kleinen Schritt. \(ScoreCoach.selfDetermination)",
             ],
             sources: "Van Dongen et al. 2003; Ohayon et al. 2004; Ohayon et al. 2017; Phillips et al. 2017; Chinoy et al. 2021; Windred et al. 2024"
         ),
         LibraryArticle(
-            id: "recovery-hrv",
-            title: "Erholung und HRV",
+            id: "hrv-night",
+            title: "HRV und Puls im Schlaf",
             symbol: "heart.text.square",
-            minutes: 3,
-            summary: "Wie gut sich dein Körper erholt hat, verrät vor allem dein Herz in der Nacht.",
+            minutes: 2,
+            summary: "Dein Herz verrät viel darüber, wie ruhig deine Nacht war.",
             paragraphs: [
                 "HRV steht für Herzfrequenzvariabilität: die kleinen Unterschiede in den Abständen zwischen zwei Herzschlägen. Ein ausgeruhter Körper hat meist eine höhere HRV, weil der Vagusnerv, der Nerv der Ruhe, den Herzschlag fein steuert. Stress, hartes Training, Alkohol oder eine beginnende Krankheit senken sie oft.",
-                "HRV ist sehr persönlich. Ein Wert, der für dich gut ist, kann für jemand anderen niedrig sein. Serena vergleicht deshalb jede Nacht mit deinem eigenen Normalwert der letzten 30 Tage, nie mit anderen Menschen. Ein Messwert zählt ab 5 Nächten und mit vollem Gewicht ab 14 Nächten.",
-                "Deine Erholung setzt sich so zusammen: HRV 35, Puls im Schlaf 20, Schlafwert der letzten Nacht 25, Schlafschuld 10, Atemfrequenz 5 und Handgelenkstemperatur 5. Atmung und Temperatur zählen nur, wenn sie deutlich von deinem Normalwert abweichen. Dann können sie früh auf eine Erkältung hindeuten.",
+                "HRV ist sehr persönlich. Ein Wert, der für dich gut ist, kann für jemand anderen niedrig sein. Serena vergleicht deshalb jede Nacht mit deinem eigenen typischen Bereich aus bis zu 30 früheren Nächten, nie mit anderen Menschen. Diesen Bereich zeigt Serena ab 5 Nächten.",
+                "Auch dein Puls im Schlaf zeigt, wie ruhig die Nacht war. Normalerweise sinkt er 10 bis 25 % unter deinen Wert am Tag. Bleibt er höher, war die Nacht oft belastet, etwa durch spätes Essen, Alkohol, spätes Training oder eine beginnende Erkältung.",
                 "Ein einzelner niedriger Wert ist kein Grund zur Sorge. Aussagekräftig ist der Verlauf über mehrere Tage. Und wie du dich fühlst, zählt genauso.",
             ],
-            sources: "Task Force of the ESC and NASPE 1996; Kiviniemi et al. 2007; Plews et al. 2012; Plews et al. 2013; Buchheit 2014"
+            sources: "Task Force of the ESC and NASPE 1996; Plews et al. 2012; Pietilä et al. 2018"
         ),
         LibraryArticle(
             id: "sleep-debt",
@@ -87,7 +95,7 @@ enum LibraryLearn {
             minutes: 2,
             summary: "Kurze Nächte summieren sich, oft ohne dass du es merkst.",
             paragraphs: [
-                "Schläfst du weniger, als dein Körper braucht, entsteht eine Schlafschuld. In einer bekannten Studie schliefen Menschen zwei Wochen lang nur sechs Stunden pro Nacht. Danach waren sie in Aufmerksamkeitstests fast so schwach wie nach einer durchwachten Nacht, fühlten sich aber nur ein bisschen müde.",
+                "Schläfst du weniger, als dein Körper braucht, entsteht eine Schlafschuld. In einer bekannten Studie schliefen Menschen zwei Wochen lang nur sechs Stunden pro Nacht. Danach schnitten sie in Aufmerksamkeitstests ähnlich ab wie nach einer durchwachten Nacht, fühlten sich aber nur ein bisschen müde.",
                 "Serena rechnet die letzten 14 Nächte zusammen: Schlaf mit Nickerchen minus Schlafbedarf. Die letzte Nacht zählt voll, ältere immer weniger, die von vor zwei Wochen noch ein Viertel. Die Schuld fällt nie unter null. Vorschlafen auf Vorrat geht also nicht.",
                 "Eine lange Nacht zahlt höchstens 2 Stunden zurück. Besser als ein langer Ausschlaftag am Wochenende sind ein paar Nächte, in denen du 30 bis 60 Minuten früher ins Bett gehst.",
                 "Unter 2 Stunden ist die Schuld gering, 2 bis 5 Stunden sind mittel, über 5 Stunden hoch.",
@@ -103,7 +111,7 @@ enum LibraryLearn {
             paragraphs: [
                 "Koffein blockiert die Wirkung von Adenosin, dem Stoff, der dich abends müde macht. Seine Halbwertszeit liegt bei etwa 5 Stunden, je nach Mensch zwischen 2 und 10. Von einem Kaffee um 16 Uhr ist um 21 Uhr also noch ungefähr die Hälfte im Körper.",
                 "Sechs Stunden vor dem Schlafengehen getrunken, verkürzte Koffein in einer Studie den Schlaf um rund eine Stunde, oft ohne dass die Teilnehmenden es bemerkten. Eine gute Faustregel: der letzte Kaffee etwa 8 Stunden vor dem Schlafengehen. Auch Schwarztee, Cola, Energydrinks und dunkle Schokolade enthalten Koffein.",
-                "Alkohol macht zwar schneller müde, stört aber die zweite Nachthälfte: Er unterdrückt den REM-Schlaf, und während der Körper ihn abbaut, wachst du öfter auf. Puls und Erholung sind nach Alkohol oft deutlich schlechter.",
+                "Alkohol macht zwar schneller müde, stört aber die zweite Nachthälfte: Er unterdrückt den REM-Schlaf, und während der Körper ihn abbaut, wachst du öfter auf. Nach Alkohol ist dein Puls im Schlaf oft deutlich höher und deine HRV niedriger.",
                 "Wenn du trinkst, dann lieber früher am Abend, wenig und mit Wasser dazwischen.",
             ],
             sources: "Drake et al. 2013; Ebrahim et al. 2013; Pietilä et al. 2018; Gardiner et al. 2023"
@@ -127,10 +135,11 @@ enum LibraryLearn {
             title: "Smartes Wecken",
             symbol: "alarm.waves.left.and.right.fill",
             minutes: 3,
-            summary: "Serena weckt dich im Weckfenster, wenn du leicht schläfst, und spätestens zu deiner Weckzeit.",
+            summary: "Serena weckt dich im Weckfenster, wenn deine Uhr Bewegung oder einen steigenden Puls bemerkt – spätestens zu deiner Weckzeit.",
             paragraphs: [
                 "Aus dem Tiefschlaf geweckt zu werden, fühlt sich oft schwer an. Diese Benommenheit heißt Schlafträgheit. Aus leichtem Schlaf oder einer kurzen Wachphase fällt das Aufstehen meist leichter.",
-                "Deshalb kann Serena in einem Weckfenster vor deiner Weckzeit wecken, standardmäßig in den letzten 30 Minuten. In dieser Zeit achtet deine Uhr auf Zeichen für leichten Schlaf: eine kurze Bewegung nach einer ruhigen Phase, einen Puls, der mindestens eine Minute lang deutlich über deinem Wert zu Beginn des Fensters liegt, oder anhaltende Bewegung, weil du schon wach bist.",
+                "Deshalb kann Serena in einem Weckfenster vor deiner Weckzeit wecken, standardmäßig in den letzten 30 Minuten. In dieser Zeit achtet deine Uhr auf Bewegung und Puls: eine kurze Bewegung nach einer ruhigen Phase, einen Puls, der mindestens eine Minute lang deutlich über deinem Wert zu Beginn des Fensters liegt, oder anhaltende Bewegung, weil du schon wach bist.",
+                "Bewegung und ein steigender Puls kommen in leichteren Phasen und kurzen Wachphasen häufiger vor. Sicher erkennen lässt sich die Schlafphase damit aber nicht: Smartes Wecken ist eine Schätzung, keine Messung deiner Schlafphase.",
                 "Eine Bewegung zählt erst, wenn sie im Vergleich zu deinen ersten Minuten im Fenster auffällt. So löst nicht jedes Umdrehen den Wecker aus.",
                 "Eine Mindestschlafdauer, standardmäßig 5 Stunden, schützt kurze Nächte: Vorher weckt Serena nie früher. Und egal, was die Sensoren sagen: Spätestens zu deiner Weckzeit klingelt der Wecker.",
                 "Am Morgen zeigt dir Serena, wann und warum sie dich geweckt hat.",
@@ -163,7 +172,7 @@ enum LibraryLearn {
                 "Was hilft: das Licht dimmen, Bildschirme weglegen, etwas Ruhiges lesen, eine Atemübung oder ein Body-Scan. Langsames Atmen, etwa sechs Atemzüge pro Minute, beruhigt Puls und Nervensystem.",
                 "Kreisen die Gedanken, schreib sie auf. In einer Studie schliefen Menschen, die vor dem Schlafen fünf Minuten lang aufschrieben, was in den nächsten Tagen zu tun ist, schneller ein als jene, die über bereits Erledigtes schrieben.",
                 "Wenn du nach etwa 20 Minuten nicht einschläfst, steh kurz auf und mach bei gedämpftem Licht etwas Ruhiges, bis du müde bist. So bleibt das Bett ein Ort zum Schlafen und nicht zum Grübeln.",
-                "In der Bibliothek findest du Anleitungen dafür, und unter „Routinen“ kannst du deine eigene Abendroutine anlegen.",
+                "Im Tab „Routine“ findest du deine Abendroutine, Anleitungen dafür und Platz für eigene Routinen.",
             ],
             sources: "Bootzin 1972; Harvey 2002; Scullin et al. 2018; Zaccaro et al. 2018"
         ),
@@ -172,22 +181,23 @@ enum LibraryLearn {
 
 // MARK: - Views
 
-/// "Wissen" in the Library: the articles as rows.
+/// "Wissen" in the Routine tab: the articles as rows.
 struct LibraryLearnSection: View {
     let articles: [LibraryArticle]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             SectionTitle("Wissen", subtitle: "Kurz erklärt, mit Quellen")
             VStack(spacing: 0) {
                 ForEach(articles) { article in
                     NavigationLink(value: LibraryRoute.article(article.id)) {
-                        LibraryRow(symbol: article.symbol, tint: Palette.core, title: article.title,
+                        LibraryRow(symbol: article.symbol, tint: Palette.accent, title: article.title,
                                    subtitle: article.summary) {
-                            HStack(spacing: 8) {
+                            HStack(spacing: Spacing.tight) {
                                 Text("\(article.minutes) min")
                                     .font(.caption)
-                                    .foregroundStyle(Palette.inkSoft)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.textSecondary)
                                     .accessibilityLabel("\(article.minutes) Minuten Lesezeit")
                                 LibraryChevron()
                             }
@@ -195,11 +205,11 @@ struct LibraryLearnSection: View {
                     }
                     .buttonStyle(.plain)
                     if article.id != articles.last?.id {
-                        Divider().overlay(Palette.hairline)
+                        Divider().overlay(Palette.divider)
                     }
                 }
             }
-            .serenaCard(padding: 14)
+            .serenaCard(padding: Spacing.item + 4)
         }
         .librarySection()
     }
@@ -213,21 +223,22 @@ struct LibraryArticleView: View {
         Group {
             if let article = LibraryLearn.article(id) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: Spacing.item + 4) {
                         HStack(spacing: 14) {
-                            LibrarySymbolTile(symbol: article.symbol, tint: Palette.core, size: 52)
+                            LibrarySymbolTile(symbol: article.symbol, tint: Palette.accent, size: 52)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(article.title)
                                     .font(.title2.weight(.bold))
                                     .accessibilityAddTraits(.isHeader)
                                 Text("\(article.minutes) min Lesezeit")
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.inkSoft)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.textSecondary)
                             }
                         }
                         Text(article.summary)
                             .font(.headline)
-                            .foregroundStyle(Palette.moon)
+                            .foregroundStyle(Palette.accent)
                         ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { item in
                             Text(item.element)
                                 .font(.body)
@@ -238,17 +249,17 @@ struct LibraryArticleView: View {
                             CaptionLabel(title: "Quellen", symbol: "books.vertical")
                             Text(article.sources)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSoft)
+                                .foregroundStyle(Palette.textSecondary)
                                 .textSelection(.enabled)
                         }
-                        .serenaCard(padding: 14)
+                        .serenaCard(padding: Spacing.item + 4)
                         Text("Serena ersetzt keine ärztliche Beratung. Wenn du über Wochen schlecht schläfst, tagsüber sehr müde bist oder jemand nächtliche Atemaussetzer bemerkt, sprich mit einer Ärztin oder einem Arzt.")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSoft)
+                            .foregroundStyle(Palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, Spacing.page)
+                    .padding(.vertical, Spacing.item)
                     .frame(maxWidth: 680, alignment: .leading)
                     .frame(maxWidth: .infinity)
                 }

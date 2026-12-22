@@ -2,9 +2,12 @@ import SwiftUI
 import SerenaCore
 
 /// The full-screen wake screen while the alarm rings: the time, "Guten Morgen", a big Stopp (also the double tap)
-/// and Schlummern, and why Serena woke you now. The haptic ramp runs through the alarm session.
+/// and Schlummern, and why Serena woke you now (Core's text: what the watch noticed, never a sleep stage). The
+/// haptic ramp runs through the alarm session. Static and on the system black: no glow, no loop.
 struct WatchRingView: View {
     @Environment(WatchModel.self) private var model
+    /// The clock's size at the default text size; grows with Dynamic Type.
+    @ScaledMetric(relativeTo: .largeTitle) private var clockSize: CGFloat = 46
 
     var body: some View {
         let alarm = model.alarm
@@ -13,13 +16,15 @@ struct WatchRingView: View {
                 VStack(spacing: 0) {
                     TimelineView(.everyMinute) { context in
                         Text(SerenaFormat.clock(context.date, clock: .current))
-                            .font(.system(size: 46, weight: .bold, design: .rounded))
+                            .font(.system(size: clockSize, weight: .bold))
                             .monospacedDigit()
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Palette.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                     }
                     Text("Guten Morgen")
                         .font(.headline)
-                        .foregroundStyle(Palette.moonGlow)
+                        .foregroundStyle(Palette.textPrimary)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -32,8 +37,8 @@ struct WatchRingView: View {
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Palette.moon)
-                .foregroundStyle(Color.black.opacity(0.85))
+                .tint(Palette.actionFill)
+                .foregroundStyle(Palette.actionForeground)
                 .handGestureShortcut(.primaryAction)
                 .accessibilityHint("Beendet den Wecker und deine Nacht")
 
@@ -42,15 +47,15 @@ struct WatchRingView: View {
                 } label: {
                     Label("Schlummern · \(alarm.snoozeMinutes) min", systemImage: "zzz")
                         .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: Spacing.touch)
                 }
                 .buttonStyle(.bordered)
-                .tint(Palette.core)
+                .tint(Palette.accent)
 
                 if let reason = alarm.ringReason {
                     Text(reason)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
@@ -58,31 +63,6 @@ struct WatchRingView: View {
             }
             .padding(.horizontal, 4)
         }
-        .background(WatchRingSky())
         .toolbar(.hidden, for: .navigationBar)
-    }
-}
-
-/// The dawn behind the wake screen: night blue fading into a soft moonlit glow.
-struct WatchRingSky: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var glow = false
-
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [Palette.skyTop, Palette.cardRaised, Palette.temperature.opacity(0.35)],
-                           startPoint: .top, endPoint: .bottom)
-            Circle()
-                .fill(RadialGradient(colors: [Palette.moonGlow.opacity(glow ? 0.45 : 0.25), .clear],
-                                     center: .center, startRadius: 2, endRadius: 110))
-                .frame(width: 220, height: 220)
-                .offset(y: 70)
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 3).repeatForever(autoreverses: true)) { glow = true }
-        }
     }
 }

@@ -1,12 +1,22 @@
 import SwiftUI
 import SerenaCore
 
-// Serena's look (docs/DESIGN.md §1): a calm night sky – deep blue-teal, moonlight accent, soft waves.
+// Serena's look: the tokens of the Unison Buddy handoff (DATA/design_tokens.json). Calm and plain: a warm
+// off-white day theme and a deep indigo night theme, one lavender accent, solid backgrounds and cards.
+// Gradients appear only inside the Buddy tile (the app icon art), never behind content. Native system
+// font with tabular numerals, Dynamic Type everywhere. Liquid Glass stays for floating controls.
+//
 // Every screen uses these colours and components, on iPhone and Apple Watch, so numbers look the same
-// everywhere. Colours adapt to Night (dark) and Dawn (light).
+// everywhere. Colours adapt to dark ("night") and light ("dawn"); the watch always uses the dark values.
+//
+// Contrast (WCAG 2.x, opaque pairs): every text token on background, surface, surfaceRaised and
+// subtleSurface passes 4.5:1 in both themes. Lowest pairs: light textSecondary on subtleSurface 5.43:1,
+// dark accent on surfaceRaised 6.95:1. actionForeground on actionFill: 7.66:1 light, 8.54:1 dark. White on
+// the dark actionFill is only 1.87:1, so a label on actionFill always uses actionForeground.
+// The data colours (deep … temperature) are for chart marks only: several fail 4.5:1 as text in light mode.
 
 extension Color {
-    /// A colour with a dark ("Night") and a light ("Dawn") value.
+    /// A colour with a dark ("night") and a light ("dawn") value.
     init(night: UInt32, dawn: UInt32) {
         #if os(iOS)
         self.init(uiColor: UIColor { traits in
@@ -37,18 +47,48 @@ extension UIColor {
 
 /// Serena's palette.
 enum Palette {
-    static let skyTop = Color(night: 0x0B1422, dawn: 0xDCE6F2)
-    static let skyBottom = Color(night: 0x111C2E, dawn: 0xF7F2EA)
-    static let background = Color(night: 0x0D1726, dawn: 0xF2F4F8)
-    static let card = Color(night: 0x16233A, dawn: 0xFFFFFF)
-    static let cardRaised = Color(night: 0x1D2D47, dawn: 0xEEF2F8)
-    static let ink = Color(night: 0xEEF2F8, dawn: 0x14202F)
-    static let inkSoft = Color(night: 0x9AA8BF, dawn: 0x5B6880)
-    static let hairline = Color(night: 0x263754, dawn: 0xDDE3EC)
+    // MARK: Semantic tokens (handoff colour.light / colour.dark)
 
-    /// The accent: moonlight teal.
-    static let moon = Color(night: 0x8FD6C8, dawn: 0x2E9C8C)
-    static let moonGlow = Color(night: 0xC9EFE6, dawn: 0x7FC9BC)
+    /// The screen background.
+    static let background = Color(night: 0x111727, dawn: 0xF8F7F4)
+    /// A content card.
+    static let surface = Color(night: 0x1B2438, dawn: 0xFFFFFF)
+    /// A card on a card, a selected row, a raised tile.
+    static let surfaceRaised = Color(night: 0x25314A, dawn: 0xEFEEE9)
+    static let textPrimary = Color(night: 0xF5F7FC, dawn: 0x17213B)
+    static let textSecondary = Color(night: 0xB8C2D6, dawn: 0x526078)
+    /// Separators, ring and bar tracks, the card outline. Not for text.
+    static let divider = Color(night: 0x3C4860, dawn: 0xD8DDE5)
+    /// Outlines of unselected chips and check boxes (3:1 against surface and background).
+    static let controlBorder = Color(night: 0x9AA9C2, dawn: 0x6D7890)
+    /// The keyboard focus ring.
+    static let focus = Color(night: 0xA8C8FF, dawn: 0x2459AE)
+    static let successText = Color(night: 0x8DDAB0, dawn: 0x17653F)
+    static let warningText = Color(night: 0xF1CD79, dawn: 0x825500)
+    static let errorText = Color(night: 0xFFABB4, dawn: 0xAD2636)
+    /// The icon's indigo. For the icon and illustration only, never as text or icon in dark mode (2.0:1).
+    static let brand = Color(night: 0x4D46A6, dawn: 0x4D46A6)
+    /// Links, icons, selected states, accent text (handoff accent_text).
+    static let accent = Color(night: 0xBEB5FF, dawn: 0x4D46A6)
+    /// The fill of the primary action.
+    static let actionFill = Color(night: 0xBEB5FF, dawn: 0x4D46A6)
+    /// Text and symbols on actionFill.
+    static let actionForeground = Color(night: 0x17213B, dawn: 0xFFFFFF)
+    /// A quiet tinted area: a selected day chip, a hint box.
+    static let subtleSurface = Color(night: 0x25314A, dawn: 0xF0ECEF)
+    /// Text on subtleSurface.
+    static let onSubtle = Color(night: 0xF5F7FC, dawn: 0x17213B)
+
+    // MARK: Old names (aliases with the new values; switch to the token names when you touch a site)
+
+    static var card: Color { surface }
+    static var cardRaised: Color { surfaceRaised }
+    static var ink: Color { textPrimary }
+    static var inkSoft: Color { textSecondary }
+    static var hairline: Color { divider }
+    static var moon: Color { accent }
+
+    // MARK: Data colours (chart marks only; text uses successText / warningText / errorText)
 
     static let deep = Color(night: 0x5B6CFF, dawn: 0x4656E0)
     static let core = Color(night: 0x7F9CFF, dawn: 0x6A86F0)
@@ -67,192 +107,207 @@ enum Palette {
         case .rem: rem
         case .core, .asleep: core
         case .awake: awake
-        case .inBed: inkSoft
+        case .inBed: textSecondary
         }
     }
 
+    /// A rating word, its bar and its icon. Text-safe; no red for a night.
     static func rating(_ rating: Rating) -> Color {
         switch rating {
-        case .excellent: moon
-        case .good: good
-        case .fair: awake.opacity(0.75)
-        case .poor: awake
+        case .excellent: accent
+        case .good: successText
+        case .fair, .poor: warningText
         }
     }
 
+    /// A trend status (text and icon).
     static func tone(_ tone: TrendTone) -> Color {
         switch tone {
-        case .good: good
-        case .neutral: core
-        case .attention: awake
+        case .good: successText
+        case .neutral: textSecondary
+        case .attention: warningText
         }
     }
 
-    /// Score colour (sleep and recovery, 0–100).
+    /// Score colour (sleep score, 0–100). Text-safe; always show the word label as well.
     static func score(_ score: Int) -> Color {
-        switch score {
-        case 85...: moon
-        case 70..<85: good
-        case 55..<70: temperature
-        default: awake
+        switch ScoreLabel(score: score) {
+        case .excellent: accent
+        case .good: successText
+        case .fair, .poor: warningText
         }
     }
 
+    /// The colour of a trend metric's line, band and icon.
     static func metric(_ metric: TrendMetric) -> Color {
         switch metric {
-        case .sleepScore, .timeAsleep, .efficiency, .sleepBank: moon
+        case .sleepScore, .timeAsleep, .efficiency, .sleepBank: accent
         case .rem: rem
         case .deep: deep
         case .heartRateDip, .sleepingHeartRate: heart
-        case .hrv, .recovery: hrv
+        case .hrv: hrv
         case .respiratoryRate: breath
         case .bedtime, .wakeTime, .latency: core
         }
     }
 }
 
+// MARK: - Metrics
+
+/// Spacing in points (handoff layout and spacing scale).
+enum Spacing {
+    /// Between closely related items (a label and its value).
+    static let tight: CGFloat = 8
+    /// Between items in a card or a row.
+    static let item: CGFloat = 12
+    /// Inside a card.
+    static let cardPadding: CGFloat = 20
+    /// The page margin.
+    static let page: CGFloat = 20
+    /// Between cards and sections.
+    static let section: CGFloat = 24
+    /// The smallest touch target.
+    static let touch: CGFloat = 44
+}
+
+/// Corner radii in points.
+enum Radius {
+    static let card: CGFloat = 24
+    /// Tiles, chips and boxes inside a card.
+    static let small: CGFloat = 16
+    static let button: CGFloat = 16
+}
+
+/// Animation durations in seconds. Check Reduce Motion before animating, and keep night views still.
+enum Motion {
+    static let fast: TimeInterval = 0.16
+    static let standard: TimeInterval = 0.24
+    /// A gesture or a fill (the score ring).
+    static let gesture: TimeInterval = 0.6
+    /// The longest a confirmed-save acknowledgement may take. Never at night.
+    static let celebrationMax: TimeInterval = 0.9
+}
+
 // MARK: - Backgrounds
 
-/// The night sky behind the Tonight and Sleep headers: gradient, a few stars, a moon glow and two soft
-/// wave silhouettes. Drawn, not an image; still under Reduce Motion.
-struct NightSky: View {
-    var height: CGFloat = 340
-    var showsMoon = true
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            LinearGradient(colors: [Palette.skyTop, Palette.skyBottom], startPoint: .top, endPoint: .bottom)
-            if scheme == .dark {
-                TimelineView(.periodic(from: .now, by: reduceMotion ? 3600 : 2.5)) { context in
-                    Canvas { canvas, size in
-                        let phase = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
-                        for index in 0..<46 {
-                            let x = Self.unit(index * 7 + 1) * size.width
-                            let y = Self.unit(index * 13 + 5) * size.height * 0.62
-                            let radius = 0.6 + Self.unit(index * 3 + 2) * 1.1
-                            let twinkle = 0.35 + 0.65 * abs(sin(phase / 3 + Double(index)))
-                            canvas.fill(Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)),
-                                        with: .color(.white.opacity(0.55 * twinkle)))
-                        }
-                    }
-                }
-            }
-            if showsMoon {
-                Circle()
-                    .fill(RadialGradient(colors: [Palette.moonGlow.opacity(scheme == .dark ? 0.35 : 0.55), .clear],
-                                         center: .center, startRadius: 4, endRadius: 120))
-                    .frame(width: 240, height: 240)
-                    .offset(x: 110, y: -height * 0.45)
-            }
-            Waves(amplitude: 14, phase: 0.2)
-                .fill(Palette.cardRaised.opacity(scheme == .dark ? 0.55 : 0.6))
-                .frame(height: 90)
-            Waves(amplitude: 10, phase: 1.4)
-                .fill(Palette.background)
-                .frame(height: 56)
-        }
-        .frame(height: height)
-        .accessibilityHidden(true)
-    }
-
-    /// A stable pseudo-random 0…1 for star positions.
-    static func unit(_ seed: Int) -> Double {
-        let x = sin(Double(seed) * 12.9898) * 43_758.5453
-        return x - x.rounded(.down)
-    }
-}
-
-/// A soft wave silhouette (the icon's waves).
-struct Waves: Shape {
-    var amplitude: CGFloat
-    var phase: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: 0, y: rect.height))
-        path.addLine(to: CGPoint(x: 0, y: amplitude))
-        let steps = 48
-        for step in 0...steps {
-            let x = rect.width * CGFloat(step) / CGFloat(steps)
-            let y = amplitude + amplitude * sin(CGFloat(step) / CGFloat(steps) * .pi * 2.2 + phase)
-            path.addLine(to: CGPoint(x: x, y: y))
-        }
-        path.addLine(to: CGPoint(x: rect.width, y: rect.height))
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// The screen background: the night sky's bottom colour.
+/// The screen background: solid, no gradient.
 struct SerenaBackground: View {
     var body: some View {
         Palette.background.ignoresSafeArea()
     }
 }
 
-// MARK: - Cards and text
+// MARK: - Cards, screens and buttons
 
 extension View {
-    /// A Serena content card (no border, 20 pt corners).
-    func serenaCard(padding: CGFloat = 16, raised: Bool = false) -> some View {
+    /// A Serena content card: solid surface, 24 pt continuous corners, a divider outline (raised cards have none).
+    func serenaCard(padding: CGFloat = Spacing.cardPadding, raised: Bool = false) -> some View {
         self
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(raised ? Palette.cardRaised : Palette.card, in: .rect(cornerRadius: 20, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .fill(raised ? Palette.surfaceRaised : Palette.surface)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                            .strokeBorder(raised ? Color.clear : Palette.divider, lineWidth: 1)
+                    }
+            }
     }
 
-    /// The screen's background and text colour.
+    /// The screen's solid background and text colour.
     func serenaScreen() -> some View {
         self
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(Palette.textPrimary)
             .background(SerenaBackground())
+    }
+
+    /// The screen's main action (put it on a Button): filled in actionFill with the label in
+    /// actionForeground, 16 pt corners, large, at least 44 pt high.
+    func serenaPrimaryAction() -> some View {
+        self
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.roundedRectangle(radius: Radius.button))
+            .controlSize(.large)
+            .tint(Palette.actionFill)
+            .foregroundStyle(Palette.actionForeground)
+            .frame(minHeight: Spacing.touch)
+    }
+
+    /// A secondary action (put it on a Button): bordered, accent label, 16 pt corners, large, at least 44 pt high.
+    func serenaSecondaryAction() -> some View {
+        self
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.roundedRectangle(radius: Radius.button))
+            .controlSize(.large)
+            .tint(Palette.accent)
+            .frame(minHeight: Spacing.touch)
     }
 }
 
-/// A caption with an SF Symbol above a value ("🛏 Zeit im Bett").
+// MARK: - Text
+
+/// A caption with an SF Symbol ("Zeit im Bett"). The colour tints the symbol; the words stay in
+/// textSecondary so they always read at 4.5:1, whatever data colour the symbol gets.
 struct CaptionLabel: View {
     let title: String
     let symbol: String
-    var color: Color = Palette.inkSoft
+    var color: Color = Palette.textSecondary
 
     var body: some View {
-        Label(title, systemImage: symbol)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(color)
-            .labelStyle(.titleAndIcon)
+        Label {
+            Text(title)
+                .foregroundStyle(Palette.textSecondary)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(color)
+        }
+        .font(.caption.weight(.medium))
+        .labelStyle(.titleAndIcon)
     }
 }
 
-/// A big number with a smaller unit: "7 h 57 min", "58,1 S/min", "95 %".
+/// A big number with a smaller unit: "7 h 57 min", "58,1 S/min", "95 %". System font with tabular
+/// numerals; `size` is the size at the default text size and grows with Dynamic Type.
 struct ValueText: View {
     let value: String
-    var unit: String = ""
-    var size: CGFloat = 30
-    var color: Color = Palette.ink
+    var unit: String
+    var size: CGFloat
+    var color: Color
+    @ScaledMetric(relativeTo: .title) private var scale: CGFloat = 1
+
+    init(value: String, unit: String = "", size: CGFloat = 30, color: Color = Palette.textPrimary) {
+        self.value = value
+        self.unit = unit
+        self.size = size
+        self.color = color
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(value)
-                .font(.system(size: size, weight: .bold, design: .rounded))
+                .font(.system(size: size * scale, weight: .bold))
                 .monospacedDigit()
+                .foregroundStyle(color)
             if !unit.isEmpty {
                 Text(unit)
-                    .font(.system(size: size * 0.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Palette.inkSoft)
+                    .font(.system(size: size * 0.5 * scale, weight: .semibold))
+                    .foregroundStyle(Palette.textSecondary)
             }
         }
-        .foregroundStyle(color)
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
         .contentTransition(.numericText())
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// A section title in a scrolling screen.
+/// A section title in a scrolling screen. The trailing view moves under the title at accessibility sizes.
 struct SectionTitle: View {
     let title: String
     var subtitle: String?
     var trailing: AnyView?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ title: String, subtitle: String? = nil, trailing: AnyView? = nil) {
         self.title = title
@@ -261,71 +316,139 @@ struct SectionTitle: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.title3.weight(.semibold))
-                if let subtitle {
-                    Text(subtitle).font(.footnote).foregroundStyle(Palette.inkSoft)
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Spacing.tight) {
+                    titles
+                    trailing
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    titles
+                    Spacer(minLength: Spacing.tight)
+                    trailing
                 }
             }
-            Spacer()
-            trailing
         }
-        .padding(.top, 8)
-        .accessibilityAddTraits(.isHeader)
+        .padding(.top, Spacing.tight)
+    }
+
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+        }
     }
 }
 
 // MARK: - Rings and bars
 
-/// A thick, round-capped score ring that fills on appear.
+/// A thick, round-capped score ring: a solid stroke on a divider track. It fills once on appear
+/// (Motion.gesture); under Reduce Motion it shows the value at once.
 struct ScoreRing: View {
     /// 0…1.
     let progress: Double
-    var color: Color = Palette.moon
+    var color: Color = Palette.accent
     var lineWidth: CGFloat = 14
+    /// Fills once on appear. False: shows the value at once (views that stay still, e.g. at night).
+    var animated = true
     @State private var shown: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            Circle().stroke(Palette.hairline.opacity(0.7), lineWidth: lineWidth)
+            Circle().stroke(Palette.divider, lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: max(0.001, min(1, shown)))
-                .stroke(AngularGradient(colors: [color.opacity(0.55), color, Palette.moonGlow],
-                                        center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)),
-                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
+                .opacity(progress > 0 ? 1 : 0)
         }
         .onAppear {
-            if reduceMotion { shown = progress } else { withAnimation(.easeOut(duration: 0.8)) { shown = progress } }
+            if reduceMotion || !animated {
+                shown = progress
+            } else {
+                withAnimation(.easeOut(duration: Motion.gesture)) { shown = progress }
+            }
         }
-        .onChange(of: progress) { _, value in withAnimation(.snappy) { shown = value } }
+        .onChange(of: progress) { _, value in
+            if reduceMotion || !animated {
+                shown = value
+            } else {
+                withAnimation(.easeOut(duration: Motion.standard)) { shown = value }
+            }
+        }
         .accessibilityHidden(true)
     }
 }
 
-/// The big score ring with the number and a label inside ("88 · Ausgezeichnet").
+/// The big score ring with the number and a label inside ("88 · Ausgezeichnet"). The ring grows a little
+/// with Dynamic Type; at accessibility sizes the label moves under the ring so it can grow freely.
 struct ScoreDial: View {
     let score: Int?
     let caption: String
-    var size: CGFloat = 190
+    var size: CGFloat
+    /// False: the ring shows the value at once (views that stay still at night).
+    var animated: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+    @ScaledMetric(relativeTo: .footnote) private var captionScale: CGFloat = 1
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(score: Int?, caption: String, size: CGFloat = 190, animated: Bool = true) {
+        self.score = score
+        self.caption = caption
+        self.size = size
+        self.animated = animated
+    }
+
+    private var dimension: CGFloat { size * min(max(scale, 1), 1.3) }
+
+    private var number: String {
+        if let score { return String(score) }
+        return "–"
+    }
 
     var body: some View {
-        ZStack {
-            ScoreRing(progress: Double(score ?? 0) / 100, color: Palette.score(score ?? 0), lineWidth: size * 0.075)
-            VStack(spacing: 2) {
-                if let score {
-                    ValueText(value: "\(score)", size: size * 0.24)
-                } else {
-                    Text("–").font(.system(size: size * 0.24, weight: .bold, design: .rounded))
+        VStack(spacing: Spacing.tight) {
+            ZStack {
+                ScoreRing(progress: Double(score ?? 0) / 100, color: Palette.score(score ?? 0),
+                          lineWidth: dimension * 0.075, animated: animated)
+                VStack(spacing: 2) {
+                    Text(number)
+                        .font(.system(size: dimension * 0.24, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .contentTransition(.numericText())
+                    if !typeSize.isAccessibilitySize {
+                        Text(caption)
+                            .font(.system(size: max(11, size * 0.075) * min(max(captionScale, 0.9), 1.4),
+                                          weight: .medium))
+                            .foregroundStyle(Palette.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.75)
+                    }
                 }
+                .frame(maxWidth: dimension * 0.7)
+            }
+            .frame(width: dimension, height: dimension)
+            if typeSize.isAccessibilitySize {
                 Text(caption)
-                    .font(.system(size: max(11, size * 0.075), weight: .medium))
-                    .foregroundStyle(Palette.inkSoft)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Palette.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(score.map { "\(caption), \($0) von 100" } ?? "\(caption), noch kein Wert")
     }
@@ -341,7 +464,7 @@ struct ShareRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Palette.hairline, lineWidth: 4)
+            Circle().stroke(Palette.divider, lineWidth: 4)
             if let typical {
                 Circle()
                     .trim(from: max(0, min(1, typical.lowerBound)), to: max(0, min(1, typical.upperBound)))
@@ -365,7 +488,7 @@ struct RatingBar: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Palette.hairline)
+                Capsule().fill(Palette.divider)
                 Capsule().fill(Palette.rating(rating)).frame(width: proxy.size.width * rating.fill)
             }
         }
@@ -393,7 +516,7 @@ struct StatusLabel: View {
         switch status {
         case .aboveNormal, .later: "arrow.up.circle.fill"
         case .belowNormal, .earlier: "arrow.down.circle.fill"
-        case .debt: "exclamationmark.circle.fill"
+        case .debt: "moon.circle.fill"
         case .calibrating: "hourglass.circle.fill"
         case .noData: "minus.circle.fill"
         default: "checkmark.circle.fill"
@@ -405,7 +528,7 @@ struct StatusLabel: View {
 struct BandSparkline: View {
     let samples: [TrendSample]
     var band: ClosedRange<Double>?
-    var color: Color = Palette.moon
+    var color: Color = Palette.accent
 
     var body: some View {
         Canvas { context, size in
@@ -437,7 +560,7 @@ struct BandSparkline: View {
             if let last = values.last {
                 let point = CGPoint(x: x(values.count - 1), y: y(last))
                 context.fill(Path(ellipseIn: CGRect(x: point.x - 4.5, y: point.y - 4.5, width: 9, height: 9)),
-                             with: .color(Palette.card))
+                             with: .color(Palette.surface))
                 context.stroke(Path(ellipseIn: CGRect(x: point.x - 4.5, y: point.y - 4.5, width: 9, height: 9)),
                                with: .color(color), lineWidth: 2.5)
             }
@@ -446,7 +569,8 @@ struct BandSparkline: View {
     }
 }
 
-/// A floating glass pill (the night's headline at the bottom of the night detail).
+/// A floating glass pill (the night's headline at the bottom of the night detail). Liquid Glass is a
+/// system material, not a decorative gradient, so it stays.
 struct GlassPill<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -475,12 +599,12 @@ extension NightStory.Mood {
         }
     }
 
+    /// Text-safe; no red for a night.
     var color: Color {
         switch self {
-        case .great: Palette.moon
-        case .good: Palette.good
-        case .mixed: Palette.temperature
-        case .tough: Palette.awake
+        case .great: Palette.accent
+        case .good: Palette.successText
+        case .mixed, .tough: Palette.warningText
         }
     }
 }

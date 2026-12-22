@@ -10,7 +10,10 @@ struct SerenaApp: App {
         AppLog.bootstrap(appName: AppInfo.name)
         BinisoftTips.configure()
         let opened = Persistence.open()
-        _app = State(initialValue: AppModel(container: opened.container, mode: opened.mode))
+        let model = AppModel(container: opened.container, mode: opened.mode)
+        _app = State(initialValue: model)
+        // Before launch finishes, so a tap on a notification that launched the app is routed too.
+        NotificationRouter.shared.attach(model)
     }
 
     var body: some Scene {
@@ -26,27 +29,33 @@ struct SerenaApp: App {
     }
 }
 
-/// Keyboard shortcuts (iPad with a keyboard). While the tour is open they act on its practice page.
+/// Keyboard shortcuts (iPad with a keyboard). While the tour is open they act on its practice page. They never
+/// close a sheet with input that isn't saved yet (`AppSheet.holdsInput`): a tab changes behind it, a sheet waits.
 struct SerenaCommands: Commands {
     let app: AppModel
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("Neu …") { app.commandTarget.sheet = .create }
+            Button("Neu …") { app.commandTarget.present(.create) }
                 .keyboardShortcut("n")
-            Button("Nacht eintragen …") { app.commandTarget.sheet = .editNight(nil) }
+            Button("Nacht eintragen …") { app.commandTarget.present(.editNight(nil)) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Schlafnotiz hinzufügen …") { app.commandTarget.addSleepNote() }
+                .keyboardShortcut("n", modifiers: [.command, .option])
             Divider()
-            Button("Importieren …") { app.commandTarget.sheet = .importData }
+            Button("Importieren …") { app.commandTarget.present(.importData) }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
         }
         CommandMenu("Gehe zu") {
-            Button("Heute Nacht") { app.tab = .tonight }.keyboardShortcut("1")
-            Button("Schlaf") { app.tab = .sleep }.keyboardShortcut("2")
-            Button("Erholung") { app.tab = .recovery }.keyboardShortcut("3")
-            Button("Bibliothek") { app.tab = .library }.keyboardShortcut("4")
+            Button("Heute") { app.commandTarget.show(.tonight) }.keyboardShortcut("1")
+            Button("Nächte") { app.commandTarget.show(.sleep) }.keyboardShortcut("2")
+            Button("Routine") { app.commandTarget.show(.library) }.keyboardShortcut("3")
+            Button("Wecker") { app.commandTarget.showAlarms() }.keyboardShortcut("4")
             Divider()
-            Button("Wecker") { app.commandTarget.sheet = .alarms }.keyboardShortcut("a", modifiers: [.command, .option])
+            Button("Abendroutine öffnen") { app.commandTarget.openEveningRoutine() }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+            Button("Wecker stellen") { app.commandTarget.showAlarms() }
+                .keyboardShortcut("a", modifiers: [.command, .option])
         }
         CommandGroup(replacing: .help) {
             Button("\(AppInfo.name)-Tour") { app.startTour() }

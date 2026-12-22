@@ -10,6 +10,7 @@ import SerenaCore
 /// Serena → spreadsheet or AI → Serena. Everything happens on this device.
 struct ImportView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var pasted = ""
     @State private var source: Source?
@@ -30,19 +31,21 @@ struct ImportView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Spacing.section) {
                     sourceCard
                     if isReading {
-                        HStack(spacing: 10) {
+                        HStack(spacing: Spacing.tight) {
                             ProgressView()
                             Text("Serena erstellt die Vorschau …")
-                                .foregroundStyle(Palette.inkSoft)
+                                .foregroundStyle(Palette.textSecondary)
                         }
                         .serenaCard()
+                        .accessibilityElement(children: .combine)
                     }
                     if let problem {
                         Label(problem, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Palette.awake)
+                            .foregroundStyle(Palette.errorText)
+                            .fixedSize(horizontal: false, vertical: true)
                             .serenaCard()
                     }
                     if let preview, !isReading {
@@ -52,10 +55,11 @@ struct ImportView: View {
                     exportCard
                     formatCard
                 }
-                .padding(16)
+                .padding(.horizontal, Spacing.page)
+                .padding(.vertical, Spacing.item)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(SerenaBackground())
+            .serenaScreen()
             .navigationTitle("Import und Export")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarItems }
@@ -79,7 +83,7 @@ struct ImportView: View {
                 takePendingImport()
             }
         }
-        .tint(Palette.moon)
+        .tint(Palette.accent)
         .sheetFrame(minWidth: 540, minHeight: 640)
     }
 
@@ -104,30 +108,17 @@ struct ImportView: View {
     // MARK: Source
 
     private var sourceCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             Label("Datei oder Text", systemImage: "doc.text")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text("Wähle eine CSV-Datei oder füge Text ein – zum Beispiel die Antwort deiner KI. Bevor sich etwas ändert, siehst du eine Vorschau.")
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                Button {
-                    showsFilePicker = true
-                } label: {
-                    Label("Datei wählen …", systemImage: "folder")
-                }
-                .buttonStyle(.bordered)
-                PasteButton(payloadType: String.self) { strings in
-                    let text = strings.joined(separator: "\n")
-                    Task { @MainActor in pasted = text }
-                }
-                .buttonBorderShape(.capsule)
-                .labelStyle(.titleAndIcon)
-            }
+            sourceButtons
             if case .file(let name)? = source {
-                HStack(spacing: 8) {
+                HStack(spacing: Spacing.tight) {
                     Label(name, systemImage: "doc.fill")
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
@@ -137,13 +128,15 @@ struct ImportView: View {
                         clear()
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(Palette.inkSoft)
+                            .foregroundStyle(Palette.textSecondary)
+                            .frame(minWidth: Spacing.touch, minHeight: Spacing.touch)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Datei entfernen")
                 }
-                .padding(10)
-                .background(Palette.cardRaised, in: .rect(cornerRadius: 12, style: .continuous))
+                .padding(.leading, Spacing.item)
+                .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.small, style: .continuous))
             }
             TextEditor(text: $pasted)
                 .font(.footnote.monospaced())
@@ -152,12 +145,12 @@ struct ImportView: View {
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 110, maxHeight: 220)
                 .padding(6)
-                .background(Palette.cardRaised, in: .rect(cornerRadius: 12, style: .continuous))
+                .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.small, style: .continuous))
                 .overlay(alignment: .topLeading) {
                     if pasted.isEmpty {
                         Text("CSV hier einfügen …")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSoft)
+                            .foregroundStyle(Palette.textSecondary)
                             .padding(.horizontal, 11)
                             .padding(.vertical, 14)
                             .allowsHitTesting(false)
@@ -169,6 +162,29 @@ struct ImportView: View {
         .serenaCard()
     }
 
+    /// "Datei wählen …" and "Einsetzen" side by side; stacked at the accessibility text sizes.
+    private var sourceButtons: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.tight))
+            : AnyLayout(HStackLayout(spacing: Spacing.tight))
+        return layout {
+            Button {
+                showsFilePicker = true
+            } label: {
+                Label("Datei wählen …", systemImage: "folder")
+            }
+            .serenaSecondaryAction()
+            PasteButton(payloadType: String.self) { strings in
+                let text = strings.joined(separator: "\n")
+                Task { @MainActor in pasted = text }
+            }
+            .buttonBorderShape(.roundedRectangle(radius: Radius.button))
+            .controlSize(.large)
+            .tint(Palette.accent)
+            .labelStyle(.titleAndIcon)
+        }
+    }
+
     private var sourceName: String {
         if case .file(let name)? = source { return name }
         return "Eingefügter Text"
@@ -177,7 +193,7 @@ struct ImportView: View {
     // MARK: Import
 
     private func importButton(_ preview: SerenaImport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.tight) {
             Button {
                 apply(preview)
             } label: {
@@ -185,14 +201,11 @@ struct ImportView: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .tint(Palette.moon)
-            .foregroundStyle(Color.black.opacity(0.85))
+            .serenaPrimaryAction()
             .disabled(!preview.hasChanges)
             Text(importNote(preview))
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -290,35 +303,37 @@ struct ImportView: View {
     // MARK: Export
 
     private var exportCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             Label("Exportieren", systemImage: "square.and.arrow.up")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text("Alles, was du in Serena einträgst, in einer CSV-Datei – zum Sichern, zum Bearbeiten in Numbers oder Excel oder für deine KI. Werte aus Apple Health sind nicht dabei.")
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let export {
                 Text(export.summary)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 ShareLink(item: export.url, subject: Text("Serena-Export")) {
                     Label(export.name, systemImage: "square.and.arrow.up")
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                .buttonStyle(.bordered)
+                .serenaSecondaryAction()
             } else if exportFailed {
                 Text("Der Export hat nicht geklappt. Versuch es später noch einmal.")
                     .font(.footnote)
-                    .foregroundStyle(Palette.awake)
+                    .foregroundStyle(Palette.errorText)
             } else {
-                HStack(spacing: 8) {
+                HStack(spacing: Spacing.tight) {
                     ProgressView()
                     Text("Export wird vorbereitet …")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                 }
+                .accessibilityElement(children: .combine)
             }
         }
         .serenaCard()
@@ -334,28 +349,29 @@ struct ImportView: View {
     // MARK: Format
 
     private var formatCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             Label("So ist die Datei aufgebaut", systemImage: "tablecells")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text("Eine Zeile pro Eintrag. Die Spalte „type“ sagt, was die Zeile ist:")
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(SerenaRowType.allCases.map(\.rawValue).joined(separator: ", "))
                 .font(.footnote.monospaced())
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Jeder Eintrag hat einen festen Schlüssel: Importierst du eine Datei noch einmal, aktualisiert Serena die Einträge, statt sie doppelt anzulegen. Leere Zellen lassen den Wert, wie er ist – ein Import löscht nie etwas.")
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
+                .overlay(Palette.divider)
             Button {
                 app.sheet = .aiPrompt
             } label: {
                 ImportLinkRow(title: "KI-Vorlage", subtitle: "Lass eine KI die CSV schreiben – aus Notizen, Zielen oder Wünschen",
-                              symbol: "sparkles", tint: Palette.breath)
+                              symbol: "sparkles")
             }
             .buttonStyle(.plain)
         }

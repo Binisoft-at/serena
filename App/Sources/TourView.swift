@@ -8,7 +8,7 @@ import SerenaCore
 /// what it describes.
 ///
 /// The practice page runs on its own `AppModel` (`isSandbox`): in-memory store and settings, no Health,
-/// no alarms, no microphone, no network, no Thalia. Meanwhile the host's menu commands act on it
+/// no alarms, no microphone, no network, no Thalia, no Hera. Meanwhile the host's menu commands act on it
 /// (`AppModel.commandTarget`).
 struct TourView: View {
     let steps: [TourStep<SerenaTourSnapshot>]
@@ -28,7 +28,7 @@ struct TourView: View {
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(SerenaBackground())
+                    .background(Palette.background)
             }
         }
         .onAppear {
@@ -44,8 +44,8 @@ struct TourView: View {
     }
 }
 
-/// The four tabs of the practice model with the coach. The snapshot is rebuilt from the practice store
-/// and the open screen after every change.
+/// The four tabs of the practice model (Heute · Nächte · Routine · Wecker) with the coach. The snapshot is
+/// rebuilt from the practice store, the open sheet and the shown tab after every change.
 private struct TourPracticePage: View {
     let steps: [TourStep<SerenaTourSnapshot>]
     let startAt: String?
@@ -56,6 +56,9 @@ private struct TourPracticePage: View {
     /// (as in `NightAccessory`); open and rated nights are filtered below.
     @Query(filter: #Predicate<Night> { $0.deletedAt == nil })
     private var nights: [Night]
+    /// When the practice page opened: every seeded night already has a rating, so only ratings saved after
+    /// this count as the tour's check-in.
+    @State private var openedAt = Date()
 
     var body: some View {
         MainTabs()
@@ -67,23 +70,27 @@ private struct TourPracticePage: View {
         if let sheet = app.sheet {
             switch sheet {
             case .sleepNeed: snapshot.isNeedOpen = true
-            case .alarms: snapshot.isAlarmsOpen = true
+            case .eveningRoutine: snapshot.isEveningRoutineOpen = true
             case .nightDetail: snapshot.isNightOpen = true
             case .insights: snapshot.isInsightsOpen = true
             default: break
             }
         }
-        let now = Date()
+        // The Routine tab has the evening routine on top, so showing it counts as opening the routine.
+        if app.tab == .library { snapshot.isEveningRoutineOpen = true }
+        snapshot.isAlarmsOpen = app.tab == .alarms
+        snapshot.onLibrary = app.tab == .library
+        let now = app.now
         // Only a night that started in the last 18 hours and isn't over counts as open (as in the night
         // button).
         snapshot.nightStarted = nights.contains { night in
             guard night.wokeAt == nil, let start = night.inBedAt else { return false }
             return now.timeIntervalSince(start) < 18 * 3600
         }
-        // Nights with a morning rating (check-in or "Deine Notizen").
-        snapshot.checkIns = nights.filter { $0.quality > 0 }.count
-        snapshot.onRecovery = app.tab == .recovery
-        snapshot.onLibrary = app.tab == .library
+        // Nights rated during the tour (check-in or "Deine Notizen" → the night editor): both set `modifiedAt`
+        // on a confirmed save, so any rating saved here raises the count.
+        let since = openedAt
+        snapshot.checkIns = nights.filter { $0.quality > 0 && $0.modifiedAt > since }.count
         return snapshot
     }
 }

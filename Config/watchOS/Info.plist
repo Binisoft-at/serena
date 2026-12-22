@@ -39,6 +39,6 @@
 		<string>alarm</string>
 	</array>
 	<key>NSMotionUsageDescription</key>
-	<string>Für das smarte Wecken erkennt Serena im Weckfenster vor deiner Weckzeit an deinen Bewegungen, wann du am leichtesten schläfst, und weckt dich dann.</string>
+	<string>Für das smarte Wecken achtet Serena im Weckfenster vor deiner Weckzeit auf deine Bewegungen und weckt dich, sobald du dich bewegst – spätestens zur Weckzeit.</string>
 </dict>
 </plist>

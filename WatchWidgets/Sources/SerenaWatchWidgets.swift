@@ -109,7 +109,7 @@ struct WatchAlarmComplication: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "serena.watch.alarm", provider: WatchComplicationProvider()) { entry in
             WatchAlarmComplicationView(entry: entry)
-                .containerBackground(for: .widget) { WatchComplicationSky() }
+                .containerBackground(for: .widget) { WatchComplicationColor.surface }
         }
         .configurationDisplayName("Wecker")
         .description("Dein nächster Wecker und der Schlafwert der letzten Nacht.")
@@ -122,7 +122,7 @@ struct WatchScoreComplication: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "serena.brief", provider: WatchComplicationProvider()) { entry in
             WatchScoreComplicationView(entry: entry)
-                .containerBackground(for: .widget) { WatchComplicationSky() }
+                .containerBackground(for: .widget) { WatchComplicationColor.surface }
         }
         .configurationDisplayName("Schlafwert")
         .description("Der Schlafwert der letzten Nacht.")
@@ -159,7 +159,7 @@ struct WatchAlarmComplicationView: View {
                         .font(.caption)
                         .widgetAccentable()
                     Text(time)
-                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .font(.body.weight(.semibold))
                         .monospacedDigit()
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
@@ -228,7 +228,8 @@ struct WatchScoreComplicationView: View {
         case .accessoryCorner:
             if let score = entry.score {
                 Text("\(score)")
-                    .font(.system(.title3, design: .rounded).weight(.bold))
+                    .font(.title3.weight(.bold))
+                    .monospacedDigit()
                     .widgetCurvesContent()
                     .widgetLabel {
                         Gauge(value: Double(score), in: 0...100) {
@@ -302,8 +303,11 @@ struct WatchComplicationSummary: View {
         if entry.isSample { return "Beispiel" }
         if entry.isInBed { return "Im Bett" }
         if let lightsOut = entry.lightsOutText { return "Licht aus \(lightsOut)" }
+        // Led by the score, the alarm comes last (without a score it is the detail already).
         if !leadsWithAlarm, entry.score != nil { return alarm }
-        return entry.brief?.lastNight?.label ?? "Öffne Serena am iPhone"
+        if let label = entry.brief?.lastNight?.label { return label }
+        if let minutes = entry.brief?.lastNight?.asleepMinutes { return "Geschlafen " + SerenaFormat.duration(minutes) }
+        return WatchComplicationCopy.short
     }
 }
 
@@ -338,30 +342,39 @@ struct WatchComplicationEmpty: View {
 
 // MARK: - Look
 
-/// Night colours for the complications (the app's palette isn't part of the widget extension).
-enum WatchComplicationColor {
-    static let skyTop = Color(red: 0.04, green: 0.08, blue: 0.13)
-    static let skyBottom = Color(red: 0.07, green: 0.11, blue: 0.18)
-    static let moon = Color(red: 0.56, green: 0.84, blue: 0.78)
-    static let good = Color(red: 0.44, green: 0.83, blue: 0.60)
-    static let fair = Color(red: 1.0, green: 0.77, blue: 0.42)
-    static let poor = Color(red: 1.0, green: 0.62, blue: 0.42)
+/// The complications' empty text: the short variant of the handoff's "Hier erscheint deine Nacht, sobald eine
+/// Aufzeichnung vorliegt." (the full sentence doesn't fit any watch family).
+enum WatchComplicationCopy {
+    static let short = "Noch keine Aufzeichnung"
+}
 
-    /// The colour of a score, by Core's label cut-offs.
+/// The complications' colours: copies of the handoff's dark tokens (DATA/design_tokens.json; the watch is always
+/// dark), the same values as `Palette` in Shared/Theme/SerenaTheme.swift, which the widget extension doesn't
+/// compile. Solid colours only: no gradient, no stars, no Buddy.
+enum WatchComplicationColor {
+    /// surface: the Smart Stack background.
+    static let surface = Color(watchComplicationHex: 0x1B2438)
+    /// accent (accent_text): an excellent score.
+    static let accent = Color(watchComplicationHex: 0xBEB5FF)
+    /// successText: a good score.
+    static let good = Color(watchComplicationHex: 0x8DDAB0)
+    /// warningText: a fair or poor score (no red for a night).
+    static let attention = Color(watchComplicationHex: 0xF1CD79)
+
+    /// The colour of a score, by Core's label cut-offs (as `Palette.score`).
     static func score(_ score: Int) -> Color {
         switch ScoreLabel(score: score) {
-        case .excellent: moon
+        case .excellent: accent
         case .good: good
-        case .fair: fair
-        case .poor: poor
+        case .fair, .poor: attention
         }
     }
 }
 
-/// The Smart Stack background: a quiet night sky.
-struct WatchComplicationSky: View {
-    var body: some View {
-        LinearGradient(colors: [WatchComplicationColor.skyTop, WatchComplicationColor.skyBottom],
-                       startPoint: .top, endPoint: .bottom)
+extension Color {
+    /// 0xRRGGBB in sRGB.
+    init(watchComplicationHex hex: UInt32) {
+        self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255, opacity: 1)
     }
 }

@@ -8,7 +8,7 @@ import SerenaCore
 /// Use them where the feature is, e.g. `TipView(SerenaTips.InsightsTip())` or
 /// `.popoverTip(SerenaTips.NightButtonTip())`.
 enum SerenaTips {
-    /// Sleep tab: tap a day in the strip, or swipe across the score, to move between nights.
+    /// Nächte tab: tap a day in the strip, or swipe across the score, to move between nights.
     struct DayStripTip: Tip {
         var title: Text { Text("Blättere durch deine Nächte") }
         var message: Text? {
@@ -17,12 +17,12 @@ enum SerenaTips {
         var image: Image? { Image(systemName: "hand.draw") }
     }
 
-    /// The night bar at the bottom: "Ins Bett" starts the night, a tap next to the button opens the alarm
-    /// (what `NightAccessory` does today).
+    /// The night bar at the bottom: "Ins Bett" starts the night, a tap next to the button opens the Wecker
+    /// tab (what `NightAccessory` does).
     struct NightButtonTip: Tip {
         var title: Text { Text("Ins Bett, wenn das Licht ausgeht") }
         var message: Text? {
-            Text("Tippe auf „Ins Bett“, wenn du das Licht ausmachst – so misst Serena, wie lange du zum Einschlafen brauchst. Tippst du neben die Taste, siehst und stellst du deinen Wecker.")
+            Text("Tippe auf „Ins Bett“, wenn du das Licht ausmachst – so misst Serena, wie lange du zum Einschlafen brauchst. Tippst du neben die Taste, öffnest du den Wecker.")
         }
         var image: Image? { Image(systemName: "hand.tap") }
     }
@@ -37,11 +37,11 @@ enum SerenaTips {
         var image: Image? { Image(systemName: "chart.bar.xaxis") }
     }
 
-    /// Alarms: the watch rings first, the iPhone is the backup.
+    /// Wecker tab: the watch rings first, the iPhone is the backup.
     struct WatchAlarmTip: Tip {
         var title: Text { Text("Der Wecker klingelt zuerst an der Uhr") }
         var message: Text? {
-            Text("Serena weckt dich sanft am Handgelenk. Das iPhone klingelt nur als Reserve, wenn du den Wecker an der Uhr nicht stoppst. Wo der Wecker klingelt, stellst du in den Einstellungen unter „Wecken“ ein.")
+            Text("Serena weckt dich sanft am Handgelenk. Das iPhone klingelt nur als Reserve, wenn du den Wecker an der Uhr nicht stoppst. Wo der Wecker klingelt, stellst du im Tab „Wecker“ unter „Wo er klingelt“ ein.")
         }
         var image: Image? { Image(systemName: "applewatch") }
     }

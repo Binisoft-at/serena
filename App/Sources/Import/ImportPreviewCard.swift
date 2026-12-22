@@ -9,17 +9,18 @@ struct ImportPreviewCard: View {
     let preview: SerenaImport
     let sourceName: String
     @State private var showsAllIssues = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Issues shown before "Alle anzeigen".
     private static let issueLimit = 8
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Spacing.section) {
             header
             ImportTotalsGrid(preview: preview)
             if !preview.counts.isEmpty {
                 ImportSubheading(title: "Im Einzelnen")
-                VStack(spacing: 10) {
+                VStack(spacing: Spacing.tight) {
                     ForEach(preview.counts) { count in
                         ImportTypeRow(count: count)
                     }
@@ -27,7 +28,7 @@ struct ImportPreviewCard: View {
             }
             if !preview.settingChanges.isEmpty {
                 ImportSubheading(title: "Einstellungen")
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Spacing.tight) {
                     ForEach(preview.settingChanges) { change in
                         ImportSettingRow(change: change)
                     }
@@ -48,7 +49,8 @@ struct ImportPreviewCard: View {
                 .lineLimit(2)
             Text(SerenaFormat.plural(preview.rowCount, "Zeile", "Zeilen") + " gelesen")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSoft)
+                .monospacedDigit()
+                .foregroundStyle(Palette.textSecondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -57,21 +59,27 @@ struct ImportPreviewCard: View {
         let errors = preview.errors.count
         let warnings = preview.warnings.count
         let visible = showsAllIssues ? preview.issues : Array(preview.issues.prefix(Self.issueLimit))
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: Spacing.tight) {
             ImportSubheading(title: issueTitle(errors: errors, warnings: warnings))
             ForEach(visible) { issue in
                 ImportIssueRow(issue: issue)
             }
             if preview.issues.count > Self.issueLimit {
-                Button(moreTitle) {
-                    withAnimation(.snappy) { showsAllIssues.toggle() }
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy) { showsAllIssues.toggle() }
+                } label: {
+                    Text(moreTitle)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.accent)
+                        .frame(minHeight: Spacing.touch)
+                        .contentShape(.rect)
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.moon)
+                .buttonStyle(.plain)
             }
             Text("Zeilen mit Fehler lässt Serena aus. Zeilen mit Hinweis importiert Serena mit der genannten Änderung. Die Zeilennummern sind die deiner Tabelle – die Kopfzeile ist Zeile 1.")
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -94,22 +102,26 @@ private struct ImportSubheading: View {
     var body: some View {
         Text(title)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Palette.inkSoft)
+            .foregroundStyle(Palette.textSecondary)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// New / changed / unchanged / skipped over all record types.
+/// New / changed / unchanged / skipped over all record types. Numbers in text colours (the accent, primary,
+/// secondary, warning), so they keep their contrast on the tile.
 private struct ImportTotalsGrid: View {
     let preview: SerenaImport
+    /// Tiles get wider with Dynamic Type, so "Übersprungen" still fits.
+    @ScaledMetric(relativeTo: .caption) private var tileWidth: CGFloat = 96
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], alignment: .leading, spacing: 10) {
-            ImportTotalTile(title: "Neu", value: preview.creates, color: Palette.moon)
-            ImportTotalTile(title: "Geändert", value: preview.updates, color: Palette.core)
-            ImportTotalTile(title: "Unverändert", value: preview.unchanged, color: Palette.inkSoft)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: Spacing.tight)], alignment: .leading,
+                  spacing: Spacing.tight) {
+            ImportTotalTile(title: "Neu", value: preview.creates, color: Palette.accent)
+            ImportTotalTile(title: "Geändert", value: preview.updates, color: Palette.textPrimary)
+            ImportTotalTile(title: "Unverändert", value: preview.unchanged, color: Palette.textSecondary)
             if preview.skipped > 0 {
-                ImportTotalTile(title: "Übersprungen", value: preview.skipped, color: Palette.awake)
+                ImportTotalTile(title: "Übersprungen", value: preview.skipped, color: Palette.warningText)
             }
         }
     }
@@ -122,16 +134,16 @@ private struct ImportTotalTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ValueText(value: "\(value)", size: 26, color: value > 0 ? color : Palette.inkSoft)
+            ValueText(value: "\(value)", size: 26, color: value > 0 ? color : Palette.textSecondary)
             Text(title)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .padding(12)
+        .padding(Spacing.item)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.cardRaised, in: .rect(cornerRadius: 14, style: .continuous))
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.small, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title): \(value)")
     }
@@ -140,20 +152,22 @@ private struct ImportTotalTile: View {
 /// One record type: "Nächte – 3 neu · 1 geändert · 5 unverändert".
 private struct ImportTypeRow: View {
     let count: SerenaImportCount
+    /// The symbol column grows with Dynamic Type.
+    @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 24
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.item) {
             Image(systemName: Self.symbol(count.type))
-                .foregroundStyle(Palette.moon)
-                .frame(width: 24)
+                .foregroundStyle(Palette.accent)
+                .frame(width: symbolWidth)
                 .accessibilityHidden(true)
             Text(count.type.title)
                 .font(.body.weight(.medium))
-            Spacer(minLength: 8)
+            Spacer(minLength: Spacing.tight)
             Text(detail)
                 .font(.subheadline)
                 .monospacedDigit()
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .multilineTextAlignment(.trailing)
         }
         .accessibilityElement(children: .combine)
@@ -196,13 +210,13 @@ private struct ImportSettingRow: View {
                 .font(.subheadline.weight(.medium))
             HStack(spacing: 6) {
                 Text(old.isEmpty ? "–" : old)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                 Image(systemName: "arrow.right")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .accessibilityHidden(true)
                 Text(new.isEmpty ? "–" : new)
-                    .foregroundStyle(Palette.moon)
+                    .foregroundStyle(Palette.accent)
             }
             .font(.subheadline.monospacedDigit())
         }
@@ -225,12 +239,12 @@ private struct ImportIssueRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: issue.isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(issue.isError ? Palette.awake : Palette.temperature)
+                .foregroundStyle(issue.isError ? Palette.errorText : Palette.warningText)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(place)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                 Text(issue.message)
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
@@ -258,30 +272,34 @@ struct ImportLinkRow: View {
     let title: String
     let subtitle: String
     let symbol: String
-    var tint: Color = Palette.moon
+    var tint: Color = Palette.accent
+    /// The symbol column grows with Dynamic Type.
+    @ScaledMetric(relativeTo: .title3) private var symbolWidth: CGFloat = 30
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.item) {
             Image(systemName: symbol)
                 .font(.title3)
                 .foregroundStyle(tint)
-                .frame(width: 30)
+                .frame(width: symbolWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
                 Text(subtitle)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: Spacing.tight)
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .accessibilityHidden(true)
         }
+        .frame(minHeight: Spacing.touch)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }

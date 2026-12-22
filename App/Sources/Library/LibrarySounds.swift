@@ -8,18 +8,22 @@ struct LibrarySoundsSection: View {
     /// The sounds to show (the search may narrow them).
     var sounds: [GuideAmbience] = GuideAmbience.playable
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The sleep timer for sounds started here, in minutes (0 = off).
     @AppStorage("serena.library.soundTimer") private var timerMinutes = 30
 
     static let timerOptions = [0, 15, 30, 45, 60, 90]
 
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
+    /// Two tiles side by side; one per row at accessibility text sizes.
+    private var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 150), spacing: Spacing.item)]
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             SectionTitle("Klänge", subtitle: "Ruhige Geräusche zum Einschlafen – direkt auf dem iPhone erzeugt")
             timerPicker
-            LazyVGrid(columns: columns, spacing: 12) {
+            LazyVGrid(columns: columns, spacing: Spacing.item) {
                 ForEach(sounds, id: \.self) { sound in
                     LibrarySoundTile(sound: sound, isPlaying: isPlaying(sound), isPaused: app.player.isPaused) {
                         toggle(sound)
@@ -32,9 +36,9 @@ struct LibrarySoundsSection: View {
 
     private var timerPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: Spacing.tight) {
                 Image(systemName: "timer")
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .accessibilityHidden(true)
                 ForEach(Self.timerOptions, id: \.self) { minutes in
                     Button {
@@ -43,12 +47,9 @@ struct LibrarySoundsSection: View {
                             app.player.setTimer(minutes: minutes > 0 ? minutes : nil)
                         }
                     } label: {
-                        Text(minutes == 0 ? "Kein Timer" : SerenaFormat.duration(Double(minutes)))
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(timerMinutes == minutes ? Palette.moon : Palette.card, in: .capsule)
-                            .foregroundStyle(timerMinutes == minutes ? Color.black.opacity(0.85) : Palette.ink)
+                        LibraryChipLabel(title: minutes == 0 ? "Kein Timer" : SerenaFormat.duration(Double(minutes)),
+                                         isSelected: timerMinutes == minutes)
+                            .monospacedDigit()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(minutes == 0 ? "Kein Timer" : "Timer \(SerenaFormat.duration(Double(minutes)))")
@@ -72,7 +73,7 @@ struct LibrarySoundsSection: View {
     }
 }
 
-/// A sound tile: symbol, name, and a playing state.
+/// A sound tile: symbol, name, and a playing state (solid action colour while it plays; still, no pulse).
 struct LibrarySoundTile: View {
     let sound: GuideAmbience
     let isPlaying: Bool
@@ -85,36 +86,33 @@ struct LibrarySoundTile: View {
                 HStack {
                     Image(systemName: sound.soundSymbol)
                         .font(.title2)
-                        .foregroundStyle(isPlaying ? Color.black.opacity(0.8) : Palette.moon)
-                        .symbolEffect(.variableColor.iterative, isActive: isPlaying && !isPaused)
+                        .foregroundStyle(isPlaying ? Palette.actionForeground : Palette.accent)
                     Spacer()
                     Image(systemName: isPlaying ? "stop.fill" : "play.fill")
                         .font(.footnote.weight(.bold))
-                        .foregroundStyle(isPlaying ? Color.black.opacity(0.7) : Palette.inkSoft)
+                        .foregroundStyle(isPlaying ? Palette.actionForeground : Palette.textSecondary)
                 }
+                .accessibilityHidden(true)
                 Text(sound.title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isPlaying ? Color.black.opacity(0.85) : Palette.ink)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
+                    .foregroundStyle(isPlaying ? Palette.actionForeground : Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(14)
+            .padding(Spacing.item + 4)
             .frame(minHeight: 96)
-            .background(tileBackground, in: .rect(cornerRadius: 18, style: .continuous))
+            .background(isPlaying ? Palette.actionFill : Palette.surface,
+                        in: .rect(cornerRadius: Radius.small, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                    .strokeBorder(isPlaying ? Color.clear : Palette.divider, lineWidth: 1)
+            }
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(sound.title)
-        .accessibilityValue(isPlaying ? "Läuft" : "")
+        .accessibilityValue(isPlaying ? (isPaused ? "Pausiert" : "Läuft") : "")
         .accessibilityHint(isPlaying ? "Doppeltippen zum Stoppen" : "Doppeltippen zum Abspielen")
         .sensoryFeedback(.impact(weight: .light), trigger: isPlaying)
-    }
-
-    private var tileBackground: AnyShapeStyle {
-        if isPlaying {
-            return AnyShapeStyle(LinearGradient(colors: [Palette.moonGlow, Palette.moon], startPoint: .topLeading,
-                                                endPoint: .bottomTrailing))
-        }
-        return AnyShapeStyle(Palette.card)
     }
 }

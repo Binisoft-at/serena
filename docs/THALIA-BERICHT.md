@@ -32,7 +32,7 @@ meldet `appVersion` „1.0.0“, das Format bleibt `v: 1`.
 
 ## Tests und Prüfungen
 
-- SerenaCore unter Linux: **339 Tests in 46 Suiten bestanden**, davon 50 für Thalia und die Nachtregel. Sie
+- SerenaCore unter Linux: **392 Tests in 53 Suiten bestanden** (Stand nach dem App-Umbau), davon 50 für Thalia und die Nachtregel. Sie
   decken §10.1–10.9 ab, dazu Sommerzeit, Nickerchen, Nacht in Teilen, offene Nacht, zwei Geräte, eine
   fehlerhafte Tagesdatei, die zusätzlichen Kennzahlen und die Programmtage.
 - Serenas Tagesdatei und `source.json` für die Beispielnacht sind **byte-gleich** mit Thalias Testdateien (in

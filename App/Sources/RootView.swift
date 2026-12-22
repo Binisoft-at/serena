@@ -5,6 +5,7 @@ import BinisoftKit
 import SerenaCore
 
 /// Tab bar (a sidebar on iPad) with the night button as the bottom accessory.
+/// Wecker is a tab; Abendroutine and Schlafnotiz are sheets (`AppSheet`).
 struct RootView: View {
     @Environment(AppModel.self) private var app
 
@@ -22,24 +23,25 @@ struct RootView: View {
     }
 }
 
-/// The four tabs with the night accessory (also the tour's practice page).
+/// The four tabs – Heute · Nächte · Routine · Wecker – with the night accessory (also the tour's practice
+/// page). Each tab brings its settings gear on the leading side; „+“ is on Heute only.
 struct MainTabs: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.tab) {
-            Tab("Heute Nacht", systemImage: "moon.stars", value: AppTab.tonight) {
+            Tab("Heute", systemImage: "moon.stars", value: AppTab.tonight) {
                 NavigationStack { TonightView() }
             }
-            Tab("Schlaf", systemImage: "bed.double", value: AppTab.sleep) {
+            Tab("Nächte", systemImage: "bed.double", value: AppTab.sleep) {
                 NavigationStack { SleepView() }
             }
-            Tab("Erholung", systemImage: "bolt.heart", value: AppTab.recovery) {
-                NavigationStack { RecoveryView() }
-            }
-            Tab("Bibliothek", systemImage: "headphones", value: AppTab.library) {
+            Tab("Routine", systemImage: "moon.haze", value: AppTab.library) {
                 NavigationStack { LibraryView() }
+            }
+            Tab("Wecker", systemImage: "alarm", value: AppTab.alarms) {
+                NavigationStack { AlarmsView() }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -47,11 +49,13 @@ struct MainTabs: View {
         .tabViewBottomAccessory {
             NightAccessory()
         }
-        .tint(Palette.moon)
+        .tint(Palette.accent)
     }
 }
 
-/// The bottom accessory: the night button and the next alarm, one tap from anywhere.
+/// The bottom accessory: the next alarm (tap: the Wecker tab) and the night button, one tap from anywhere.
+/// It sits in the tab bar, so its text stops growing at the largest non-accessibility size (like the tab
+/// bar's own labels); Heute shows the same times and „Ins Bett“ in full size.
 struct NightAccessory: View {
     @Environment(AppModel.self) private var app
     // A single condition keeps the predicate cheap for the type checker; the rest is filtered below.
@@ -65,41 +69,65 @@ struct NightAccessory: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: openNight == nil ? "alarm" : "moon.zzz.fill")
-                .foregroundStyle(Palette.moon)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
+        let isOpen = openNight != nil
+        HStack(spacing: Spacing.item) {
             Button {
-                if openNight == nil { app.goingToBed() } else { app.wakeUp() }
+                app.showAlarms()
             } label: {
-                Text(openNight == nil ? "Ins Bett" : "Ich bin wach")
-                    .font(.subheadline.weight(.semibold))
+                HStack(spacing: Spacing.item) {
+                    Image(systemName: isOpen ? "moon.zzz.fill" : "alarm")
+                        .foregroundStyle(Palette.accent)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.textPrimary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(Palette.textSecondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: Spacing.touch)
+                .contentShape(.rect)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Palette.moon)
-            .foregroundStyle(Color.black.opacity(0.85))
+            .buttonStyle(.plain)
+            .accessibilityHint("Öffnet den Wecker")
+            .accessibilityShowsLargeContentViewer {
+                Label(title, systemImage: isOpen ? "moon.zzz.fill" : "alarm")
+            }
+            Button {
+                if isOpen { app.wakeUp() } else { app.goingToBed() }
+            } label: {
+                Text(isOpen ? "Ich bin wach" : "Ins Bett")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .foregroundStyle(Palette.actionForeground)
+                    .background(Palette.actionFill, in: .capsule)
+                    .frame(minWidth: Spacing.touch, minHeight: Spacing.touch)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityShowsLargeContentViewer()
             .sensoryFeedback(.impact(weight: .light), trigger: openNights.count)
             .popoverTip(SerenaTips.NightButtonTip())
         }
         .padding(.horizontal, 16)
-        .contentShape(.rect)
-        .onTapGesture { app.sheet = .alarms }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     /// Only a night that started in the last 18 hours counts as open.
     private var openNight: Night? {
-        openNights.first { night in
+        let now = app.now
+        return openNights.first { night in
             guard let start = night.inBedAt else { return false }
-            return Date().timeIntervalSince(start) < 18 * 3600
+            return now.timeIntervalSince(start) < 18 * 3600
         }
     }
 
@@ -124,7 +152,8 @@ struct AppChrome: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $app.sheet) { sheet in
+            // A sheet that waited for one with input (`AppModel.present`) opens once that one is gone.
+            .sheet(item: $app.sheet, onDismiss: { app.presentPending() }) { sheet in
                 SheetContent(sheet: sheet)
                     .environment(app)
                     .appearanceFromSettings()
@@ -144,8 +173,10 @@ private struct SheetContent: View {
             SerenaCreateSheet()
         case .settings:
             SettingsView()
-        case .alarms:
-            AlarmsView()
+        case .eveningRoutine:
+            EveningRoutineView()
+        case .sleepNote(let day):
+            SleepNoteView(wakeDay: day)
         case .checkIn(let day):
             CheckInView(wakeDay: day)
         case .editNight(let day):
@@ -180,40 +211,56 @@ struct SerenaCreateSheet: View {
     }
 
     private var options: [CreateOption] {
-        let open = app.store.openNight() != nil
-        let latest = app.analysis.latest?.wakeDay ?? DayClock.current.day(Date())
-        return [
+        let open = app.store.openNight(now: app.now) != nil
+        let lastNight = app.lastNightWakeDay()
+        let latest = lastNight ?? DayClock.current.day(app.now)
+        var list = [
             CreateOption(id: "bed", title: open ? "Ich bin wach" : "Ins Bett",
                          subtitle: open ? "Nacht beenden, dann Morgen-Check-in" : "Nacht starten – Serena misst, wie lange du zum Einschlafen brauchst",
-                         symbol: open ? "sun.max.fill" : "bed.double.fill", tint: Palette.moon, isFeatured: true) {
+                         symbol: open ? "sun.max.fill" : "bed.double.fill", tint: Palette.accent, isFeatured: true) {
                 app.sheet = nil
                 if open { app.wakeUp() } else { app.goingToBed() }
             },
+        ]
+        if let lastNight {
+            list.append(
+                CreateOption(id: "note", title: "Schlafnotiz", subtitle: "Eine Notiz und Tags zur letzten Nacht",
+                             symbol: "square.and.pencil", tint: Palette.accent, isFeatured: true) {
+                    app.addSleepNote(wakeDay: lastNight)
+                }
+            )
+        }
+        list += [
             CreateOption(id: "check-in", title: "Morgen-Check-in", subtitle: "Letzte Nacht bewerten, Tags und Notiz hinzufügen",
-                         symbol: "sun.horizon.fill", tint: Palette.temperature) {
+                         symbol: "sun.horizon.fill", tint: Palette.accent) {
                 app.sheet = .checkIn(latest)
             },
             CreateOption(id: "night", title: "Nacht eintragen", subtitle: "Schlafens- und Aufwachzeit von Hand",
-                         symbol: "moon.fill", tint: Palette.core) {
+                         symbol: "moon.fill", tint: Palette.accent) {
                 app.sheet = .editNight(nil)
             },
+            CreateOption(id: "evening-routine", title: "Abendroutine", subtitle: "Schritte für deinen Abend, eine ruhige Anleitung und Klänge",
+                         symbol: "moon.haze", tint: Palette.accent, isFeatured: false) {
+                app.openEveningRoutine()
+            },
             CreateOption(id: "routine", title: "Neue Routine", subtitle: "Eine eigene Gewohnheit mit Schritten",
-                         symbol: "checklist", tint: Palette.good, isFeatured: false) {
+                         symbol: "checklist", tint: Palette.accent, isFeatured: false) {
                 app.sheet = .routineEditor(nil)
             },
             CreateOption(id: "alarm", title: "Wecker", subtitle: "Weckzeiten, Smartes Wecken, wo er klingelt",
-                         symbol: "alarm.fill", tint: Palette.awake, isFeatured: false) {
-                app.sheet = .alarms
+                         symbol: "alarm", tint: Palette.accent, isFeatured: false) {
+                app.showAlarms()
             },
             CreateOption(id: "ai", title: "Programm mit einer KI erstellen", subtitle: "Prompt kopieren, Antwort wieder einfügen",
-                         symbol: "sparkles", tint: Palette.breath, isFeatured: false) {
+                         symbol: "sparkles", tint: Palette.accent, isFeatured: false) {
                 app.sheet = .aiPrompt
             },
             CreateOption(id: "import", title: "Datei importieren", subtitle: "Nächte, Programme, Anleitungen oder Einstellungen (CSV)",
-                         symbol: "square.and.arrow.down", tint: Palette.oxygen, isFeatured: false) {
+                         symbol: "square.and.arrow.down", tint: Palette.accent, isFeatured: false) {
                 app.sheet = .importData
             },
         ]
+        return list
     }
 }
 

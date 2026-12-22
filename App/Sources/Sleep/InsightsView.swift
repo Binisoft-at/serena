@@ -12,9 +12,9 @@ struct InsightsView: View {
         NavigationStack {
             ScrollView {
                 SleepInsightsContent()
-                    .padding(16)
+                    .padding(Spacing.page)
             }
-            .background(SerenaBackground())
+            .sleepBackground()
             .navigationTitle("Einflüsse")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -32,15 +32,16 @@ private struct SleepInsightsContent: View {
     var body: some View {
         let board = app.analysis.impactBoard
         let report = app.analysis.insightReport
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Spacing.section) {
             TipView(SerenaTips.InsightsTip())
             VStack(alignment: .leading, spacing: 4) {
                 Text("Was deinen Schlaf beeinflusst")
                     .font(.title2.weight(.bold))
+                    .foregroundStyle(Palette.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Text("Wie deine Tage und Gewohnheiten mit deinem Schlafwert zusammenhängen.")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
             }
 
             if let report, report.nightsNeeded > 0 {
@@ -62,7 +63,7 @@ private struct SleepInsightsContent: View {
                 }
                 if !board.hints.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionTitle(InsightConfidence.low.title, subtitle: "Erst wenige Nächte – das kann sich noch ändern. Bleib dran.")
+                        SectionTitle(InsightConfidence.low.title, subtitle: "Erst wenige Nächte – das kann sich noch ändern.")
                         VStack(spacing: 14) {
                             ForEach(board.hints) { row in
                                 SleepImpactRowView(row: row, scale: scale, isHint: true)
@@ -72,9 +73,9 @@ private struct SleepInsightsContent: View {
                     }
                 }
                 if board.confirmed.isEmpty && board.hints.isEmpty && (report?.nightsNeeded ?? 0) == 0 {
-                    Text("Noch keine klaren Unterschiede. Trag weiter Tags und Bewertungen ein – je mehr Nächte, desto deutlicher wird das Bild.")
+                    Text("Noch keine klaren Unterschiede. Mit jeder Nacht mit Tags und Bewertung wird das Bild deutlicher.")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .serenaCard()
                 }
                 if !board.locked.isEmpty {
@@ -105,11 +106,12 @@ private struct SleepInsightsContent: View {
                                 HStack(alignment: .top, spacing: 8) {
                                     Image(systemName: "star.fill")
                                         .font(.caption)
-                                        .foregroundStyle(Palette.temperature)
+                                        .foregroundStyle(Palette.accent)
                                         .padding(.top, 3)
                                         .accessibilityHidden(true)
                                     Text(sentence)
                                         .font(.subheadline)
+                                        .foregroundStyle(Palette.textPrimary)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
@@ -126,7 +128,7 @@ private struct SleepInsightsContent: View {
                 Image(systemName: "info.circle")
             }
             .font(.footnote)
-            .foregroundStyle(Palette.inkSoft)
+            .foregroundStyle(Palette.textSecondary)
             .padding(.horizontal, 4)
         }
     }
@@ -142,23 +144,31 @@ private struct SleepInsightsContent: View {
 private struct SleepLearningCard: View {
     let nights: Int
     let needed: Int
+    /// 54 pt at the default text size; grows with the number, up to 88 pt.
+    @ScaledMetric(relativeTo: .headline) private var ringSize: CGFloat = 54
 
     var body: some View {
         let total = max(1, nights + needed)
+        let size = min(88, max(54, ringSize))
         HStack(spacing: 14) {
             ZStack {
-                ScoreRing(progress: Double(nights) / Double(total), color: Palette.rem, lineWidth: 6)
+                ScoreRing(progress: Double(nights) / Double(total), color: Palette.accent, lineWidth: 6)
                 Text("\(nights)")
-                    .font(.system(.headline, design: .rounded).weight(.bold))
+                    .font(.headline.weight(.bold))
                     .monospacedDigit()
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(8)
             }
-            .frame(width: 54, height: 54)
+            .frame(width: size, height: size)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Serena lernt noch")
                     .font(.headline)
+                    .foregroundStyle(Palette.textPrimary)
                 Text("Noch \(SleepText.nights(needed)), dann vergleicht Serena deine Tage mit deinen Nächten.")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -180,22 +190,24 @@ private struct SleepImpactRowView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(row.factor.title)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.textPrimary)
                 Spacer()
                 Text(row.impactText)
-                    .font(.system(.subheadline, design: .rounded).weight(.bold))
+                    .font(.subheadline.weight(.bold))
                     .monospacedDigit()
-                    .foregroundStyle(row.isPositive ? Palette.moon : Palette.awake)
+                    .foregroundStyle(row.isPositive ? Palette.accent : Palette.warningText)
             }
+            // An early hint: a lighter bar; the words keep their full contrast.
             SleepImpactBar(percent: row.impactPercent, scale: scale)
+                .opacity(isHint ? 0.6 : 1)
             HStack {
                 Text("Mit: \(SleepText.nights(row.withCount)) · Ohne: \(SleepText.nights(row.withoutCount))")
                 Spacer()
                 Text((row.confidence ?? .low).title)
             }
             .font(.caption)
-            .foregroundStyle(Palette.inkSoft)
+            .foregroundStyle(Palette.textSecondary)
         }
-        .opacity(isHint ? 0.78 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.factor.title)
         .accessibilityValue(accessibilityText)
@@ -207,7 +219,7 @@ private struct SleepImpactRowView: View {
     }
 }
 
-/// A bar from the centre: left (negative) in `awake`, right (positive) in `moon`.
+/// A bar from the centre: left (negative) in `awake`, right (positive) in `accent`.
 private struct SleepImpactBar: View {
     let percent: Double
     let scale: Double
@@ -219,14 +231,14 @@ private struct SleepImpactBar: View {
             let length: CGFloat = max(4, half * CGFloat(fraction))
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Palette.hairline)
+                    .fill(Palette.divider)
                     .frame(height: 6)
                 Capsule()
-                    .fill(percent >= 0 ? Palette.moon : Palette.awake)
+                    .fill(percent >= 0 ? Palette.accent : Palette.awake)
                     .frame(width: length, height: 6)
                     .offset(x: percent >= 0 ? half : half - length)
                 Rectangle()
-                    .fill(Palette.inkSoft)
+                    .fill(Palette.textSecondary)
                     .frame(width: 2, height: 12)
                     .offset(x: half - 1)
             }
@@ -249,15 +261,16 @@ private struct SleepLockedRow: View {
                 HStack {
                     Text(progress.factor.title)
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.textPrimary)
                     Spacer()
                     Text("✕ \(progress.withoutCount) · ✓ \(progress.withCount)")
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                 }
                 Text(progress.text)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -308,7 +321,7 @@ private struct SleepWeekdayCard: View {
                             .frame(height: 90)
                             Text(bar.title)
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(Palette.inkSoft)
+                                .foregroundStyle(Palette.textSecondary)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -318,10 +331,11 @@ private struct SleepWeekdayCard: View {
                 .accessibilityValue(accessibilityText(bars))
                 Text(pattern.sentence)
                     .font(.subheadline)
+                    .foregroundStyle(Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Benannt nach dem Abend: „So“ ist die Nacht von Sonntag auf Montag.")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
             }
             .serenaCard()
         }
@@ -333,9 +347,9 @@ private struct SleepWeekdayCard: View {
     }
 
     private func color(for bar: Bar) -> Color {
-        guard bar.value != nil else { return Palette.hairline }
+        guard bar.value != nil else { return Palette.divider }
         if pattern.isNoticeable && bar.wakeWeekday == pattern.lowest { return Palette.awake }
-        if pattern.isNoticeable && bar.wakeWeekday == pattern.highest { return Palette.moon }
+        if pattern.isNoticeable && bar.wakeWeekday == pattern.highest { return Palette.accent }
         return Palette.core.opacity(0.7)
     }
 
@@ -351,22 +365,28 @@ private struct SleepWeekdayCard: View {
 
 private struct SleepStreaksCard: View {
     let streaks: InsightStreaks
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        // Three side by side; under each other at the accessibility sizes.
+        let tiles = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle("Serien", subtitle: "Nächte, in denen du dein Schlafziel erreicht hast")
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
+                tiles {
                     SleepStreakTile(title: "Aktuell", value: streaks.current?.length ?? 0, symbol: "flame.fill",
-                                    color: Palette.temperature)
+                                    color: Palette.accent)
                     SleepStreakTile(title: "Rekord", value: streaks.longest?.length ?? 0, symbol: "trophy.fill",
-                                    color: Palette.moon)
+                                    color: Palette.accent)
                     SleepStreakTile(title: "Erreicht", value: streaks.metNights, symbol: "checkmark.circle.fill",
                                     color: Palette.good, suffix: "/ \(streaks.nights)")
                 }
                 if !streaks.sentence.isEmpty {
                     Text(streaks.sentence)
                         .font(.subheadline)
+                        .foregroundStyle(Palette.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

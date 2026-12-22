@@ -3,34 +3,30 @@ import UIKit
 import BinisoftKit
 import SerenaCore
 
-/// The alarm sheet ("Wecker"): the next alarm, the coming seven mornings with one-off changes, where it
-/// rings, smart wake, how it rings, the weekly schedule and the iPhone's AlarmKit permission.
+/// The Wecker tab: the next alarm, the coming seven mornings with one-off changes, where it rings, smart
+/// wake, how it rings, the weekly schedule and the iPhone's AlarmKit permission. Its NavigationStack comes
+/// from the tab (`MainTabs`); the settings gear sits on the leading side as on every tab.
 struct AlarmsView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        NavigationStack {
-            Form {
-                AlarmsNextSection()
-                AlarmsStatusSection()
-                AlarmsWeekSection()
-                AlarmsDevicesSection()
-                AlarmsSmartSection()
-                AlarmsRingSection()
-                AlarmsScheduleSection()
-            }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            .background(SerenaBackground())
-            .tint(Palette.moon)
-            .navigationTitle("Wecker")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Fertig") {
-                        app.sheet = nil
-                    }
-                    .fontWeight(.semibold)
+        Form {
+            AlarmsNextSection()
+            AlarmsStatusSection()
+            AlarmsWeekSection()
+            AlarmsDevicesSection()
+            AlarmsSmartSection()
+            AlarmsRingSection()
+            AlarmsScheduleSection()
+        }
+        .settingsForm()
+        .navigationTitle("Wecker")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    app.sheet = .settings
+                } label: {
+                    Label("Einstellungen", systemImage: "gearshape")
                 }
             }
         }
@@ -50,22 +46,26 @@ private struct AlarmsNextSection: View {
         let settings = app.settings.value
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                CaptionLabel(title: "Nächster Wecker", symbol: "alarm.fill", color: Palette.moon)
+                CaptionLabel(title: "Nächster Wecker", symbol: "alarm.fill", color: Palette.accent)
                 if let next = app.alarms.nextAlarm {
-                    ValueText(value: SerenaFormat.clock(next.wakeAt, clock: clock), size: 44)
+                    Text(SerenaFormat.clock(next.wakeAt, clock: clock))
+                        .font(.largeTitle.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.textPrimary)
                     Text(next.text(now: now, clock: clock))
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .monospacedDigit()
                     Text("Klingelt: \(next.devices.title)")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                 } else {
                     Text(AlarmPlanner.nextAlarmText(settings: settings, now: now, clock: clock))
                         .font(.headline)
+                        .foregroundStyle(Palette.textPrimary)
                     Text("Schalte unten einen Morgen oder im Wochenplan einen Tag ein.")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                 }
             }
             .padding(.vertical, 4)
@@ -78,6 +78,7 @@ private struct AlarmsNextSection: View {
                 }
             }
         }
+        .listRowBackground(Palette.surface)
     }
 }
 
@@ -97,10 +98,10 @@ private struct AlarmsStatusSection: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("iPhone-Wecker erlauben", systemImage: "exclamationmark.circle.fill")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.awake)
+                            .foregroundStyle(Palette.warningText)
                         Text("Damit dein iPhone auch im Stumm- und Fokusmodus klingelt, braucht Serena deine Erlaubnis.")
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSoft)
+                            .foregroundStyle(Palette.textSecondary)
                         if alarms.isDenied {
                             Button("Einstellungen öffnen") {
                                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -118,25 +119,26 @@ private struct AlarmsStatusSection: View {
                 if let problem = alarms.watchProblem {
                     Label(problem, systemImage: "applewatch.slash")
                         .font(.footnote)
-                        .foregroundStyle(Palette.awake)
+                        .foregroundStyle(Palette.warningText)
                 }
                 if alarms.watchAppMissing {
                     Label("Serena ist auf deiner Apple Watch nicht installiert – dort klingelt kein Wecker.",
                           systemImage: "applewatch.slash")
                         .font(.footnote)
-                        .foregroundStyle(Palette.awake)
+                        .foregroundStyle(Palette.warningText)
                 }
                 if let first = alarms.phoneRings.first {
                     Label {
                         Text(AlarmsText.phoneStatus(first, count: alarms.phoneRings.count, clock: clock))
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSoft)
+                            .foregroundStyle(Palette.textSecondary)
                     } icon: {
                         Image(systemName: "iphone.radiowaves.left.and.right")
-                            .foregroundStyle(Palette.moon)
+                            .foregroundStyle(Palette.accent)
                     }
                 }
             }
+            .listRowBackground(Palette.surface)
         }
     }
 }
@@ -163,7 +165,7 @@ private struct AlarmsWeekSection: View {
                         Button("Auslassen") {
                             app.settings.alarmsApply { AlarmPlanner.skip(day.wakeDay, in: $0, now: Date(), clock: clock) }
                         }
-                        .tint(Palette.awake)
+                        .tint(Palette.brand)
                     }
                 }
                 .swipeActions(edge: .leading) {
@@ -171,15 +173,18 @@ private struct AlarmsWeekSection: View {
                         Button("Wieder normal") {
                             app.settings.alarmsApply { AlarmPlanner.clearOverride(day.wakeDay, in: $0, now: Date(), clock: clock) }
                         }
-                        .tint(Palette.moon)
+                        .tint(Palette.brand)
                     }
                 }
             }
         } header: {
             Text("Die nächsten 7 Morgen")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Tippe auf einen Morgen, um ihn einmal zu ändern. Wische, um ihn auszulassen.")
+                .foregroundStyle(Palette.textSecondary)
         }
+        .listRowBackground(Palette.surface)
         .sensoryFeedback(.selection, trigger: app.settings.value.overrides.count)
     }
 }
@@ -193,7 +198,7 @@ private struct AlarmsDayRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: day.occurrence == nil ? "alarm" : "alarm.fill")
-                .foregroundStyle(day.occurrence == nil ? Palette.inkSoft : Palette.moon)
+                .foregroundStyle(day.occurrence == nil ? Palette.textSecondary : Palette.accent)
                 .frame(width: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -205,21 +210,21 @@ private struct AlarmsDayRow: View {
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Palette.moon.opacity(0.2), in: .capsule)
-                            .foregroundStyle(Palette.moon)
+                            .background(Palette.subtleSurface, in: .capsule)
+                            .foregroundStyle(Palette.onSubtle)
                     }
                 }
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .monospacedDigit()
             }
             Spacer(minLength: 8)
             Text(SerenaFormat.clock(day.plan.wake))
-                .font(.system(.title3, design: .rounded).weight(.semibold))
+                .font(.title3.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(day.occurrence == nil ? Palette.inkSoft : Palette.ink)
-                .strikethrough(day.isSkipped, color: Palette.inkSoft)
+                .foregroundStyle(day.occurrence == nil ? Palette.textSecondary : Palette.textPrimary)
+                .strikethrough(day.isSkipped, color: Palette.textSecondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -253,9 +258,12 @@ private struct AlarmsDevicesSection: View {
             .labelsHidden()
         } header: {
             Text("Wo er klingelt")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text(AlarmsText.devicesExplanation(value))
+                .foregroundStyle(Palette.textSecondary)
         }
+        .listRowBackground(Palette.surface)
     }
 }
 
@@ -271,18 +279,20 @@ private struct AlarmsSmartSection: View {
             Toggle("Smartes Wecken", isOn: settings.alarmsBinding(\.smartWake))
             if value.smartWake {
                 Stepper(value: settings.alarmsBinding(\.smartWindowMinutes), in: 10...45, step: 5) {
-                    LabeledContent("Weckfenster", value: "\(value.smartWindowMinutes) min")
+                    SettingsValueRow(title: "Weckfenster", value: "\(value.smartWindowMinutes) min")
                 }
                 Stepper(value: settings.alarmsBinding(\.smartMinimumSleepMinutes), in: 180...420, step: 30) {
-                    LabeledContent("Mindestens geschlafen",
-                                   value: SerenaFormat.duration(Double(value.smartMinimumSleepMinutes)))
+                    SettingsValueRow(title: "Mindestens geschlafen", value: SerenaFormat.duration(Double(value.smartMinimumSleepMinutes)))
                 }
             }
         } header: {
             Text("Smartes Wecken")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text(AlarmsText.smartExplanation(value))
+                .foregroundStyle(Palette.textSecondary)
         }
+        .listRowBackground(Palette.surface)
     }
 }
 
@@ -297,15 +307,15 @@ private struct AlarmsRingSection: View {
         Section {
             if value.alarmDevices == .watchWithPhoneBackup {
                 Stepper(value: settings.alarmsBinding(\.phoneBackupDelayMinutes), in: 1...15) {
-                    LabeledContent("iPhone als Reserve nach", value: "\(value.phoneBackupDelayMinutes) min")
+                    SettingsValueRow(title: "iPhone als Reserve nach", value: "\(value.phoneBackupDelayMinutes) min")
                 }
             }
             if value.alarmDevices.usesWatch {
                 Stepper(value: settings.alarmsBinding(\.snoozeMinutes), in: 1...20) {
-                    LabeledContent("Schlummern", value: "\(value.snoozeMinutes) min")
+                    SettingsValueRow(title: "Schlummern", value: "\(value.snoozeMinutes) min")
                 }
                 Stepper(value: settings.alarmsBinding(\.gentleRampSeconds), in: 0...300, step: 15) {
-                    LabeledContent("Sanft stärker werden", value: AlarmsText.seconds(value.gentleRampSeconds))
+                    SettingsValueRow(title: "Sanft stärker werden", value: AlarmsText.seconds(value.gentleRampSeconds))
                 }
             }
             Picker("Weckton", selection: settings.alarmsBinding(\.alarmSound)) {
@@ -315,11 +325,14 @@ private struct AlarmsRingSection: View {
             }
         } header: {
             Text("Klingeln")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text(value.alarmDevices.usesWatch
                  ? "Schlummern und das sanfte Stärkerwerden gibt es auf der Apple Watch. Das iPhone klingelt mit dem Weckton des Systems."
                  : "Das iPhone klingelt mit dem Weckton des Systems. Schlummern gibt es auf der Apple Watch.")
+                .foregroundStyle(Palette.textSecondary)
         }
+        .listRowBackground(Palette.surface)
     }
 }
 
@@ -341,16 +354,16 @@ private struct AlarmsScheduleSection: View {
                             Text(day.name)
                             Text("Licht aus \(SerenaFormat.clock(day.bedtime))")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSoft)
+                                .foregroundStyle(Palette.textSecondary)
                                 .monospacedDigit()
                         }
                         Spacer(minLength: 8)
                         Text(day.alarmOn ? SerenaFormat.clock(day.wake) : "Aus")
-                            .font(.system(.body, design: .rounded).weight(.semibold))
+                            .font(.body.weight(.semibold))
                             .monospacedDigit()
-                            .foregroundStyle(day.alarmOn ? Palette.ink : Palette.inkSoft)
+                            .foregroundStyle(day.alarmOn ? Palette.textPrimary : Palette.textSecondary)
                         Image(systemName: day.alarmOn ? "alarm.fill" : "alarm")
-                            .foregroundStyle(day.alarmOn ? Palette.moon : Palette.inkSoft)
+                            .foregroundStyle(day.alarmOn ? Palette.accent : Palette.textSecondary)
                             .accessibilityHidden(true)
                     }
                     .accessibilityElement(children: .combine)
@@ -358,8 +371,11 @@ private struct AlarmsScheduleSection: View {
             }
         } header: {
             Text("Wochenplan")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Jeder Tag gilt für den Morgen, an dem du aufwachst. „Licht aus“ ist am Abend davor.")
+                .foregroundStyle(Palette.textSecondary)
         }
+        .listRowBackground(Palette.surface)
     }
 }

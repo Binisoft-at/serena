@@ -25,14 +25,14 @@ struct WatchHomeView: View {
             }
             if let last = model.brief?.lastNight {
                 Section("Letzte Nacht") {
-                    WatchLastNightRow(lastNight: last, recoveryScore: model.brief?.recoveryScore,
-                                      recoveryTitle: model.brief?.recoveryTitle)
+                    WatchLastNightRow(lastNight: last)
                 }
             } else {
                 Section {
-                    Text("Öffne Serena auf dem iPhone – dann siehst du hier deine letzte Nacht.")
+                    Text(BuddyCopy.empty)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Section {
@@ -48,7 +48,7 @@ struct WatchHomeView: View {
             }
         }
         .navigationTitle("Serena")
-        .containerBackground(Palette.skyTop.gradient, for: .navigation)
+        // No container background: the system black stays (calm at night, OLED).
         .navigationDestination(for: WatchRoute.self) { route in
             switch route {
             case .checkIn(let day):
@@ -74,6 +74,8 @@ struct WatchHomeView: View {
 /// The coming morning's alarm: the time, Core's text, the switch for that morning, and where the watch alarm stands.
 struct WatchAlarmSection: View {
     @Environment(WatchModel.self) private var model
+    /// The wake time's size at the default text size; grows with Dynamic Type.
+    @ScaledMetric(relativeTo: .largeTitle) private var timeSize: CGFloat = 40
 
     var body: some View {
         let day = model.comingDay
@@ -82,27 +84,31 @@ struct WatchAlarmSection: View {
             VStack(alignment: .leading, spacing: 2) {
                 Label("Wecker", systemImage: "alarm.fill")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.moon)
+                    .foregroundStyle(Palette.accent)
                 if let occurrence = day.occurrence {
                     Text(SerenaFormat.clock(occurrence.wakeAt, clock: model.clock))
-                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .font(.system(size: timeSize, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 } else {
                     Text("Aus")
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .foregroundStyle(Palette.inkSoft)
+                        .font(.system(size: timeSize * 0.85, weight: .bold))
+                        .foregroundStyle(Palette.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
                 Text(AlarmPlanner.text(day, now: model.now, clock: model.clock))
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             Toggle(isOn: Binding(get: { day.occurrence != nil }, set: { model.setAlarm($0, for: day) })) {
                 Text(toggleTitle(day))
             }
-            .tint(Palette.moon)
+            .tint(Palette.accent)
             .sensoryFeedback(.selection, trigger: day.occurrence != nil)
             Label {
                 Text(status.text)
@@ -111,7 +117,7 @@ struct WatchAlarmSection: View {
                 Image(systemName: status.symbol)
             }
             .font(.footnote)
-            .foregroundStyle(status.isWarning ? Palette.awake : Palette.inkSoft)
+            .foregroundStyle(status.isWarning ? Palette.warningText : Palette.textSecondary)
         }
     }
 
@@ -126,7 +132,7 @@ struct WatchAlarmSection: View {
 
 // MARK: - Night button
 
-/// The big "Ins Bett" / "Ich bin wach" button.
+/// The big "Ins Bett" / "Ich bin wach" button: the primary action (actionFill with actionForeground).
 struct WatchNightButton: View {
     @Environment(WatchModel.self) private var model
     let openNightStart: Date?
@@ -145,14 +151,14 @@ struct WatchNightButton: View {
                     .font(.headline)
                 Text(subtitle(isUp: isUp))
                     .font(.caption2)
-                    .opacity(0.8)
-                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
             }
             .frame(maxWidth: .infinity, minHeight: 72)
         }
         .buttonStyle(.borderedProminent)
-        .tint(isUp ? Palette.temperature : Palette.moon)
-        .foregroundStyle(Color.black.opacity(0.85))
+        .tint(Palette.actionFill)
+        .foregroundStyle(Palette.actionForeground)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .sensoryFeedback(isUp ? .start : .stop, trigger: taps)
@@ -175,8 +181,6 @@ struct WatchNightButton: View {
 /// Last night from the brief: score ring, rating word, time asleep and the story's headline (all from Core).
 struct WatchLastNightRow: View {
     let lastNight: SerenaBrief.LastNight
-    var recoveryScore: Int?
-    var recoveryTitle: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -185,38 +189,25 @@ struct WatchLastNightRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(lastNight.label ?? "Schlafwert")
                         .font(.headline)
-                        .foregroundStyle(Palette.score(lastNight.score ?? 0))
+                        .foregroundStyle(lastNight.score.map { Palette.score($0) } ?? Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(SerenaFormat.duration(lastNight.asleepMinutes))
-                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .font(.body.weight(.semibold))
                         .monospacedDigit()
+                        .foregroundStyle(Palette.textPrimary)
                     Text("Geschlafen")
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                 }
             }
             if let headline = lastNight.headline {
                 Text(headline)
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if let recoveryScore {
-                Label {
-                    Text(recoveryText(recoveryScore))
-                } icon: {
-                    Image(systemName: "bolt.heart.fill")
-                }
-                .font(.caption)
-                .foregroundStyle(Palette.hrv)
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    /// "Erholung 78 · Startklar" (the level's title comes from Core).
-    private func recoveryText(_ score: Int) -> String {
-        guard let recoveryTitle else { return "Erholung \(score)" }
-        return "Erholung \(score) · \(recoveryTitle)"
     }
 }
 
@@ -227,10 +218,15 @@ struct WatchScoreRing: View {
 
     var body: some View {
         ZStack {
-            ScoreRing(progress: Double(score ?? 0) / 100, color: Palette.score(score ?? 0), lineWidth: size * 0.12)
+            // Still: the watch is mostly looked at in the dark.
+            ScoreRing(progress: Double(score ?? 0) / 100, color: Palette.score(score ?? 0), lineWidth: size * 0.12,
+                      animated: false)
             Text(number)
-                .font(.system(size: size * 0.34, weight: .bold, design: .rounded))
+                .font(.system(size: size * 0.34, weight: .bold))
                 .monospacedDigit()
+                .foregroundStyle(Palette.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)

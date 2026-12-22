@@ -5,9 +5,15 @@ import SerenaCore
 
 // MARK: - Bedtime planner
 
-/// "Dein Plan für heute Nacht": wind-down and lights-out tiles, the 24-hour dial, the wake-up and tonight's
-/// sleep need.
+/// "Dein Plan für heute Nacht": wind-down and lights-out tiles, the 24-hour dial, the wake-up (opens the Wecker
+/// tab), tonight's sleep need and – in the daytime only – the 14-night sleep debt.
 struct TonightPlanCard: View {
+    var now: Date = Date()
+    /// The part of the day (Core's `BuddyPhase`): the sleep debt shows in the morning and the daytime only,
+    /// never in the evening or at night.
+    var phase: BuddyPhase = .day
+    /// „Abendroutine öffnen“ as a row, when the Heute card doesn't offer it itself (in the morning).
+    var showsRoutineRow = false
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -15,24 +21,22 @@ struct TonightPlanCard: View {
         let clock = app.analysis.clock
         let settings = app.settings.value
         let tonight = app.analysis.tonight
-        let wakeDay = tonight?.wakeDay ?? AlarmPlanner.comingWakeDay(settings: settings, now: Date(), clock: clock)
+        let wakeDay = tonight?.wakeDay ?? AlarmPlanner.comingWakeDay(settings: settings, now: now, clock: clock)
         let plan = settings.plan(wakeDay: wakeDay, clock: clock)
         let bedtime = tonight?.bedtime
         // Side by side; stacked at the accessibility sizes, where half the width breaks words apart.
         let tiles = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 12))
-            : AnyLayout(HStackLayout(spacing: 12))
-        VStack(alignment: .leading, spacing: 14) {
+            ? AnyLayout(VStackLayout(spacing: Spacing.item))
+            : AnyLayout(HStackLayout(spacing: Spacing.item))
+        VStack(alignment: .leading, spacing: Spacing.item + 2) {
             SectionTitle("Dein Plan für heute Nacht",
                          subtitle: "Nacht auf \(ScheduleDay.weekdayNames[max(0, min(6, clock.weekday(wakeDay) - 1))])")
             tiles {
-                TonightTimeTile(title: "Abendroutine", symbol: "moon.haze.fill",
-                                value: bedtime.map { SerenaFormat.clock($0.windDownAt, clock: clock) } ?? "–",
-                                tint: Palette.rem)
-                TonightTimeTile(title: "Licht aus", symbol: "bed.double.fill",
+                TonightTimeTile(title: "Abendroutine", symbol: "moon.haze",
+                                value: bedtime.map { SerenaFormat.clock($0.windDownAt, clock: clock) } ?? "–")
+                TonightTimeTile(title: "Licht aus", symbol: "bed.double",
                                 value: bedtime.map { SerenaFormat.clock($0.lightsOut, clock: clock) }
-                                    ?? SerenaFormat.clock(plan.bedtime),
-                                tint: Palette.moon)
+                                    ?? SerenaFormat.clock(plan.bedtime))
             }
             TonightDial(wakeMinutes: plan.wake,
                         plannedWakeMinutes: tonight?.plan.wake ?? plan.wake,
@@ -40,45 +44,73 @@ struct TonightPlanCard: View {
                         windDownMinutes: bedtime.map { clock.minutesAfterMidnight($0.windDownAt) },
                         smartWindowMinutes: plan.smartWindow,
                         alarmOn: plan.alarmOn,
-                        clock: clock) { minutes in
+                        clock: clock,
+                        now: now) { minutes in
                 setWake(minutes, wakeDay: wakeDay)
             }
             .padding(.vertical, 4)
-            VStack(spacing: 0) {
-                TonightLinkRow(symbol: plan.alarmOn ? "alarm.fill" : "alarm", tint: Palette.moon,
-                               title: plan.alarmOn ? "Wecker um \(SerenaFormat.clock(plan.wake))"
-                                                   : "Aufwachen um \(SerenaFormat.clock(plan.wake))",
-                               value: plan.alarmOn ? nil : "Wecker aus") {
-                    app.sheet = .alarms
-                }
-                Divider().overlay(Palette.hairline)
-                TonightLinkRow(symbol: "hourglass", tint: Palette.core, title: "Schlafbedarf heute Nacht",
-                               value: tonight.map { SerenaFormat.duration(Double($0.need.totalMinutes)) }) {
-                    app.sheet = .sleepNeed(nil)
-                }
-                if let debt = tonight?.debt, debt.hasData, debt.minutes >= 15 {
-                    Divider().overlay(Palette.hairline)
-                    TonightLinkRow(symbol: "exclamationmark.circle", tint: Palette.awake, title: "Schlafschuld",
-                                   value: SerenaFormat.duration(debt.minutes)) {
-                        app.sheet = .sleepNeed(nil)
-                    }
-                }
+            rows(plan: plan, tonight: tonight)
+            if plan.alarmOn, app.alarms.needsPermission {
+                TonightPermissionHint()
             }
             if let bedtime {
                 Text(bedtime.summary)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
+                    .monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .serenaCard()
     }
 
+    private func rows(plan: NightPlan, tonight: TonightOutlook?) -> some View {
+        VStack(spacing: 0) {
+            TonightLinkRow(symbol: plan.alarmOn ? "alarm" : "sun.horizon",
+                           title: plan.alarmOn ? "Wecker um \(SerenaFormat.clock(plan.wake))"
+                                               : "Aufwachen um \(SerenaFormat.clock(plan.wake))",
+                           value: plan.alarmOn ? smartWindow(plan) : "Wecker aus",
+                           hint: "Öffnet den Wecker.") {
+                app.showAlarms()
+            }
+            Divider().overlay(Palette.divider)
+            // The tour points here („Tippe unter „Heute“ auf „Schlafbedarf heute Nacht““).
+            TonightLinkRow(symbol: "hourglass", title: "Schlafbedarf heute Nacht",
+                           value: tonight.map { SerenaFormat.duration(Double($0.need.totalMinutes)) },
+                           hint: "Zeigt, wie sich dein Schlafbedarf zusammensetzt.") {
+                app.sheet = .sleepNeed(nil)
+            }
+            if phase.showsSleepDebt, let debt = tonight?.debt, debt.hasData, debt.minutes >= 15 {
+                Divider().overlay(Palette.divider)
+                // Neutral, never alarming: a calendar, not an hourglass, in the secondary text colour.
+                TonightLinkRow(symbol: "calendar", tint: Palette.textSecondary,
+                               title: "Schlafschuld (\(SleepDebt.windowNights) Nächte)",
+                               value: SerenaFormat.duration(debt.minutes),
+                               hint: "Zeigt, wie sich dein Schlafbedarf zusammensetzt.") {
+                    app.sheet = .sleepNeed(nil)
+                }
+            }
+            if showsRoutineRow {
+                Divider().overlay(Palette.divider)
+                TonightLinkRow(symbol: "moon.haze", title: "Abendroutine öffnen",
+                               hint: "Zeiten, Schritte, eine ruhige Anleitung und Klänge für deinen Abend.") {
+                    app.openEveningRoutine()
+                }
+            }
+        }
+    }
+
+    /// "Weckfenster 06:15–06:45" when the smart window is on.
+    private func smartWindow(_ plan: NightPlan) -> String? {
+        guard plan.smartWindow > 0 else { return nil }
+        return "Weckfenster \(SerenaFormat.clock(plan.wake - plan.smartWindow))–\(SerenaFormat.clock(plan.wake))"
+    }
+
     /// The dial moved the wake time: a one-off change for that morning (also turns its alarm on).
     private func setWake(_ minutes: Int, wakeDay: String) {
         let clock = app.analysis.clock
         app.settings.update { settings in
-            settings = AlarmPlanner.setWake(minutes, for: wakeDay, in: settings, now: Date(), clock: clock)
+            settings = AlarmPlanner.setWake(minutes, for: wakeDay, in: settings, now: now, clock: clock)
         }
     }
 }
@@ -88,7 +120,7 @@ struct TonightTimeTile: View {
     let title: String
     let symbol: String
     let value: String
-    var tint: Color = Palette.moon
+    var tint: Color = Palette.accent
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -98,9 +130,9 @@ struct TonightTimeTile: View {
                 .minimumScaleFactor(0.5)
             ValueText(value: value, size: 26)
         }
-        .padding(12)
+        .padding(Spacing.item)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.cardRaised, in: .rect(cornerRadius: 14, style: .continuous))
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.small, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -108,24 +140,25 @@ struct TonightTimeTile: View {
 /// "Schlafbedarf heute Nacht ··· 8 h 1 min ›".
 struct TonightLinkRow: View {
     let symbol: String
-    var tint: Color = Palette.moon
+    var tint: Color = Palette.accent
     let title: String
     var value: String?
+    var hint: String?
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: Spacing.item) {
                 Image(systemName: symbol)
                     .foregroundStyle(tint)
                     .frame(width: 24)
                     .accessibilityHidden(true)
                 let titleText = Text(title)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
                 let valueText = value.map { text in
                     Text(text)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .monospacedDigit()
                 }
                 if dynamicTypeSize.isAccessibilitySize {
@@ -137,29 +170,34 @@ struct TonightLinkRow: View {
                             .minimumScaleFactor(0.4)
                         valueText
                     }
-                    Spacer(minLength: 8)
+                    Spacer(minLength: Spacing.tight)
                 } else {
                     titleText
-                    Spacer(minLength: 8)
+                    Spacer(minLength: Spacing.tight)
                     valueText
                 }
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .accessibilityHidden(true)
             }
             .font(.subheadline)
-            .padding(.vertical, 11)
+            .padding(.vertical, 10)
+            .frame(minHeight: Spacing.touch)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityHint(hint ?? "")
     }
 }
 
 // MARK: - Last night
 
-/// "Letzte Nacht": score ring, time asleep, the story's headline and recovery; opens the night detail.
+/// "Letzte Nacht": score ring, time asleep and the story's headline; opens the night detail.
 struct TonightLastNightCard: View {
+    var now: Date = Date()
+    /// At night the ring shows its value at once (night views stay still).
+    var isStill = false
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -171,37 +209,36 @@ struct TonightLastNightCard: View {
                 content(latest)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Öffnet die Details der Nacht")
+            .accessibilityHint("Öffnet die Details der Nacht.")
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Spacing.item) {
                 CaptionLabel(title: "Letzte Nacht", symbol: "moon.zzz")
-                Text("Noch keine Nacht")
-                    .font(.headline)
-                Text("Tippe heute Abend auf „Ins Bett“ oder trag eine Nacht von Hand ein.")
+                Text(BuddyCopy.empty)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
-                Button("Nacht eintragen …") {
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Nacht eintragen") {
                     app.sheet = .editNight(nil)
                 }
-                .font(.subheadline.weight(.semibold))
-                .tint(Palette.moon)
+                .serenaSecondaryAction()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .serenaCard()
         }
     }
 
     private func content(_ night: NightAnalysis) -> some View {
         let clock = app.analysis.clock
-        let today = clock.day(Date())
+        let today = clock.day(now)
         let score = night.score?.score
         let story = app.analysis.story(night.wakeDay)
         let scoreLabel: String = score.map { "Schlafwert \($0)" } ?? "Noch kein Schlafwert"
         let scoreText: String = score.map { "\($0)" } ?? "–"
         // The ring above the words at the accessibility sizes, so „Ausgezeichnet“ keeps its line.
         let summary = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
-        return VStack(alignment: .leading, spacing: 12) {
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.item))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.item + 4))
+        return VStack(alignment: .leading, spacing: Spacing.item) {
             HStack {
                 CaptionLabel(title: night.wakeDay == today ? "Letzte Nacht"
                                  : SerenaFormat.relativeDay(night.wakeDay, today: today, clock: clock),
@@ -211,15 +248,20 @@ struct TonightLastNightCard: View {
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .accessibilityHidden(true)
             }
             summary {
                 ZStack {
-                    ScoreRing(progress: Double(score ?? 0) / 100, color: Palette.score(score ?? 0), lineWidth: 8)
+                    ScoreRing(progress: Double(score ?? 0) / 100, color: Palette.score(score ?? 0), lineWidth: 8,
+                              animated: !isStill)
                     Text(scoreText)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.title3.weight(.bold))
                         .monospacedDigit()
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .padding(Spacing.tight)
                 }
                 .frame(width: 68, height: 68)
                 .accessibilityElement(children: .ignore)
@@ -227,7 +269,7 @@ struct TonightLastNightCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Geschlafen")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                     TonightDurationText(minutes: night.asleepMinutes ?? 0)
@@ -245,27 +287,15 @@ struct TonightLastNightCard: View {
                 Label {
                     Text(story.headline)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Palette.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: story.mood.symbol)
                         .foregroundStyle(story.mood.color)
                 }
             }
-            if let recovery = night.recovery, !recovery.isCalibrating {
-                HStack(spacing: 6) {
-                    Image(systemName: "bolt.heart.fill")
-                        .foregroundStyle(Palette.hrv)
-                        .accessibilityHidden(true)
-                    Text("Erholung \(recovery.score) · \(recovery.level.title)")
-                        .monospacedDigit()
-                }
-                .font(.footnote.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Palette.cardRaised, in: .capsule)
-            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .serenaCard()
     }
 }
@@ -293,6 +323,7 @@ struct TonightDurationText: View {
 
 /// Tonight's habits (and this morning's before noon): tap to tick off; automatic ones Serena ticks itself.
 struct TonightHabitsCard: View {
+    var now: Date = Date()
     @Environment(AppModel.self) private var app
     @Query(filter: #Predicate<HabitLog> { $0.deletedAt == nil }) private var checks: [HabitLog]
     @Query(filter: #Predicate<Routine> { $0.deletedAt == nil }, sort: \Routine.sortOrder) private var routines: [Routine]
@@ -300,27 +331,27 @@ struct TonightHabitsCard: View {
 
     var body: some View {
         let clock = app.analysis.clock
-        let now = Date()
+        let now = self.now
         let habits = HabitCatalog.active(settings: app.settings.value, routines: routines.map(\.value))
         let evening = habits.filter { $0.timing == .evening }
         let morning = clock.hour(now) < DayClock.nightEndHour
             ? habits.filter { $0.timing == .morning && !$0.isAutomatic } : []
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             SectionTitle("Gewohnheiten", subtitle: "Hake ab, was du heute Abend erledigt hast")
             if evening.isEmpty && morning.isEmpty {
                 Text("Keine Gewohnheit aktiv. Wähle welche in den Einstellungen oder leg eine eigene Routine an.")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
-                Button("Neue Routine …") {
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Neue Routine") {
                     app.sheet = .routineEditor(nil)
                 }
-                .font(.subheadline.weight(.semibold))
-                .tint(Palette.moon)
+                .serenaSecondaryAction()
             }
             if !morning.isEmpty {
                 Text("Heute Morgen")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                 ForEach(morning) { habit in
                     row(habit, now: now, clock: clock)
                 }
@@ -329,15 +360,16 @@ struct TonightHabitsCard: View {
                 if !morning.isEmpty {
                     Text("Heute Abend")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                 }
                 ForEach(evening) { habit in
                     row(habit, now: now, clock: clock)
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .serenaCard()
-        .sensoryFeedback(.success, trigger: ticks)
+        .sensoryFeedback(.selection, trigger: ticks)
     }
 
     @ViewBuilder
@@ -345,47 +377,51 @@ struct TonightHabitsCard: View {
         let wakeDay = HabitCatalog.wakeDay(for: habit, doneAt: now, clock: clock)
         let done = checks.contains { $0.habit == habit.id && $0.wakeDay == wakeDay }
         if habit.isAutomatic {
-            HStack(spacing: 12) {
+            HStack(spacing: Spacing.item) {
                 Image(systemName: habit.symbol)
-                    .foregroundStyle(Palette.moon)
+                    .foregroundStyle(Palette.accent)
                     .frame(width: 28)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(habit.title)
                         .font(.subheadline)
+                        .foregroundStyle(Palette.textPrimary)
                     Text("Serena hakt das von selbst ab")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: Spacing.tight)
                 Image(systemName: "sparkles")
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 4)
+            .frame(minHeight: Spacing.touch)
             .accessibilityElement(children: .combine)
         } else {
             Button {
                 app.store.toggle(habit: habit.id, wakeDay: wakeDay, at: now)
                 if !done { ticks += 1 }
             } label: {
-                HStack(spacing: 12) {
+                HStack(spacing: Spacing.item) {
                     Image(systemName: habit.symbol)
-                        .foregroundStyle(done ? Palette.good : Palette.moon)
+                        .foregroundStyle(done ? Palette.successText : Palette.accent)
                         .frame(width: 28)
                         .accessibilityHidden(true)
                     Text(habit.title)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink)
-                        .strikethrough(done, color: Palette.inkSoft)
-                    Spacer(minLength: 8)
+                        .foregroundStyle(Palette.textPrimary)
+                        .strikethrough(done, color: Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: Spacing.tight)
                     Image(systemName: done ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(done ? Palette.good : Palette.inkSoft)
+                        .foregroundStyle(done ? Palette.successText : Palette.controlBorder)
                         .contentTransition(.symbolEffect(.replace))
                         .accessibilityHidden(true)
                 }
                 .padding(.vertical, 4)
+                .frame(minHeight: Spacing.touch)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -399,48 +435,57 @@ struct TonightHabitsCard: View {
 
 /// Today's day of the running program: "Tag 4 von 14 · Licht aus 23:00" and its tasks.
 struct TonightProgramCard: View {
+    var now: Date = Date()
     @Environment(AppModel.self) private var app
     @Query(filter: #Predicate<Program> { $0.deletedAt == nil }) private var programs: [Program]
 
     var body: some View {
         let clock = app.analysis.clock
-        let today = clock.day(Date())
+        let today = clock.day(now)
         if let pair = running(today: today, clock: clock), let number = pair.1.dayNumber(on: today, clock: clock) {
             let record = pair.0
             let program = pair.1
             let content = program.programDay(number)
             let tasks = program.tasks(day: number)
             let done = record.doneTasks
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: Spacing.item) {
+                HStack(alignment: .center) {
                     CaptionLabel(title: "Programm", symbol: program.displaySymbol)
                     Spacer()
-                    Button("Ansehen") {
-                        app.tab = .library
+                    Button {
+                        app.show(.library)
+                    } label: {
+                        Text("Ansehen")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Palette.accent)
+                            .frame(minWidth: Spacing.touch, minHeight: Spacing.touch)
+                            .contentShape(.rect)
                     }
-                    .font(.footnote.weight(.semibold))
-                    .tint(Palette.moon)
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Öffnet das Programm unter „Routine“.")
                 }
                 // Both words stay whole at the accessibility sizes; they shrink a little instead.
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 Text(program.title)
                     .font(.headline)
+                    .foregroundStyle(Palette.textPrimary)
                 Text(subtitle(program, number: number, content: content))
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .monospacedDigit()
                 ProgressView(value: program.dayProgress(on: today, clock: clock))
-                    .tint(Palette.moon)
+                    .tint(Palette.accent)
                     .accessibilityLabel("Fortschritt")
                 if let content, !content.title.isEmpty {
                     Text(content.title)
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.textPrimary)
                 }
                 if let content, !content.instructions.isEmpty {
                     Text(content.instructions)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(tasks) { task in
@@ -450,21 +495,23 @@ struct TonightProgramCard: View {
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(isDone ? Palette.good : Palette.inkSoft)
+                                .foregroundStyle(isDone ? Palette.successText : Palette.controlBorder)
                                 .accessibilityHidden(true)
                             Text(task.title)
                                 .font(.subheadline)
-                                .foregroundStyle(Palette.ink)
-                                .strikethrough(isDone, color: Palette.inkSoft)
+                                .foregroundStyle(Palette.textPrimary)
+                                .strikethrough(isDone, color: Palette.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
+                        .frame(minHeight: Spacing.touch)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityValue(isDone ? "Erledigt" : "Offen")
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .serenaCard()
             .sensoryFeedback(.selection, trigger: done.count)
         }
@@ -522,25 +569,25 @@ struct TonightHealthCard: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            CaptionLabel(title: "Apple Health", symbol: "heart.fill", color: Palette.heart)
+        VStack(alignment: .leading, spacing: Spacing.item) {
+            CaptionLabel(title: "Apple Health", symbol: "heart", color: Palette.heart)
             Text("Verbinde Apple Health")
                 .font(.headline)
-            Text("Serena liest deine Nächte, Schlafphasen, Herzfrequenz und HRV aus Health und wertet sie auf deinem iPhone aus.")
+                .foregroundStyle(Palette.textPrimary)
+            Text("Serena liest deine Nächte, Herzfrequenz und HRV aus Apple Health und wertet sie auf diesem iPhone aus. Nichts davon geht in iCloud.")
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 app.sheet = .connectHealth
             } label: {
-                Text("Verbinden …")
+                Text("Verbinden")
                     .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .tint(Palette.moon)
-            .foregroundStyle(Color.black.opacity(0.85))
+            .serenaSecondaryAction()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .serenaCard()
     }
 }

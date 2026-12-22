@@ -15,14 +15,14 @@ struct TrendDetailView: View {
             ScrollView {
                 if let end = wakeDay ?? app.analysis.latest?.wakeDay {
                     SleepTrendDetailContent(metric: metric, end: end, range: $range, selection: $selection)
-                        .padding(16)
+                        .padding(Spacing.page)
                 } else {
                     ContentUnavailableView("Noch keine Nächte", systemImage: metric.symbol,
                                            description: Text("Sobald Serena Nächte hat, siehst du hier den Verlauf."))
                         .padding(.top, 60)
                 }
             }
-            .background(SerenaBackground())
+            .sleepBackground()
             .navigationTitle(metric.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -93,19 +93,23 @@ private struct SleepTrendDetailContent: View {
     @Binding var range: SleepTrendRange
     @Binding var selection: Date?
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Bars for amounts, a line for rates and clock times.
     private var usesBars: Bool {
         switch metric {
         case .sleepScore, .timeAsleep, .rem, .deep, .latency, .sleepBank: true
-        case .heartRateDip, .bedtime, .wakeTime, .efficiency, .sleepingHeartRate, .hrv, .respiratoryRate, .recovery: false
+        case .heartRateDip, .bedtime, .wakeTime, .efficiency, .sleepingHeartRate, .hrv, .respiratoryRate: false
         }
     }
 
     var body: some View {
         let clock = app.analysis.clock
         let data = SleepTrendData(metric: metric, end: end, range: range, store: app.analysis)
-        VStack(alignment: .leading, spacing: 16) {
+        let legend = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 14))
+        VStack(alignment: .leading, spacing: Spacing.section) {
             Picker("Zeitraum", selection: $range) {
                 ForEach(SleepTrendRange.allCases) { item in
                     Text(item.title).tag(item)
@@ -118,18 +122,18 @@ private struct SleepTrendDetailContent: View {
                 if data.values.isEmpty {
                     Text("In diesem Zeitraum gibt es keine Werte.")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .frame(maxWidth: .infinity, minHeight: 160)
                 } else {
                     SleepTrendChart(metric: metric, values: data.values, rolling: data.rolling, band: data.band,
                                     usesBars: usesBars, range: range, clock: clock, selection: $selection)
                         .frame(height: 220)
-                    HStack(spacing: 14) {
+                    legend {
                         if data.band != nil {
                             SleepLegendItem(title: "Typischer Bereich", color: Palette.metric(metric).opacity(0.35))
                         }
                         if !data.rolling.isEmpty {
-                            SleepLegendItem(title: "Schnitt aus \(range.rollingWindow) Nächten", color: Palette.ink.opacity(0.65))
+                            SleepLegendItem(title: "Durchschnitt aus \(range.rollingWindow) Nächten", color: Palette.textSecondary)
                         }
                     }
                 }
@@ -158,19 +162,19 @@ private struct SleepTrendDetailContent: View {
             if let chosen {
                 Text(SleepDates.long(chosen.day, clock: clock))
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                 Text(metric.text(chosen.value))
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.title.weight(.bold))
                     .monospacedDigit()
-                    .foregroundStyle(Palette.metric(metric))
+                    .foregroundStyle(Palette.textPrimary)
             } else {
                 Text("Durchschnitt · \(range.title)")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                 Text(data.average.map { metric.text($0) } ?? "–")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.title.weight(.bold))
                     .monospacedDigit()
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -190,6 +194,7 @@ private struct SleepTrendSummaryCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Zusammenfassung")
                 .font(.headline)
+                .foregroundStyle(Palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             SleepSummaryRow(title: "Durchschnitt", value: data.average.map { metric.text($0) } ?? "–",
                             detail: SleepText.nights(data.values.count))
@@ -210,8 +215,8 @@ private struct SleepTrendSummaryCard: View {
     }
 
     private func changeColor(_ change: Double) -> Color {
-        guard let higher = metric.higherIsBetter, abs(change) >= 0.5 else { return Palette.ink }
-        return (change > 0) == higher ? Palette.good : Palette.awake
+        guard let higher = metric.higherIsBetter, abs(change) >= 0.5 else { return Palette.textPrimary }
+        return (change > 0) == higher ? Palette.successText : Palette.warningText
     }
 }
 
@@ -219,22 +224,23 @@ private struct SleepSummaryRow: View {
     let title: String
     let value: String
     let detail: String?
-    var color: Color = Palette.ink
+    var color: Color = Palette.textPrimary
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline)
+                    .foregroundStyle(Palette.textPrimary)
                 if let detail {
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                 }
             }
             Spacer()
             Text(value)
-                .font(.system(.body, design: .rounded).weight(.bold))
+                .font(.body.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(color)
         }
@@ -256,18 +262,19 @@ private struct SleepTrendStatusCard: View {
                     .font(.headline)
                 Spacer()
                 Text(card.valueText)
-                    .font(.system(.headline, design: .rounded))
+                    .font(.headline)
                     .monospacedDigit()
             }
+            .foregroundStyle(Palette.textPrimary)
             StatusLabel(status: card.status, tone: card.tone)
             if let bandText = card.bandText {
                 Text(bandText)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
             }
             Text(explanation)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .serenaCard()
@@ -305,7 +312,6 @@ private struct SleepRecordsCard: View {
         case .sleepScore: .bestScore
         case .timeAsleep: .longestSleep
         case .hrv: .highestHRV
-        case .recovery: .bestRecovery
         case .efficiency: .bestEfficiency
         case .rem, .deep, .heartRateDip, .sleepBank, .bedtime, .wakeTime, .latency, .sleepingHeartRate, .respiratoryRate: nil
         }
@@ -324,23 +330,26 @@ private struct SleepRecordsCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Deine Bestwerte")
                     .font(.headline)
+                    .foregroundStyle(Palette.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 ForEach(records) { record in
                     HStack(alignment: .firstTextBaseline) {
                         Image(systemName: record.kind == matchingKind ? "trophy.fill" : "trophy")
-                            .foregroundStyle(record.kind == matchingKind ? Palette.temperature : Palette.inkSoft)
+                            .foregroundStyle(record.kind == matchingKind ? Palette.accent : Palette.textSecondary)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(record.kind.title)
                                 .font(.subheadline)
+                                .foregroundStyle(Palette.textPrimary)
                             Text(SleepDates.short(record.wakeDay, clock: clock))
                                 .font(.caption)
-                                .foregroundStyle(Palette.inkSoft)
+                                .foregroundStyle(Palette.textSecondary)
                         }
                         Spacer()
                         Text(record.kind.metric.formatted(record.value))
-                            .font(.system(.body, design: .rounded).weight(.bold))
+                            .font(.body.weight(.bold))
                             .monospacedDigit()
+                            .foregroundStyle(Palette.textPrimary)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -360,6 +369,7 @@ private struct SleepTrendMeaningCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Was das bedeutet")
                 .font(.headline)
+                .foregroundStyle(Palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             SleepMeaningBlock(title: "Was es ist", text: text.what, symbol: "info.circle")
             SleepMeaningBlock(title: "Warum es zählt", text: text.why, symbol: "heart.text.square")
@@ -377,15 +387,16 @@ private struct SleepMeaningBlock: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol)
-                .foregroundStyle(Palette.moon)
+                .foregroundStyle(Palette.accent)
                 .frame(width: 22)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.textPrimary)
                 Text(text)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -407,7 +418,7 @@ enum SleepTrendExplainer {
             return Copy(
                 what: "Dein Schlafwert fasst die Nacht in einer Zahl von 0 bis 100 zusammen: Dauer, Ruhe, Zeitpunkt, Tief- und REM-Schlaf und wie schnell du eingeschlafen bist.",
                 why: "Einzelne Nächte schwanken. Aussagekräftig ist, wohin sich der Wert über Wochen bewegt.",
-                how: "Am meisten zählt genug Schlaf für deinen Bedarf. Danach helfen feste Zeiten und ruhige Nächte.")
+                how: "Am meisten zählt genug Schlaf für deinen Bedarf. Danach helfen regelmäßige Zeiten – auch beim Aufstehen – und ruhige Nächte.")
         case .timeAsleep:
             return Copy(
                 what: "Die Zeit, die du wirklich geschlafen hast – ohne die Wachphasen im Bett.",
@@ -432,7 +443,7 @@ enum SleepTrendExplainer {
             return Copy(
                 what: "Dein Schlafkonto der letzten 14 Nächte: wie viel Schlaf dir gegenüber deinem Bedarf fehlt oder wie viel du darüber liegst. Neuere Nächte zählen mehr.",
                 why: "Schlafschuld zeigt sich in Konzentration und Stimmung, auch wenn du dich an sie gewöhnt hast.",
-                how: "Zahl die Schlafschuld über einige Nächte zurück – jeweils etwas früher ins Bett statt einmal lange ausschlafen.")
+                how: "Gleich dein Schlafkonto über einige Nächte aus – jeweils etwas früher ins Bett statt einmal lange ausschlafen.")
         case .bedtime:
             return Copy(
                 what: "Wann du ins Bett gehst – laut Apple Health oder deinem Tagebuch.",
@@ -446,7 +457,7 @@ enum SleepTrendExplainer {
         case .latency:
             return Copy(
                 what: "Wie lange du von „Licht aus“ bis zum Einschlafen brauchst. Serena misst das, wenn du auf „Ins Bett“ tippst.",
-                why: "5 bis 20 Minuten sind ideal. Sehr schnelles Einschlafen spricht oft für Schlafmangel, langes Wachliegen für einen unruhigen Kopf oder eine zu frühe Bettzeit.",
+                why: "5 bis 20 Minuten sind ein ruhiger Bereich. Sehr schnelles Einschlafen kann ein Hinweis auf Müdigkeit sein, langes Wachliegen auf einen unruhigen Kopf oder eine zu frühe Bettzeit.",
                 how: "Eine ruhige Abendroutine und gedimmtes Licht in der letzten Stunde helfen. Liegst du lange wach, steh kurz auf.")
         case .efficiency:
             return Copy(
@@ -461,18 +472,13 @@ enum SleepTrendExplainer {
         case .hrv:
             return Copy(
                 what: "Die Herzfrequenzvariabilität: wie fein dein Herzschlag von Schlag zu Schlag schwankt, gemessen in der Nacht.",
-                why: "Höhere Werte als sonst sprechen für gute Erholung. Vergleiche sie nur mit deinen eigenen Werten – die HRV ist von Mensch zu Mensch sehr verschieden.",
+                why: "Höhere Werte als sonst sprechen meist für eine ruhige, erholsame Nacht. Vergleiche sie nur mit deinen eigenen Werten – die HRV ist von Mensch zu Mensch sehr verschieden.",
                 how: "Genug Schlaf, regelmäßige Bewegung, wenig Alkohol und Pausen nach harten Trainingstagen.")
         case .respiratoryRate:
             return Copy(
                 what: "Wie viele Atemzüge du im Schlaf pro Minute machst.",
                 why: "Sie bleibt meist sehr gleichmäßig. Ein deutlicher Anstieg kann mit Belastung oder einer beginnenden Erkrankung zusammenhängen.",
                 how: "Hier geht es ums Beobachten. Bleibt der Wert länger auffällig, sprich mit deiner Ärztin oder deinem Arzt.")
-        case .recovery:
-            return Copy(
-                what: "Deine Erholung am Morgen: HRV, Schlafpuls, Atmung, Temperatur und Schlaf im Vergleich zu deinem eigenen Normalbereich.",
-                why: "Sie zeigt, wie viel Belastung dein Körper heute gut verträgt.",
-                how: "An Tagen mit niedriger Erholung lieber locker bewegen und früh schlafen gehen.")
         }
     }
 }

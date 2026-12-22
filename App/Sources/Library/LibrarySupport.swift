@@ -1,19 +1,19 @@
 import SwiftUI
 import SerenaCore
 
-/// What the Library's chips filter by.
+/// What the Routine tab's chips filter by.
 enum LibraryFilter: String, CaseIterable, Identifiable {
-    case all, programs, guides, sounds, routines, learn
+    case all, routines, programs, guides, sounds, learn
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .all: "Alle"
+        case .routines: "Routinen"
         case .programs: "Programme"
         case .guides: "Anleitungen"
         case .sounds: "Klänge"
-        case .routines: "Routinen"
         case .learn: "Wissen"
         }
     }
@@ -21,53 +21,80 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .all: "square.grid.2x2"
+        case .routines: "checklist"
         case .programs: "calendar"
         case .guides: "headphones"
         case .sounds: "waveform"
-        case .routines: "checklist"
         case .learn: "book"
         }
     }
 }
 
-/// Screens pushed inside the Library tab.
+/// Screens pushed inside the Routine tab.
 enum LibraryRoute: Hashable {
     case program(String)
     case article(String)
 }
 
-/// The filter chips under the title.
+/// The filter chips above the sections. Each chip is at least 44 pt tall to tap.
 struct LibraryFilterChips: View {
     @Binding var selection: LibraryFilter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: Spacing.tight) {
                 ForEach(LibraryFilter.allCases) { filter in
                     Button {
-                        withAnimation(.snappy) { selection = filter }
+                        if reduceMotion {
+                            selection = filter
+                        } else {
+                            withAnimation(.snappy(duration: Motion.standard)) { selection = filter }
+                        }
                     } label: {
-                        Label(filter.title, systemImage: filter.symbol)
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(selection == filter ? Palette.moon : Palette.card, in: .capsule)
-                            .foregroundStyle(selection == filter ? Color.black.opacity(0.85) : Palette.ink)
+                        LibraryChipLabel(title: filter.title, symbol: filter.symbol, isSelected: selection == filter)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selection == filter ? .isSelected : [])
                 }
             }
-            .padding(.vertical, 2)
         }
         .sensoryFeedback(.selection, trigger: selection)
     }
 }
 
-/// A rounded tile with an SF Symbol (rows and cards).
+/// A capsule chip (filters, timer choices): the action colour when selected, a quiet outline otherwise.
+/// The capsule stays compact; the tap area around it is 44 pt tall.
+struct LibraryChipLabel: View {
+    let title: String
+    var symbol: String?
+    let isSelected: Bool
+
+    var body: some View {
+        Group {
+            if let symbol {
+                Label(title, systemImage: symbol)
+            } else {
+                Text(title)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 14)
+        .padding(.vertical, Spacing.tight)
+        .foregroundStyle(isSelected ? Palette.actionForeground : Palette.textPrimary)
+        .background(isSelected ? Palette.actionFill : Palette.surface, in: .capsule)
+        .overlay {
+            Capsule().strokeBorder(isSelected ? Color.clear : Palette.divider, lineWidth: 1)
+        }
+        .frame(minHeight: Spacing.touch)
+        .contentShape(.rect)
+    }
+}
+
+/// A rounded tile with an SF Symbol (rows and cards). Decorative: the row next to it says what it is.
 struct LibrarySymbolTile: View {
     let symbol: String
-    var tint: Color = Palette.moon
+    var tint: Color = Palette.accent
     var size: CGFloat = 44
 
     var body: some View {
@@ -75,39 +102,41 @@ struct LibrarySymbolTile: View {
             .font(.system(size: size * 0.42, weight: .semibold))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(tint.opacity(0.16), in: .rect(cornerRadius: size * 0.3, style: .continuous))
+            .background(tint.opacity(0.14), in: .rect(cornerRadius: size * 0.3, style: .continuous))
             .accessibilityHidden(true)
     }
 }
 
-/// A row in a Library card: tile, title, subtitle and something on the right.
+/// A row in a Routine-tab card: tile, title, subtitle and something on the right.
 struct LibraryRow<Trailing: View>: View {
     let symbol: String
-    var tint: Color = Palette.moon
+    var tint: Color = Palette.accent
     let title: String
     var subtitle: String?
     @ViewBuilder var trailing: Trailing
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.item) {
             LibrarySymbolTile(symbol: symbol, tint: tint, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
                     .multilineTextAlignment(.leading)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .multilineTextAlignment(.leading)
-                        .lineLimit(2)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: Spacing.tight)
             trailing
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Spacing.tight)
+        .frame(minHeight: Spacing.touch)
         .contentShape(.rect)
     }
 }
@@ -117,22 +146,23 @@ struct LibraryChevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(Palette.inkSoft)
+            .foregroundStyle(Palette.textSecondary)
             .accessibilityHidden(true)
     }
 }
 
-/// A short status chip ("Läuft · Tag 4").
+/// A short status chip ("Tag 4 von 14"). `tint` must be a text colour (accent, textSecondary, successText…).
 struct LibraryBadge: View {
     let text: String
-    var tint: Color = Palette.moon
+    var tint: Color = Palette.accent
 
     var body: some View {
         Text(text)
             .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8)
+            .monospacedDigit()
+            .padding(.horizontal, Spacing.tight)
             .padding(.vertical, 4)
-            .background(tint.opacity(0.18), in: .capsule)
+            .background(Palette.subtleSurface, in: .capsule)
             .foregroundStyle(tint)
     }
 }
@@ -148,9 +178,8 @@ enum LibrarySearch {
 }
 
 extension View {
-    /// The Library's section spacing.
+    /// A section of the Routine tab: full width, leading.
     func librarySection() -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 6)
     }
 }

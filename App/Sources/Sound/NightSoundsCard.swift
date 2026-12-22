@@ -13,6 +13,7 @@ struct NightSoundsCard: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query private var recordings: [NightRecording]
     @State private var clipPlayer = NightClipPlayer()
     @State private var kind: NightSoundKind? = nil
@@ -37,19 +38,19 @@ struct NightSoundsCard: View {
 
     private func content(recording: NightRecording, report: NightSoundReport) -> some View {
         let clips = availableClips(recording)
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: Spacing.item + 2) {
             HStack(alignment: .firstTextBaseline) {
                 CaptionLabel(title: "Nachtgeräusche", symbol: "waveform")
                 Spacer()
                 Text("\(SerenaFormat.clock(report.start, clock: .current))–\(SerenaFormat.clock(report.end, clock: .current))")
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .monospacedDigit()
             }
             header(report)
             Text(report.summaryText)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             NightSoundsChart(report: report)
             NightSoundsLegend()
@@ -61,17 +62,24 @@ struct NightSoundsCard: View {
     }
 
     private func header(_ report: NightSoundReport) -> some View {
-        HStack(spacing: 16) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.item))
+            : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
             ZStack {
                 ScoreRing(progress: Double(report.snoreScore) / 100, color: Palette.breath, lineWidth: 8)
                 VStack(spacing: 0) {
                     Text("\(report.snoreScore)")
-                        .font(.system(.title3, design: .rounded).weight(.bold))
+                        .font(.title3.weight(.bold))
                         .monospacedDigit()
+                        .minimumScaleFactor(0.6)
                     Text("von 100")
                         .font(.caption2)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
+                        .minimumScaleFactor(0.6)
                 }
+                .lineLimit(1)
+                .padding(10)
             }
             .frame(width: 74, height: 74)
             .accessibilityElement(children: .ignore)
@@ -83,10 +91,13 @@ struct NightSoundsCard: View {
                 ValueText(value: SerenaFormat.duration(report.snoreMinutes), size: 24)
                 Text(snoreDetail(report))
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.textSecondary)
             }
             .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
+            if !dynamicTypeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+            }
         }
     }
 
@@ -106,10 +117,10 @@ struct NightSoundsCard: View {
         if kinds.isEmpty {
             Label("Keine Geräusche gefunden – eine ruhige Nacht.", systemImage: "moon.zzz")
                 .font(.subheadline)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: Spacing.tight) {
                     NightSoundsChip(title: "Alle", count: nil, isSelected: kind == nil) { kind = nil }
                     ForEach(kinds, id: \.self) { item in
                         NightSoundsChip(title: item.title, count: report.count(item), isSelected: kind == item) {
@@ -128,14 +139,20 @@ struct NightSoundsCard: View {
                                        onPlay: { playClip(event.id) },
                                        onStar: { toggleStar(event.id, in: recording) })
                     if event.id != shown.last?.id {
-                        Divider().overlay(Palette.hairline)
+                        Divider().overlay(Palette.divider)
                     }
                 }
             }
             if listed.count > shown.count {
-                Button("Alle \(listed.count) anzeigen") { showsAll = true }
-                    .font(.subheadline.weight(.medium))
-                    .tint(Palette.moon)
+                Button {
+                    showsAll = true
+                } label: {
+                    Text("Alle \(listed.count) anzeigen")
+                        .font(.subheadline.weight(.medium))
+                        .frame(minHeight: Spacing.touch)
+                        .contentShape(.rect)
+                }
+                .tint(Palette.accent)
             }
         }
     }
@@ -154,23 +171,29 @@ struct NightSoundsCard: View {
     // MARK: Privacy
 
     private func footer(hasClips: Bool, recording: NightRecording) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.tight) {
             Label("Nur auf diesem iPhone", systemImage: "lock.fill")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Palette.moon)
+                .foregroundStyle(Palette.accent)
             Text(retentionText)
                 .font(.caption)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if hasClips {
-                Button("Aufnahmen dieser Nacht löschen", role: .destructive) { confirmDelete = true }
-                    .font(.footnote)
-                    .confirmationDialog("Aufnahmen löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                        Button("Löschen", role: .destructive) { deleteClips(of: recording) }
-                        Button("Abbrechen", role: .cancel) {}
-                    } message: {
-                        Text("Die kurzen Aufnahmen dieser Nacht werden gelöscht. Die Auswertung bleibt.")
-                    }
+                Button(role: .destructive) {
+                    confirmDelete = true
+                } label: {
+                    Text("Aufnahmen dieser Nacht löschen")
+                        .font(.footnote)
+                        .frame(minHeight: Spacing.touch)
+                        .contentShape(.rect)
+                }
+                .confirmationDialog("Aufnahmen löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("Löschen", role: .destructive) { deleteClips(of: recording) }
+                    Button("Abbrechen", role: .cancel) {}
+                } message: {
+                    Text("Die kurzen Aufnahmen dieser Nacht werden gelöscht. Die Auswertung bleibt.")
+                }
             }
         }
         .padding(.top, 2)
@@ -247,7 +270,7 @@ struct NightSoundsChart: View {
                               xEnd: .value("Ende", bin.end),
                               yStart: .value("Null", 0.0),
                               yEnd: .value("Schnarchen", bin.snoreShare * 100))
-                    .foregroundStyle(Palette.breath.gradient)
+                    .foregroundStyle(Palette.breath)
                     .cornerRadius(2)
             }
             ForEach(markers) { event in
@@ -292,7 +315,7 @@ struct NightSoundsLegend: View {
         case .coughing: Palette.awake
         case .talking: Palette.oxygen
         case .loudNoise: Palette.temperature
-        case .other: Palette.inkSoft
+        case .other: Palette.textSecondary
         }
     }
 
@@ -306,7 +329,7 @@ struct NightSoundsLegend: View {
             }
         }
         .font(.caption2)
-        .foregroundStyle(Palette.inkSoft)
+        .foregroundStyle(Palette.textSecondary)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .accessibilityHidden(true)
@@ -327,14 +350,16 @@ struct NightSoundsChip: View {
                 if let count {
                     Text("\(count)")
                         .monospacedDigit()
-                        .foregroundStyle(isSelected ? Color.black.opacity(0.6) : Palette.inkSoft)
+                        .foregroundStyle(isSelected ? Palette.actionForeground : Palette.textSecondary)
                 }
             }
             .font(.footnote.weight(.semibold))
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Spacing.item)
             .padding(.vertical, 7)
-            .background(isSelected ? Palette.moon : Palette.cardRaised, in: .capsule)
-            .foregroundStyle(isSelected ? Color.black.opacity(0.85) : Palette.ink)
+            .background(isSelected ? Palette.actionFill : Palette.surfaceRaised, in: .capsule)
+            .foregroundStyle(isSelected ? Palette.actionForeground : Palette.textPrimary)
+            .frame(minHeight: Spacing.touch)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -363,30 +388,32 @@ struct NightSoundEventRow: View {
                     .font(.subheadline.weight(.medium))
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .monospacedDigit()
             }
             .accessibilityElement(children: .combine)
-            Spacer(minLength: 8)
+            Spacer(minLength: Spacing.tight)
             if hasClip {
                 Button(action: onStar) {
                     Image(systemName: isStarred ? "star.fill" : "star")
-                        .foregroundStyle(isStarred ? Palette.temperature : Palette.inkSoft)
-                        .frame(width: 36, height: 36)
+                        .foregroundStyle(isStarred ? Palette.accent : Palette.textSecondary)
+                        .frame(width: Spacing.touch, height: Spacing.touch)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isStarred ? "Aufnahme nicht mehr behalten" : "Aufnahme behalten")
                 Button(action: onPlay) {
                     Image(systemName: isPlaying ? "stop.circle.fill" : "play.circle.fill")
                         .font(.title2)
-                        .foregroundStyle(Palette.moon)
-                        .frame(width: 36, height: 36)
+                        .foregroundStyle(Palette.accent)
+                        .frame(width: Spacing.touch, height: Spacing.touch)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isPlaying ? "Wiedergabe stoppen" : "Aufnahme anhören")
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 4)
     }
 
     private var title: String {

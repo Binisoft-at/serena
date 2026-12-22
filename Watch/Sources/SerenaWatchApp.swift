@@ -42,7 +42,7 @@ struct WatchRootView: View {
         NavigationStack(path: $model.path) {
             WatchHomeView()
         }
-        .tint(Palette.moon)
+        .tint(Palette.accent)
         .fullScreenCover(isPresented: $alarm.isRingScreenShown) {
             WatchRingView()
                 .environment(model)

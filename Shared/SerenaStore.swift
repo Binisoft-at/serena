@@ -21,13 +21,31 @@ struct SerenaStore {
         return (try? context.fetch(descriptor)) ?? []
     }
 
-    /// The diary as Core values, copies of one night merged.
+    /// The diary as Core values: one night per wake day by the diary rule (`NightFlow.nights`) – a nap is no
+    /// night, separate sleeps of one wake day add up, copies of one night merge. Newest wake day first. The
+    /// same nights the analysis, the CSV export and Thalia see.
     func logs() -> [NightLog] {
-        Array(NightFlow.byWakeDay(nights().map(\.log)).values).sorted { $0.wakeDay > $1.wakeDay }
+        Array(NightFlow.nights(nights().map(\.log), clock: clock).values).sorted { $0.wakeDay > $1.wakeDay }
     }
 
+    /// The newest record of a wake day as it is stored (one of maybe several: a nap, a second device's copy).
+    /// The diary's night of that day: `diaryNight(wakeDay:)`; where an edit goes: `diaryRecord(wakeDay:)`.
     func night(wakeDay: String) -> Night? {
         nights().first { $0.wakeDay == wakeDay }
+    }
+
+    /// The diary night of a wake day: all its records by the one rule (`NightFlow.night(of:)`). It carries the
+    /// id of the record that holds the night's times. nil when the day has no record.
+    func diaryNight(wakeDay: String) -> NightLog? {
+        NightFlow.night(of: nights().filter { $0.wakeDay == wakeDay }.map(\.log), clock: clock)
+    }
+
+    /// The record an edit of that night goes into: the one that holds its times (not a nap or a rating-only
+    /// record of the same day), else the newest record of the day. nil when the day has no record.
+    func diaryRecord(wakeDay: String) -> Night? {
+        let records = nights().filter { $0.wakeDay == wakeDay }
+        guard let diary = NightFlow.night(of: records.map(\.log), clock: clock) else { return records.first }
+        return records.first { $0.uuid == diary.id } ?? records.first
     }
 
     func night(id: UUID) -> Night? {
@@ -125,43 +143,114 @@ struct SerenaStore {
     }
 
     // MARK: Editing
+    //
+    // Every edit of a night goes into `diaryRecord(wakeDay:)`, so it lands in the record that holds the night's
+    // times. Nothing here ever takes a time from Apple Health: those stay on this device (no iCloud, no Thalia).
+    // A failed save keeps the change in the context (no rollback: that would drop unrelated pending edits) and
+    // returns false; the caller keeps its input and offers to save again, which finds the same record.
+    //
+    // The sheets show the diary night, merged from every record of the wake day (`NightFlow.night(of:)`: each
+    // field from the newest copy that has it). So the rating, energy, tags and note go into the day's other
+    // records too (`mirrorCheckIn`): otherwise a cleared note, tag or rating would come back from an older copy.
+    // Their times and `modifiedAt` stay.
 
-    /// Saves a night edited as a Core value (check-in, editor, import). Creates the record if needed.
+    /// Saves a night edited as a Core value (the night editor). Writes into the record with the night's id, else
+    /// into the day's diary record, else a new one. nil when saving failed.
+    ///
+    /// The edited night is the whole diary night of the day, so that record then holds it alone: the day's
+    /// other records that ended (a copy from another device, a separate earlier sleep) lose their times and keep
+    /// their rating, tags and note – otherwise a sleep cut off in the editor would come back as a part of the
+    /// night. A nap keeps its times (they never count for the night), a night still open is never touched.
     @discardableResult
-    func save(_ log: NightLog, importKey: String? = nil) -> Night {
-        let record = night(id: log.id) ?? night(wakeDay: log.wakeDay) ?? {
-            let created = Night(wakeDay: log.wakeDay, origin: log.origin)
-            context.insert(created)
-            return created
-        }()
+    func save(_ log: NightLog, importKey: String? = nil) -> Night? {
+        let byID = night(id: log.id).flatMap { $0.deletedAt == nil ? $0 : nil }
+        let record = byID ?? diaryRecord(wakeDay: log.wakeDay) ?? insertNight(wakeDay: log.wakeDay, origin: log.origin)
         record.apply(log)
         if let importKey { record.importKey = importKey }
-        save("Saved night \(log.wakeDay)")
-        return record
+        for other in otherRecords(wakeDay: record.wakeDay, besides: record) where hasEnded(other) && !isNap(other) {
+            other.inBedAt = nil
+            other.asleepAt = nil
+            other.wokeAt = nil
+            other.outOfBedAt = nil
+            other.awakeMinutes = nil
+            other.parts = []
+        }
+        mirrorCheckIn(from: record, quality: true, energy: true, note: true)
+        return save("Saved night \(log.wakeDay)") ? record : nil
     }
 
-    /// The morning check-in: quality, energy, tags and note for a night.
-    func checkIn(wakeDay: String, quality: Int?, energy: Int?, tags: [String], note: String? = nil) {
-        let record = night(wakeDay: wakeDay) ?? {
-            let created = Night(wakeDay: wakeDay, origin: .manual)
-            context.insert(created)
-            return created
-        }()
+    /// The morning check-in: quality, energy, tags and note for a night. nil quality or energy keeps the value,
+    /// 0 clears it; the tags replace the night's tags; a nil note keeps it. Creates a record without times only
+    /// when the wake day has none. False when saving failed.
+    @discardableResult
+    func checkIn(wakeDay: String, quality: Int?, energy: Int?, tags: [String], note: String? = nil) -> Bool {
+        let record = diaryRecord(wakeDay: wakeDay) ?? insertNight(wakeDay: wakeDay, origin: .manual)
         if let quality { record.quality = max(0, min(5, quality)) }
         if let energy { record.energy = max(0, min(5, energy)) }
         record.tags = tags
         if let note { record.note = note }
         record.modifiedAt = Date()
-        save("Check-in \(wakeDay)")
+        mirrorCheckIn(from: record, quality: quality != nil, energy: energy != nil, note: note != nil)
+        return save("Check-in \(wakeDay)")
     }
 
+    /// A sleep note ("Schlafnotiz"): the note and the tags of a night, its rating and energy stay as they are.
+    /// The tags replace the night's tags; a nil note keeps it. Creates a record without times only when the
+    /// wake day has none. False when saving failed.
+    func saveNote(wakeDay: String, note: String?, tags: [String]) -> Bool {
+        let record = diaryRecord(wakeDay: wakeDay) ?? insertNight(wakeDay: wakeDay, origin: .manual)
+        if let note { record.note = note }
+        record.tags = tags
+        record.modifiedAt = Date()
+        mirrorCheckIn(from: record, quality: false, energy: false, note: note != nil)
+        return save("Sleep note \(wakeDay)")
+    }
+
+    /// Small extras of a night (smart wake, snoring), in the record that holds its times.
     func updateExtras(wakeDay: String, _ change: (inout NightExtras) -> Void) {
-        guard let record = night(wakeDay: wakeDay) else { return }
+        guard let record = diaryRecord(wakeDay: wakeDay) else { return }
         var extras = record.extras
         change(&extras)
         record.extras = extras
         record.modifiedAt = Date()
         save("Night extras \(wakeDay)")
+    }
+
+    /// A new record without times for a wake day (inserted, not saved yet).
+    private func insertNight(wakeDay: String, origin: NightOrigin) -> Night {
+        let created = Night(wakeDay: wakeDay, origin: origin)
+        context.insert(created)
+        return created
+    }
+
+    /// The other records of `record`'s wake day that are not in the trash.
+    private func otherRecords(wakeDay: String, besides record: Night) -> [Night] {
+        nights().filter { $0.wakeDay == wakeDay && $0 !== record }
+    }
+
+    /// Copies the check-in values just written into `record` (always its tags; its rating, energy and note when
+    /// they were set) into the day's other records, so the merged diary night shows what was saved – a cleared
+    /// note, tag or rating included. Their times and `modifiedAt` stay as they are. Not saved yet.
+    private func mirrorCheckIn(from record: Night, quality: Bool, energy: Bool, note: Bool) {
+        for other in otherRecords(wakeDay: record.wakeDay, besides: record) {
+            if quality { other.quality = record.quality }
+            if energy { other.energy = record.energy }
+            other.tags = record.tags
+            if note { other.note = record.note }
+        }
+    }
+
+    /// The record's sleep has ended: it has a wake-up, or its last part has an end.
+    private func hasEnded(_ record: Night) -> Bool {
+        if record.wokeAt != nil { return true }
+        guard let last = record.parts.last else { return false }
+        return last.end > last.start
+    }
+
+    /// A nap: a sleep that ended between 12:00 and 18:00. Its times never count for a night.
+    private func isNap(_ record: Night) -> Bool {
+        guard let end = record.log.sleepEnd else { return false }
+        return clock.wakeDay(forNightEndingAt: end) == nil
     }
 
     func trash(_ records: [Night]) {
@@ -256,13 +345,17 @@ struct SerenaStore {
         if removed > 0 { save("Purged \(removed) old deleted records") }
     }
 
-    /// Saves and tells the app (analysis, widgets, watch, Thalia) that Serena's data changed.
-    func save(_ what: String) {
+    /// Saves and tells the app (analysis, widgets, watch, Thalia) that Serena's data changed. False when saving
+    /// failed (logged); the change stays in the context, so saving again can still keep it.
+    @discardableResult
+    func save(_ what: String) -> Bool {
         do {
             try context.save()
             NotificationCenter.default.post(name: .serenaDataChanged, object: nil)
+            return true
         } catch {
             AppLog.error("\(what) not saved: \(error.localizedDescription)", category: "store")
+            return false
         }
     }
 }

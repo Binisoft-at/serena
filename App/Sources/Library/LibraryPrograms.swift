@@ -85,12 +85,12 @@ enum LibraryPrograms {
         }
     }
 
+    /// A text colour for the status badge (readable on the subtle surface in light and dark).
     static func statusTint(_ item: LibraryProgramItem, on day: String = LibraryPrograms.today) -> Color {
         switch item.status(on: day) {
-        case .notStarted: Palette.inkSoft
-        case .upcoming: Palette.core
-        case .running: Palette.moon
-        case .finished: Palette.good
+        case .notStarted, .upcoming: Palette.textSecondary
+        case .running: Palette.accent
+        case .finished: Palette.successText
         }
     }
 
@@ -178,16 +178,17 @@ struct LibraryTaskRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(isDone ? Palette.good : Palette.inkSoft)
+                    .foregroundStyle(isDone ? Palette.successText : Palette.textSecondary)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.subheadline)
-                    .foregroundStyle(isDone ? Palette.inkSoft : Palette.ink)
-                    .strikethrough(isDone, color: Palette.inkSoft)
+                    .foregroundStyle(isDone ? Palette.textSecondary : Palette.textPrimary)
+                    .strikethrough(isDone, color: Palette.textSecondary)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 4)
+            .frame(minHeight: Spacing.touch)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -198,38 +199,41 @@ struct LibraryTaskRow: View {
     }
 }
 
-/// The running program at the top of the Library: today's day, its tasks and the progress.
+/// The running program at the top of the Routine tab's programs: today's day, its tasks and the progress.
 struct LibraryActiveProgramCard: View {
     let item: LibraryProgramItem
     let onPlayGuide: (SleepGuide) -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(filter: #Predicate<Guide> { $0.deletedAt == nil }, sort: \Guide.sortOrder) private var guideRecords: [Guide]
 
     var body: some View {
         let today = LibraryPrograms.today
         let number = item.program.dayNumber(on: today, clock: .current) ?? 1
         let content = item.program.programDay(number)
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             NavigationLink(value: LibraryRoute.program(item.id)) {
-                HStack(spacing: 12) {
-                    LibrarySymbolTile(symbol: item.program.displaySymbol, tint: Palette.moon, size: 48)
+                HStack(spacing: Spacing.item) {
+                    LibrarySymbolTile(symbol: item.program.displaySymbol, tint: Palette.accent, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.program.title)
                             .font(.headline)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Palette.textPrimary)
                             .multilineTextAlignment(.leading)
                         Text(LibraryPrograms.statusText(item, on: today))
                             .font(.subheadline)
-                            .foregroundStyle(Palette.inkSoft)
-                    }
-                    Spacer(minLength: 8)
-                    ZStack {
-                        ScoreRing(progress: item.program.dayProgress(on: today, clock: .current), lineWidth: 6)
-                        Text("\(number)")
-                            .font(.system(.subheadline, design: .rounded).weight(.bold))
+                            .foregroundStyle(Palette.textSecondary)
                             .monospacedDigit()
                     }
-                    .frame(width: 44, height: 44)
+                    Spacer(minLength: Spacing.tight)
+                    ZStack {
+                        ScoreRing(progress: item.program.dayProgress(on: today, clock: .current), color: Palette.accent,
+                                  lineWidth: 6)
+                        Text("\(number)")
+                            .font(.subheadline.weight(.bold))
+                            .monospacedDigit()
+                    }
+                    .frame(width: Spacing.touch, height: Spacing.touch)
                     .accessibilityHidden(true)
                     LibraryChevron()
                 }
@@ -245,8 +249,8 @@ struct LibraryActiveProgramCard: View {
                     if !content.instructions.isEmpty {
                         Text(content.instructions)
                             .font(.footnote)
-                            .foregroundStyle(Palette.inkSoft)
-                            .lineLimit(3)
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                     }
                 }
                 ForEach(item.program.tasks(day: number)) { task in
@@ -261,8 +265,10 @@ struct LibraryActiveProgramCard: View {
                     } label: {
                         Label("„\(guide.title)“ anhören", systemImage: "play.circle.fill")
                             .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: Spacing.touch)
+                            .contentShape(.rect)
                     }
-                    .tint(Palette.moon)
+                    .tint(Palette.accent)
                 }
             }
         }
@@ -276,19 +282,26 @@ struct LibraryDaySchedule: View {
 
     var body: some View {
         if day.changesSchedule {
-            HStack(spacing: 14) {
-                if let bedtime = day.bedtime {
-                    Label("Licht aus \(SerenaFormat.clock(bedtime))", systemImage: "moon.fill")
-                }
-                if let wake = day.wake {
-                    Label("Aufwachen \(SerenaFormat.clock(wake))", systemImage: "alarm.fill")
-                }
-                if day.bedtime == nil, day.wake == nil, let shift = day.shiftMinutes, shift != 0 {
-                    Label("Zeiten \(SerenaFormat.signedDuration(Double(shift)))", systemImage: "clock.arrow.circlepath")
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { labels }
+                VStack(alignment: .leading, spacing: 4) { labels }
             }
             .font(.footnote.weight(.medium))
-            .foregroundStyle(Palette.core)
+            .monospacedDigit()
+            .foregroundStyle(Palette.textSecondary)
+        }
+    }
+
+    @ViewBuilder
+    private var labels: some View {
+        if let bedtime = day.bedtime {
+            Label("Licht aus \(SerenaFormat.clock(bedtime))", systemImage: "moon.fill")
+        }
+        if let wake = day.wake {
+            Label("Aufwachen \(SerenaFormat.clock(wake))", systemImage: "alarm.fill")
+        }
+        if day.bedtime == nil, day.wake == nil, let shift = day.shiftMinutes, shift != 0 {
+            Label("Zeiten \(SerenaFormat.signedDuration(Double(shift)))", systemImage: "clock.arrow.circlepath")
         }
     }
 }
@@ -299,7 +312,7 @@ struct LibraryProgramRow: View {
 
     var body: some View {
         NavigationLink(value: LibraryRoute.program(item.id)) {
-            LibraryRow(symbol: item.program.displaySymbol, tint: Palette.moon, title: item.program.title,
+            LibraryRow(symbol: item.program.displaySymbol, tint: Palette.accent, title: item.program.title,
                        subtitle: item.program.summary) {
                 VStack(alignment: .trailing, spacing: 6) {
                     LibraryBadge(text: LibraryPrograms.statusText(item), tint: LibraryPrograms.statusTint(item))
@@ -317,6 +330,8 @@ struct LibraryProgramDetailView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(filter: #Predicate<Program> { $0.deletedAt == nil }, sort: \Program.sortOrder) private var records: [Program]
     @Query(filter: #Predicate<Guide> { $0.deletedAt == nil }, sort: \Guide.sortOrder) private var guideRecords: [Guide]
     @State private var confirmStart = false
@@ -378,7 +393,7 @@ struct LibraryProgramDetailView: View {
         let current = program.dayNumber(on: today, clock: .current)
         return ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Spacing.item + 4) {
                     header(item)
                     actions(item)
                     SectionTitle("Tage", subtitle: "Ein kleiner Schritt pro Tag")
@@ -387,14 +402,20 @@ struct LibraryProgramDetailView: View {
                             .id(day.day)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 32)
+                .padding(.horizontal, Spacing.page)
+                .padding(.top, Spacing.tight)
+                .padding(.bottom, Spacing.section + Spacing.tight)
             }
             .onAppear {
                 guard let current else { return }
+                let animated = !reduceMotion
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(300))
-                    withAnimation { proxy.scrollTo(current, anchor: .top) }
+                    if animated {
+                        withAnimation(.easeInOut(duration: Motion.standard)) { proxy.scrollTo(current, anchor: .top) }
+                    } else {
+                        proxy.scrollTo(current, anchor: .top)
+                    }
                 }
             }
         }
@@ -402,15 +423,16 @@ struct LibraryProgramDetailView: View {
 
     private func header(_ item: LibraryProgramItem) -> some View {
         let program = item.program
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: Spacing.item) {
             HStack(spacing: 14) {
-                LibrarySymbolTile(symbol: program.displaySymbol, tint: Palette.moon, size: 56)
+                LibrarySymbolTile(symbol: program.displaySymbol, tint: Palette.accent, size: 56)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(program.title)
                         .font(.title3.weight(.bold))
+                        .accessibilityAddTraits(.isHeader)
                     Text("\(program.category.title) · \(SerenaFormat.plural(program.length, "Tag", "Tage"))")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                 }
             }
             if !program.summary.isEmpty {
@@ -420,22 +442,28 @@ struct LibraryProgramDetailView: View {
             if !program.goal.isEmpty {
                 Label(program.goal, systemImage: "target")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
             }
             if program.startDay != nil {
-                HStack(spacing: 18) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.item))
+                    : AnyLayout(HStackLayout(spacing: 18))
+                layout {
                     VStack(alignment: .leading, spacing: 2) {
                         CaptionLabel(title: "Stand", symbol: "calendar")
                         Text(LibraryPrograms.statusText(item, on: today))
                             .font(.headline)
+                            .monospacedDigit()
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         CaptionLabel(title: "Aufgaben erledigt", symbol: "checkmark.circle")
                         ValueText(value: "\(program.progressPercent(completed: item.done))", unit: "%", size: 20)
                     }
-                    Spacer()
-                    ScoreRing(progress: program.progress(completed: item.done), lineWidth: 7)
-                        .frame(width: 48, height: 48)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Spacer()
+                        ScoreRing(progress: program.progress(completed: item.done), color: Palette.accent, lineWidth: 7)
+                            .frame(width: 48, height: 48)
+                    }
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -454,10 +482,7 @@ struct LibraryProgramDetailView: View {
                 Label("Programm heute starten", systemImage: "play.fill")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .tint(Palette.moon)
-            .foregroundStyle(Color.black.opacity(0.85))
+            .serenaPrimaryAction()
             .confirmationDialog("Programm wechseln?", isPresented: $confirmStart, titleVisibility: .visible) {
                 Button("Starten") { start(item) }
                 Button("Abbrechen", role: .cancel) {}
@@ -465,15 +490,17 @@ struct LibraryProgramDetailView: View {
                 Text("„\(others.first?.program.title ?? "")“ läuft gerade und wird dabei beendet.")
             }
         case .running, .upcoming:
-            HStack(spacing: 10) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 10))
+                : AnyLayout(HStackLayout(spacing: 10))
+            layout {
                 Button {
                     confirmRestart = true
                 } label: {
                     Label("Neu starten", systemImage: "arrow.counterclockwise")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-                .tint(Palette.moon)
+                .serenaSecondaryAction()
                 .confirmationDialog("Programm neu starten?", isPresented: $confirmRestart, titleVisibility: .visible) {
                     Button("Heute neu starten") { start(item) }
                     Button("Abbrechen", role: .cancel) {}
@@ -486,7 +513,7 @@ struct LibraryProgramDetailView: View {
                     Label("Beenden", systemImage: "stop.fill")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .serenaSecondaryAction()
                 .confirmationDialog("Programm beenden?", isPresented: $confirmStop, titleVisibility: .visible) {
                     Button("Beenden", role: .destructive) {
                         if let record = item.record {
@@ -499,28 +526,28 @@ struct LibraryProgramDetailView: View {
                     Text("Deine Zeiten richten sich dann wieder nur nach deinem Wecker.")
                 }
             }
-            .controlSize(.large)
         }
     }
 
     private func dayCard(_ day: ProgramDay, item: LibraryProgramItem, isToday: Bool) -> some View {
         let started = item.program.startDay != nil
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: Spacing.tight) {
+            HStack(spacing: Spacing.tight) {
                 Text("Tag \(day.day)")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(isToday ? Palette.moon : Palette.inkSoft)
+                    .monospacedDigit()
+                    .foregroundStyle(isToday ? Palette.accent : Palette.textSecondary)
                 if isToday {
                     LibraryBadge(text: "Heute")
                 } else if let date = LibraryPrograms.date(of: day.day, in: item.program) {
                     Text(SerenaFormat.dayTitle(date, clock: .current))
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                 }
                 Spacer()
                 if started, item.program.isDayComplete(day.day, completed: item.done), !day.tasks.isEmpty {
                     Image(systemName: "checkmark.seal.fill")
-                        .foregroundStyle(Palette.good)
+                        .foregroundStyle(Palette.successText)
                         .accessibilityLabel("Tag erledigt")
                 }
             }
@@ -531,7 +558,7 @@ struct LibraryProgramDetailView: View {
             if !day.instructions.isEmpty {
                 Text(day.instructions)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(item.program.tasks(day: day.day)) { task in
@@ -543,7 +570,7 @@ struct LibraryProgramDetailView: View {
             if !day.habits.isEmpty {
                 Label(habitText(day.habits), systemImage: "sparkles")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
             }
             if let key = day.guide, let guide = LibraryGuides.guide(key, records: guideRecords) {
                 Button {
@@ -552,15 +579,17 @@ struct LibraryProgramDetailView: View {
                 } label: {
                     Label("„\(guide.title)“ anhören", systemImage: "play.circle.fill")
                         .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: Spacing.touch)
+                        .contentShape(.rect)
                 }
-                .tint(Palette.moon)
+                .tint(Palette.accent)
             }
         }
         .serenaCard()
         .overlay {
             if isToday {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Palette.moon.opacity(0.6), lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(Palette.accent, lineWidth: 1.5)
             }
         }
     }

@@ -39,7 +39,7 @@ enum WatchAlarmPhase: Equatable {
     case needsOpen(Date)
     /// The session is scheduled; the date is the wake time.
     case scheduled(Date)
-    /// The session runs and listens for a light moment; rings by the date at the latest.
+    /// The session runs and watches for movement or a rising pulse; rings by the date at the latest.
     case watching(Date)
     case ringing
     /// Snoozed until the date.
@@ -62,8 +62,9 @@ struct WatchAlarmStatus: Equatable {
 ///   app schedule or cancel it while the app is in front – so a changed plan waits for the next time Serena is open
 ///   (`needsOpen`), and the iPhone is told (`alarmFailed`) so its own alarm stays.
 /// - When the session runs: accelerometer → `ActivityCounter` → `SmartWakeEngine` (minimum sleep from the settings,
-///   sleep start from the open diary night); on a light moment, or at the wake time, it rings with the gentle haptic
-///   ramp (`GentleWakePlan`) through `notifyUser(hapticType:repeatHandler:)`.
+///   sleep start from the open diary night); when the watch notices movement or a rising pulse, or at the wake time,
+///   it rings with the gentle haptic ramp (`GentleWakePlan`) through `notifyUser(hapticType:repeatHandler:)`. It
+///   never claims a sleep stage: movement and pulse are hints, not a measurement.
 /// - Stop ends the open night (origin `.alarm`) and offers the check-in; Schlummern schedules a new session for the
 ///   snooze. Every step is reported to the iPhone (`WatchEvent`), which cancels or keeps its backup.
 @MainActor
@@ -74,7 +75,7 @@ final class WatchAlarmSession {
     private(set) var phase: WatchAlarmPhase = .off
     /// The ring the watch is armed for (scheduled or running).
     private(set) var plan: WatchAlarmPlan?
-    /// Why it rang – Core's text ("Leichter Schlaf – Bewegung um 06:38, 12 min vor 06:50 geweckt").
+    /// Why it rang – Core's text ("Bewegung um 06:38 – 12 min vor 06:50 geweckt").
     private(set) var ringReason: String?
     private(set) var ringStartedAt: Date?
     /// The ring screen is up.

@@ -96,7 +96,6 @@ enum SerenaWidgetSample {
             generatedAt: now,
             lastNight: SerenaBrief.LastNight(wakeDay: today, score: 82, label: ScoreLabel(score: 82).title,
                                              asleepMinutes: 447, headline: "Beispiel"),
-            recoveryScore: 74, recoveryTitle: RecoveryLevel(score: 74).title,
             tonight: SerenaBrief.Tonight(wakeDay: tomorrow, windDownAt: clock.date(day: tomorrow, minutes: -120),
                                          lightsOutAt: clock.date(day: tomorrow, minutes: -75),
                                          wakeAt: clock.date(day: tomorrow, minutes: 390), alarmOn: true,
@@ -111,7 +110,7 @@ struct SerenaLastNightWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "serena.lastNight", provider: SerenaWidgetProvider()) { entry in
             SerenaLastNightView(entry: entry)
-                .containerBackground(for: .widget) { SerenaWidgetSky() }
+                .containerBackground(for: .widget) { SerenaWidgetBackground() }
         }
         .configurationDisplayName("Letzte Nacht")
         .description("Dein Schlafwert, wie lange du geschlafen hast und dein Plan für heute Nacht.")
@@ -124,7 +123,7 @@ struct SerenaAlarmWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "serena.alarm", provider: SerenaWidgetProvider()) { entry in
             SerenaAlarmLockView(entry: entry)
-                .containerBackground(for: .widget) { SerenaWidgetSky() }
+                .containerBackground(for: .widget) { SerenaWidgetBackground() }
         }
         .configurationDisplayName("Wecker")
         .description("Dein nächster Wecker und wann das Licht ausgeht.")
@@ -177,9 +176,9 @@ struct SerenaWidgetSmall: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ink.soft)
                 Spacer(minLength: 0)
-                Image(systemName: "moon.stars.fill")
+                Image(systemName: "moon.zzz.fill")
                     .font(.caption)
-                    .foregroundStyle(ink.moon)
+                    .foregroundStyle(ink.accent)
                     .widgetAccentable()
                     .accessibilityHidden(true)
             }
@@ -203,7 +202,7 @@ struct SerenaWidgetSmall: View {
                         .font(.caption2)
                         .foregroundStyle(ink.soft)
                     Text(SerenaFormat.duration(lastNight.asleepMinutes))
-                        .font(.system(.title3, design: .rounded).weight(.bold))
+                        .font(.title3.weight(.bold))
                         .monospacedDigit()
                         .foregroundStyle(ink.primary)
                         .lineLimit(1)
@@ -212,9 +211,10 @@ struct SerenaWidgetSmall: View {
                 .accessibilityElement(children: .combine)
             } else {
                 Spacer(minLength: 0)
-                Text("Öffne Serena – dann siehst du hier deine letzte Nacht.")
+                Text(SerenaWidgetCopy.empty)
                     .font(.footnote)
                     .foregroundStyle(ink.primary)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
         }
@@ -236,16 +236,17 @@ struct SerenaWidgetMedium: View {
                 if let lastNight = entry.lastNight {
                     SerenaWidgetRing(score: lastNight.score, ink: ink, size: 70)
                     Text(SerenaFormat.duration(lastNight.asleepMinutes))
-                        .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(ink.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .accessibilityLabel("Geschlafen \(SerenaFormat.duration(lastNight.asleepMinutes))")
                 } else {
-                    Text("Öffne Serena – dann siehst du hier deine letzte Nacht.")
+                    Text(SerenaWidgetCopy.empty)
                         .font(.footnote)
                         .foregroundStyle(ink.primary)
+                        .minimumScaleFactor(0.8)
                 }
             }
             .frame(width: 92, alignment: .leading)
@@ -288,7 +289,7 @@ struct SerenaWidgetPlanRow: View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
                 .font(.caption)
-                .foregroundStyle(ink.moon)
+                .foregroundStyle(ink.accent)
                 .widgetAccentable()
                 .frame(width: 18)
                 .accessibilityHidden(true)
@@ -298,7 +299,7 @@ struct SerenaWidgetPlanRow: View {
                 .lineLimit(1)
             Spacer(minLength: 4)
             Text(value)
-                .font(.system(.callout, design: .rounded).weight(.semibold))
+                .font(.callout.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(ink.primary)
                 .lineLimit(1)
@@ -324,7 +325,7 @@ struct SerenaWidgetRing: View {
                 .rotationEffect(.degrees(-90))
                 .widgetAccentable()
             Text(number)
-                .font(.system(size: size * 0.36, weight: .bold, design: .rounded))
+                .font(.system(size: size * 0.36, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(ink.primary)
         }
@@ -361,7 +362,7 @@ struct SerenaAlarmLockView: View {
                             .font(.caption)
                             .widgetAccentable()
                         Text(time)
-                            .font(.system(.body, design: .rounded).weight(.semibold))
+                            .font(.body.weight(.semibold))
                             .monospacedDigit()
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
@@ -432,8 +433,11 @@ struct SerenaWidgetLockSummary: View {
         if entry.isSample { return "Beispiel" }
         if let since = entry.inBedSinceText { return "Im Bett seit \(since)" }
         if let lightsOut = entry.lightsOutText { return "Licht aus \(lightsOut)" }
-        if !leadsWithAlarm { return alarm }
-        return entry.lastNight?.label ?? "Öffne Serena"
+        // Led by the score, the alarm comes last (without a score it is the detail already).
+        if !leadsWithAlarm, entry.score != nil { return alarm }
+        if let label = entry.lastNight?.label { return label }
+        if let minutes = entry.lastNight?.asleepMinutes { return "Geschlafen " + SerenaFormat.duration(minutes) }
+        return SerenaWidgetCopy.short
     }
 }
 
@@ -465,68 +469,63 @@ struct SerenaWidgetEmptyCircle: View {
 
 // MARK: - Look
 
-/// The widgets' colours for dark and light mode (the app's palette isn't part of the widget extension).
+/// The widgets' empty texts: the handoff's sentence where there is room, a short variant on the Lock Screen.
+enum SerenaWidgetCopy {
+    /// "Hier erscheint deine Nacht, sobald eine Aufzeichnung vorliegt."
+    static let empty = BuddyCopy.empty
+    static let short = "Noch keine Aufzeichnung"
+}
+
+/// The widgets' colours for dark and light mode: copies of the handoff tokens (DATA/design_tokens.json), the same
+/// values as `Palette` in Shared/Theme/SerenaTheme.swift, which the widget extension doesn't compile. Solid
+/// colours only: no gradient, no stars, no Buddy.
 struct SerenaWidgetInk {
+    /// textPrimary.
     let primary: Color
+    /// textSecondary.
     let soft: Color
-    let moon: Color
+    /// accent (accent_text): icons and an excellent score.
+    let accent: Color
+    /// divider: the ring's track.
     let track: Color
+    /// surface: the widget background.
+    let surface: Color
     let isDark: Bool
 
     init(_ scheme: ColorScheme) {
         let dark = scheme == .dark
         isDark = dark
-        primary = dark ? Color(serenaWidgetHex: 0xEEF2F8) : Color(serenaWidgetHex: 0x14202F)
-        soft = dark ? Color(serenaWidgetHex: 0x9AA8BF) : Color(serenaWidgetHex: 0x5B6880)
-        moon = dark ? Color(serenaWidgetHex: 0x8FD6C8) : Color(serenaWidgetHex: 0x2E9C8C)
-        track = dark ? Color(serenaWidgetHex: 0x263754) : Color(serenaWidgetHex: 0xDDE3EC)
+        primary = Color(serenaWidgetHex: dark ? 0xF5F7FC : 0x17213B)
+        soft = Color(serenaWidgetHex: dark ? 0xB8C2D6 : 0x526078)
+        accent = Color(serenaWidgetHex: dark ? 0xBEB5FF : 0x4D46A6)
+        track = Color(serenaWidgetHex: dark ? 0x3C4860 : 0xD8DDE5)
+        surface = Color(serenaWidgetHex: dark ? 0x1B2438 : 0xFFFFFF)
     }
 
-    /// The colour of a score, by Core's label cut-offs.
+    /// The colour of a score, by Core's label cut-offs (as `Palette.score`: accent, successText, warningText).
     func score(_ score: Int) -> Color {
         switch ScoreLabel(score: score) {
-        case .excellent: moon
-        case .good: isDark ? Color(serenaWidgetHex: 0x6FD39A) : Color(serenaWidgetHex: 0x2F9E62)
-        case .fair: isDark ? Color(serenaWidgetHex: 0xFFC56B) : Color(serenaWidgetHex: 0xD99A2B)
-        case .poor: isDark ? Color(serenaWidgetHex: 0xFF9F6B) : Color(serenaWidgetHex: 0xE8793F)
+        case .excellent: accent
+        case .good: Color(serenaWidgetHex: isDark ? 0x8DDAB0 : 0x17653F)
+        case .fair, .poor: Color(serenaWidgetHex: isDark ? 0xF1CD79 : 0x825500)
         }
     }
 }
 
 extension Color {
-    /// 0xRRGGBB.
+    /// 0xRRGGBB in sRGB.
     init(serenaWidgetHex hex: UInt32) {
-        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
-                  blue: Double(hex & 0xFF) / 255)
+        self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255, opacity: 1)
     }
 }
 
-/// The widget background: a calm night sky with a few stars (a soft dawn in light mode).
-struct SerenaWidgetSky: View {
+/// The widget background: the solid surface token, light or dark.
+struct SerenaWidgetBackground: View {
     @Environment(\.colorScheme) private var scheme
 
-    /// Fixed star positions (fractions of the size) and sizes, so every render looks the same.
-    private static let stars: [(x: CGFloat, y: CGFloat, size: CGFloat)] = [
-        (0.12, 0.18, 1.6), (0.34, 0.09, 1.1), (0.58, 0.22, 1.4), (0.81, 0.12, 1.8), (0.92, 0.38, 1.0),
-        (0.70, 0.46, 1.2), (0.22, 0.52, 1.0), (0.46, 0.66, 1.3), (0.88, 0.74, 1.1), (0.08, 0.84, 1.4),
-    ]
-
     var body: some View {
-        let isDark = scheme == .dark
-        ZStack {
-            LinearGradient(colors: isDark
-                ? [Color(serenaWidgetHex: 0x0B1422), Color(serenaWidgetHex: 0x111C2E)]
-                : [Color(serenaWidgetHex: 0xDCE6F2), Color(serenaWidgetHex: 0xF7F2EA)],
-                startPoint: .top, endPoint: .bottom)
-            if isDark {
-                Canvas { context, size in
-                    for star in Self.stars {
-                        let rect = CGRect(x: star.x * size.width, y: star.y * size.height, width: star.size, height: star.size)
-                        context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(0.55)))
-                    }
-                }
-            }
-        }
-        .accessibilityHidden(true)
+        SerenaWidgetInk(scheme).surface
+            .accessibilityHidden(true)
     }
 }

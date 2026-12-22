@@ -3,33 +3,33 @@ import SwiftData
 import BinisoftKit
 import SerenaCore
 
-// MARK: - Library section
+// MARK: - Routine tab section
 
-/// "Routinen": your own habits with steps. Active ones appear in "Heute Nacht" to tick off.
+/// "Routinen": your own habits with steps. Active ones come up to tick off – evening ones in your evening
+/// routine. With none yet, a calm empty state invites you to add one; it is the only place the Buddy
+/// appears in this tab (and not at all with "Buddy-Hinweise: Leise").
 struct LibraryRoutinesSection: View {
     @Environment(AppModel.self) private var app
     let routines: [Routine]
     @State private var pendingDelete: Routine? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             SectionTitle("Routinen", subtitle: "Eigene Gewohnheiten für den Abend und den Morgen")
             VStack(spacing: 0) {
                 if routines.isEmpty {
-                    Text("Noch keine eigene Routine. Leg eine an – zum Beispiel „Tagebuch schreiben“ oder „Tee statt Handy“.")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.inkSoft)
-                        .padding(.vertical, 6)
+                    LibraryRoutinesEmptyState(showsBuddy: app.settings.value.buddyPresence != .quiet)
+                        .padding(.bottom, Spacing.tight)
                 }
                 ForEach(routines) { routine in
                     Button {
                         app.sheet = .routineEditor(routine.uuid)
                     } label: {
-                        LibraryRow(symbol: routine.symbol, tint: routine.isActive ? Palette.good : Palette.inkSoft,
+                        LibraryRow(symbol: routine.symbol, tint: routine.isActive ? Palette.accent : Palette.textSecondary,
                                    title: routine.title, subtitle: LibraryRoutines.subtitle(routine)) {
-                            HStack(spacing: 8) {
+                            HStack(spacing: Spacing.tight) {
                                 if !routine.isActive {
-                                    LibraryBadge(text: "Pausiert", tint: Palette.inkSoft)
+                                    LibraryBadge(text: "Pausiert", tint: Palette.textSecondary)
                                 }
                                 LibraryChevron()
                             }
@@ -47,23 +47,23 @@ struct LibraryRoutinesSection: View {
                         Button("Löschen", systemImage: "trash", role: .destructive) { pendingDelete = routine }
                     }
                     if routine.uuid != routines.last?.uuid {
-                        Divider().overlay(Palette.hairline)
+                        Divider().overlay(Palette.divider)
                     }
                 }
-                Divider().overlay(Palette.hairline).padding(.top, routines.isEmpty ? 0 : 4)
+                Divider().overlay(Palette.divider).padding(.top, routines.isEmpty ? 0 : 4)
                 Button {
                     app.sheet = .routineEditor(nil)
                 } label: {
-                    Label("Neue Routine", systemImage: "plus.circle.fill")
+                    Label(routines.isEmpty ? "Eigene Routine anlegen" : "Neue Routine", systemImage: "plus.circle.fill")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, minHeight: Spacing.touch, alignment: .leading)
+                        .padding(.top, 4)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Palette.moon)
+                .foregroundStyle(Palette.accent)
             }
-            .serenaCard(padding: 14)
+            .serenaCard(padding: Spacing.item + 4)
         }
         .librarySection()
         .confirmationDialog("Routine löschen?", isPresented: Binding(get: { pendingDelete != nil },
@@ -80,6 +80,30 @@ struct LibraryRoutinesSection: View {
         } message: {
             Text("Deine bisherigen Häkchen bleiben in deiner Statistik.")
         }
+    }
+}
+
+/// No own routine yet: the Buddy (static, decorative, 64 pt) next to a calm line; the two stack at
+/// accessibility text sizes. Without the Buddy the line stands alone – nothing else changes.
+struct LibraryRoutinesEmptyState: View {
+    let showsBuddy: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.item))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.item + 4))
+        layout {
+            if showsBuddy {
+                BuddyAvatar(size: 64)
+            }
+            Text("Noch keine eigene Routine. Wenn du magst, leg eine an – zum Beispiel „Tagebuch schreiben“ oder „Tee statt Handy“.")
+                .font(.subheadline)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, Spacing.tight)
     }
 }
 
@@ -145,7 +169,7 @@ struct RoutineEditorView: View {
     @FocusState private var focusedStep: UUID?
     @FocusState private var titleFocused: Bool
 
-    private let symbolColumns = [GridItem(.adaptive(minimum: 44), spacing: 10)]
+    private let symbolColumns = [GridItem(.adaptive(minimum: Spacing.touch), spacing: 10)]
 
     init(routineID: UUID?) {
         self.routineID = routineID
@@ -159,9 +183,10 @@ struct RoutineEditorView: View {
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var activeFooter: String {
-        guard isActive else { return "Pausiert – erscheint nicht in „Heute Nacht“." }
-        let when = timing == .evening ? "abends" : "morgens"
-        return "Erscheint \(when) in „Heute Nacht“ zum Abhaken."
+        guard isActive else { return "Pausiert – erscheint nicht zum Abhaken." }
+        return timing == .evening
+            ? "Erscheint abends in deiner Abendroutine zum Abhaken."
+            : "Erscheint morgens zum Abhaken."
     }
 
     var body: some View {
@@ -169,7 +194,7 @@ struct RoutineEditorView: View {
             Form {
                 Section {
                     HStack(spacing: 12) {
-                        LibrarySymbolTile(symbol: symbol, tint: Palette.good, size: 40)
+                        LibrarySymbolTile(symbol: symbol, tint: Palette.accent, size: 40)
                         TextField("Name der Routine", text: $title)
                             .font(.body.weight(.medium))
                             .focused($titleFocused)
@@ -196,14 +221,14 @@ struct RoutineEditorView: View {
                             } label: {
                                 Image(systemName: name)
                                     .font(.title3)
-                                    .frame(width: 44, height: 44)
-                                    .background(symbol == name ? Palette.good.opacity(0.25) : Color.clear,
-                                                in: .rect(cornerRadius: 12, style: .continuous))
+                                    .frame(width: Spacing.touch, height: Spacing.touch)
+                                    .background(symbol == name ? Palette.accent.opacity(0.16) : Color.clear,
+                                                in: .rect(cornerRadius: Spacing.item, style: .continuous))
                                     .overlay {
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .stroke(symbol == name ? Palette.good : Color.clear, lineWidth: 1.5)
+                                        RoundedRectangle(cornerRadius: Spacing.item, style: .continuous)
+                                            .stroke(symbol == name ? Palette.accent : Color.clear, lineWidth: 1.5)
                                     }
-                                    .foregroundStyle(symbol == name ? Palette.good : Palette.ink)
+                                    .foregroundStyle(symbol == name ? Palette.accent : Palette.textPrimary)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(LibraryRoutines.symbolLabel(name))
@@ -250,7 +275,6 @@ struct RoutineEditorView: View {
 
                 Section {
                     Toggle("Aktiv", isOn: $isActive)
-                        .tint(Palette.moon)
                 } footer: {
                     Text(activeFooter)
                 }
@@ -263,7 +287,7 @@ struct RoutineEditorView: View {
             }
             .environment(\.editMode, $editMode)
             .scrollContentBackground(.hidden)
-            .background(SerenaBackground())
+            .background(Palette.background, ignoresSafeAreaEdges: .all)
             .navigationTitle(routineID == nil ? "Neue Routine" : "Routine bearbeiten")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -284,7 +308,7 @@ struct RoutineEditorView: View {
             }
             .onAppear(perform: load)
         }
-        .tint(Palette.moon)
+        .tint(Palette.accent)
     }
 
     private func load() {

@@ -17,17 +17,19 @@ struct WatchAlarmView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(dayTitle(day))
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.moon)
+                        .foregroundStyle(Palette.accent)
                     Text(AlarmPlanner.text(day, now: model.now, clock: model.clock))
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .listRowBackground(Color.clear)
                 Stepper(value: $minutes, in: 0...(24 * 60 - 5), step: 5) {
                     Text(SerenaFormat.clock(minutes))
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .font(.title.weight(.bold))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
                 .accessibilityLabel("Weckzeit")
                 .accessibilityValue(SerenaFormat.clock(minutes))
@@ -38,7 +40,7 @@ struct WatchAlarmView: View {
                     } label: {
                         Label("Um \(SerenaFormat.clock(minutes)) wecken", systemImage: "checkmark")
                     }
-                    .tint(Palette.moon)
+                    .tint(Palette.accent)
                 }
                 if day.isOverride {
                     Button {
@@ -54,7 +56,7 @@ struct WatchAlarmView: View {
                 Toggle(isOn: Binding(get: { day.occurrence != nil }, set: { model.setAlarm($0, for: day) })) {
                     Text("Wecker an")
                 }
-                .tint(Palette.moon)
+                .tint(Palette.accent)
             }
             Section("So weckt dich Serena") {
                 WatchInfoRow(title: "Smartes Wecken",
@@ -69,12 +71,13 @@ struct WatchAlarmView: View {
             Section {
                 Text("Weckzeiten für jeden Tag und das smarte Wecken stellst du in Serena auf dem iPhone ein.")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .listRowBackground(Color.clear)
             }
         }
         .navigationTitle("Wecker")
-        .containerBackground(Palette.skyTop.gradient, for: .navigation)
+        // No container background: the system black stays (calm at night, OLED).
         .sensoryFeedback(.success, trigger: applied)
         .onAppear { load(day) }
         .onChange(of: day.wakeDay) { _, _ in load(model.comingDay) }
@@ -101,10 +104,10 @@ struct WatchInfoRow: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
             Text(value)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

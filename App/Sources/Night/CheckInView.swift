@@ -3,47 +3,46 @@ import BinisoftKit
 import SerenaCore
 
 /// The morning check-in ("Morgen-Check-in"): how you slept (moon phases), how fit you feel, what happened
-/// (tags) and a note. Quick and thumb-friendly; "Überspringen" closes without saving.
+/// (tags) and a note. Quick and thumb-friendly; "Überspringen" closes without saving. It starts from the
+/// diary night of the wake day (`SerenaStore.diaryNight`) and saves into the record that holds its times.
+/// "Check-in gespeichert" only after the store confirmed the save; otherwise the input stays with
+/// "Erneut speichern".
 struct CheckInView: View {
     let wakeDay: String
 
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var quality: Int? = nil
     @State private var energy: Int? = nil
     @State private var tags: Set<String> = []
     @State private var customTags: [String] = []
     @State private var note = ""
     @State private var loaded = false
+    @State private var saveFailed = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: Spacing.section) {
                     header
                     CheckInScalePicker(title: "Wie hast du geschlafen?", options: CheckInScaleOption.quality,
                                        value: $quality)
                     CheckInScalePicker(title: "Wie fit fühlst du dich?", options: CheckInScaleOption.energy,
                                        value: $energy)
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Spacing.item) {
                         Text("Was war los?")
                             .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
                         CheckInTagPicker(selection: $tags, customTags: $customTags)
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Notiz")
-                            .font(.headline)
-                        TextField("Was dir zu dieser Nacht einfällt", text: $note, axis: .vertical)
-                            .lineLimit(2...6)
-                            .padding(12)
-                            .background(Palette.card, in: .rect(cornerRadius: 14, style: .continuous))
-                    }
+                    DiaryNoteField(text: $note)
                 }
-                .padding(16)
-                .padding(.bottom, 12)
+                .padding(Spacing.page)
+                .padding(.bottom, Spacing.item)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(SerenaBackground())
-            .foregroundStyle(Palette.ink)
+            .background(Palette.background)
+            .foregroundStyle(Palette.textPrimary)
             .navigationTitle("Morgen-Check-in")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -58,19 +57,17 @@ struct CheckInView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Button(action: save) {
-                    Text("Speichern")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                if saveFailed {
+                    DiarySaveFailedNotice(retry: save)
+                } else {
+                    Button(action: save) {
+                        Text("Speichern")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .serenaPrimaryAction()
+                    .padding(.horizontal, Spacing.page)
+                    .padding(.bottom, Spacing.tight)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .tint(Palette.moon)
-                .foregroundStyle(Color.black.opacity(0.85))
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
             }
             .onAppear(perform: load)
         }
@@ -78,37 +75,28 @@ struct CheckInView: View {
 
     private var header: some View {
         let clock = app.analysis.clock
-        let today = clock.day(Date())
         let night = app.analysis.night(wakeDay)
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(SerenaFormat.relativeDay(wakeDay, today: today, clock: clock))
-                .font(.title2.weight(.bold))
-            if let night, let asleep = night.asleepMinutes {
-                Text(summary(score: night.score?.score, asleep: asleep))
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
-                    .monospacedDigit()
-            } else {
-                Text("Wie war deine Nacht?")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
-            }
+        var detail = "Wie war deine Nacht?"
+        if let night, let asleep = night.asleepMinutes {
+            detail = Self.summary(score: night.score?.score, asleep: asleep)
         }
-        .accessibilityElement(children: .combine)
+        return DiaryNightHeader(wakeDay: wakeDay, today: clock.day(app.now), clock: clock, detail: detail)
     }
 
-    private func summary(score: Int?, asleep: Double) -> String {
+    /// "Schlafwert 82 · 7 h 40 min geschlafen".
+    private static func summary(score: Int?, asleep: Double) -> String {
         let slept = "\(SerenaFormat.duration(asleep)) geschlafen"
         guard let score else { return slept }
         return "Schlafwert \(score) · " + slept
     }
 
+    /// Fills the form from the diary night (all records of the wake day by the one rule).
     private func load() {
         guard !loaded else { return }
         loaded = true
-        guard let night = app.store.night(wakeDay: wakeDay) else { return }
-        quality = night.quality > 0 ? min(5, night.quality) : nil
-        energy = night.energy > 0 ? min(5, night.energy) : nil
+        guard let night = app.store.diaryNight(wakeDay: wakeDay) else { return }
+        quality = night.qualityValue
+        energy = (night.energy ?? 0) > 0 ? min(5, night.energy ?? 0) : nil
         tags = Set(night.tags)
         customTags = night.tags.filter { NightTag.named($0) == nil }
         note = night.note
@@ -117,10 +105,126 @@ struct CheckInView: View {
     private func save() {
         let known = NightTag.all.map(\.id).filter { tags.contains($0) }
         let custom = customTags.filter { tags.contains($0) }
-        app.store.checkIn(wakeDay: wakeDay, quality: quality ?? 0, energy: energy ?? 0, tags: known + custom,
-                          note: note.trimmingCharacters(in: .whitespacesAndNewlines))
+        let saved = app.store.checkIn(wakeDay: wakeDay, quality: quality ?? 0, energy: energy ?? 0,
+                                      tags: known + custom,
+                                      note: note.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard saved else {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.standard)) { saveFailed = true }
+            DiarySaveFailedNotice.announce()
+            return
+        }
+        saveFailed = false
         app.sheet = nil
         app.toasts.show("Check-in gespeichert", symbol: "sun.max.fill")
+    }
+}
+
+// MARK: - Shared parts of the diary sheets (check-in, night editor, sleep note)
+
+/// How the diary sheets name a night.
+enum DiaryDay {
+    /// "Nacht auf Mittwoch, 23. Dezember" – SerenaFormat's fixed de_AT names, never a DateFormatter.
+    /// Long ago: "Nacht auf den 23. Dezember 2025".
+    static func nightTitle(_ wakeDay: String, today: String, clock: DayClock) -> String {
+        if clock.daysBetween(wakeDay, today) > 300 {
+            return "Nacht auf den " + SerenaFormat.relativeDay(wakeDay, today: today, clock: clock)
+        }
+        // Against a day two days later, relativeDay always writes the weekday form (never "Heute" or "Gestern").
+        return "Nacht auf " + SerenaFormat.relativeDay(wakeDay, today: clock.day(wakeDay, adding: 2), clock: clock)
+    }
+
+    /// "Letzte Nacht" or "Vorletzte Nacht" for the two latest wake days, else nil.
+    static func recency(_ wakeDay: String, today: String, clock: DayClock) -> String? {
+        if wakeDay == today { return "Letzte Nacht" }
+        if wakeDay == clock.day(today, adding: -1) { return "Vorletzte Nacht" }
+        return nil
+    }
+}
+
+/// The night a diary sheet is about: "Letzte Nacht" above "Nacht auf Mittwoch, 23. Dezember", and an optional
+/// line below. One element for VoiceOver.
+struct DiaryNightHeader: View {
+    let wakeDay: String
+    let today: String
+    let clock: DayClock
+    var detail: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let recency = DiaryDay.recency(wakeDay, today: today, clock: clock) {
+                Text(recency)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            Text(DiaryDay.nightTitle(wakeDay, today: today, clock: clock))
+                .font(.title2.weight(.bold))
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let detail {
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.textSecondary)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The night's note: a multi-line field that grows with its text, with a visible focus ring.
+struct DiaryNoteField: View {
+    @Binding var text: String
+    var lines: ClosedRange<Int> = 2...6
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+        VStack(alignment: .leading, spacing: Spacing.tight) {
+            Text("Notiz")
+                .font(.headline)
+                .accessibilityHidden(true)
+            TextField("Was dir zu dieser Nacht einfällt", text: $text, axis: .vertical)
+                .lineLimit(lines)
+                .focused($focused)
+                .padding(Spacing.item)
+                .frame(minHeight: Spacing.touch, alignment: .topLeading)
+                .background(Palette.surface, in: shape)
+                .overlay(shape.strokeBorder(focused ? Palette.focus : Palette.controlBorder, lineWidth: focused ? 2 : 1))
+                .accessibilityLabel("Notiz")
+        }
+    }
+}
+
+/// A diary save that didn't go through: the input stays, one tap saves again. Shown at the bottom of the
+/// sheet, so it is in view wherever the form is scrolled; VoiceOver hears it via `announce()`.
+struct DiarySaveFailedNotice: View {
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.item) {
+            Label(BuddyCopy.saveFailed, systemImage: "exclamationmark.circle.fill")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Palette.errorText)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: retry) {
+                Text(BuddyCopy.saveRetry)
+                    .frame(maxWidth: .infinity)
+            }
+            .serenaPrimaryAction()
+        }
+        .padding(Spacing.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.card, style: .continuous))
+        .padding(.horizontal, Spacing.page)
+        .padding(.bottom, Spacing.tight)
+    }
+
+    /// Tells VoiceOver that saving failed and the input is still there.
+    static func announce() {
+        UIAccessibility.post(notification: .announcement, argument: BuddyCopy.saveFailed)
     }
 }
 
@@ -153,63 +257,95 @@ struct CheckInScaleOption: Identifiable, Hashable {
     ]
 }
 
-/// Five big buttons in a row; tapping the chosen one again clears it.
+/// Five big buttons in a row (a list with titles at accessibility text sizes); tapping the chosen one again
+/// clears it. Chosen: accent tint and a 2 pt accent outline (a check mark in the list), not colour alone.
 struct CheckInScalePicker: View {
     let title: String
     let options: [CheckInScaleOption]
     @Binding var value: Int?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge
+            ? AnyLayout(VStackLayout(spacing: Spacing.tight))
+            : AnyLayout(HStackLayout(spacing: Spacing.tight))
+        VStack(alignment: .leading, spacing: Spacing.item) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
                     .font(.headline)
-                Spacer()
-                if let chosen = options.first(where: { $0.value == value }) {
+                Spacer(minLength: Spacing.tight)
+                if let chosen = options.first(where: { $0.value == value }), !isLarge {
                     Text(chosen.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.moon)
+                        .foregroundStyle(Palette.accent)
                 }
             }
             .accessibilityElement(children: .combine)
-            HStack(spacing: 8) {
+            .accessibilityAddTraits(.isHeader)
+            layout {
                 ForEach(options) { option in
-                    let selected = option.value == value
-                    Button {
-                        value = selected ? nil : option.value
-                    } label: {
-                        VStack(spacing: 6) {
-                            Image(systemName: option.symbol)
-                                .font(.system(size: 26, weight: .medium))
-                                .foregroundStyle(selected ? Palette.moon : Palette.inkSoft)
-                                .frame(height: 32)
-                            Text("\(option.value)")
-                                .font(.caption.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(selected ? Palette.ink : Palette.inkSoft)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 64)
-                        .background(selected ? Palette.moon.opacity(0.18) : Palette.card,
-                                    in: .rect(cornerRadius: 14, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(selected ? Palette.moon : Color.clear, lineWidth: 1.5)
-                        )
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(option.value) – \(option.title)")
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    button(option, isLarge: isLarge)
                 }
             }
             .sensoryFeedback(.selection, trigger: value)
         }
     }
+
+    private func button(_ option: CheckInScaleOption, isLarge: Bool) -> some View {
+        let selected = option.value == value
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+        return Button {
+            value = selected ? nil : option.value
+        } label: {
+            Group {
+                if isLarge {
+                    HStack(spacing: Spacing.item) {
+                        Image(systemName: option.symbol)
+                            .font(.title3.weight(.medium))
+                            .foregroundStyle(selected ? Palette.accent : Palette.textSecondary)
+                        Text("\(option.value) – \(option.title)")
+                            .font(.body.weight(selected ? .semibold : .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.textPrimary)
+                        Spacer(minLength: 0)
+                        if selected {
+                            Image(systemName: "checkmark")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Palette.accent)
+                        }
+                    }
+                    .padding(.horizontal, Spacing.item)
+                    .padding(.vertical, Spacing.tight)
+                    .frame(maxWidth: .infinity, minHeight: Spacing.touch, alignment: .leading)
+                } else {
+                    VStack(spacing: 6) {
+                        Image(systemName: option.symbol)
+                            .font(.title2.weight(.medium))
+                            .foregroundStyle(selected ? Palette.accent : Palette.textSecondary)
+                        Text("\(option.value)")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(selected ? Palette.textPrimary : Palette.textSecondary)
+                    }
+                    .padding(.vertical, Spacing.tight)
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                }
+            }
+            .background(selected ? Palette.accent.opacity(0.18) : Palette.surface, in: shape)
+            .overlay(shape.strokeBorder(selected ? Palette.accent : Palette.controlBorder, lineWidth: selected ? 2 : 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(option.value) – \(option.title)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
 }
 
 // MARK: - Tags
 
-/// The night's tags as chips, grouped like the catalog ("Konsum", "Körper", …), plus your own.
+/// The night's tags as chips, grouped like the catalog ("Konsum", "Körper", …), plus your own. Used by the
+/// check-in, the night editor and the sleep note.
 struct CheckInTagPicker: View {
     @Binding var selection: Set<String>
     /// Ids of your own tags ("custom:…") and older ids the catalog doesn't know.
@@ -217,12 +353,12 @@ struct CheckInTagPicker: View {
     @State private var newTag = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             ForEach(Self.groups, id: \.self) { group in
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Spacing.tight) {
                     Text(group)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .accessibilityAddTraits(.isHeader)
                     CheckInChips {
                         ForEach(NightTag.all.filter { $0.group == group }) { tag in
@@ -231,10 +367,10 @@ struct CheckInTagPicker: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Spacing.tight) {
                 Text("Eigene")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .accessibilityAddTraits(.isHeader)
                 if !customTags.isEmpty {
                     CheckInChips {
@@ -243,20 +379,24 @@ struct CheckInTagPicker: View {
                         }
                     }
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: Spacing.tight) {
                     TextField("Eigener Tag", text: $newTag)
                         .submitLabel(.done)
                         .onSubmit(addTag)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(Palette.card, in: .capsule)
+                        .padding(.horizontal, Spacing.item)
+                        .padding(.vertical, Spacing.tight)
+                        .frame(minHeight: Spacing.touch)
+                        .background(Palette.surface, in: .capsule)
+                        .overlay(Capsule().strokeBorder(Palette.controlBorder, lineWidth: 1))
                     Button(action: addTag) {
                         Image(systemName: "plus.circle.fill")
                             .font(.title2)
-                            .foregroundStyle(Palette.moon)
+                            .foregroundStyle(canAdd ? Palette.accent : Palette.textSecondary)
+                            .frame(minWidth: Spacing.touch, minHeight: Spacing.touch)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .disabled(newTag.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!canAdd)
                     .accessibilityLabel("Tag hinzufügen")
                 }
             }
@@ -264,21 +404,29 @@ struct CheckInTagPicker: View {
         .sensoryFeedback(.selection, trigger: selection)
     }
 
+    private var canAdd: Bool {
+        !newTag.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// A tag chip: tinted with a check mark when chosen (not by colour alone), at least 44 pt high.
     private func chip(id: String, title: String, symbol: String) -> some View {
         let selected = selection.contains(id)
         return Button {
             if selected { selection.remove(id) } else { selection.insert(id) }
         } label: {
-            Label(title, systemImage: symbol)
-                .font(.subheadline)
-                .foregroundStyle(selected ? Palette.ink : Palette.inkSoft)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(selected ? Palette.moon.opacity(0.22) : Palette.card, in: .capsule)
-                .overlay(Capsule().strokeBorder(selected ? Palette.moon : Palette.hairline, lineWidth: 1))
+            Label(title, systemImage: selected ? "checkmark" : symbol)
+                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .foregroundStyle(Palette.textPrimary)
+                .padding(.horizontal, Spacing.item)
+                .padding(.vertical, Spacing.tight)
+                .frame(minHeight: Spacing.touch)
+                .background(selected ? Palette.accent.opacity(0.18) : Palette.surface, in: .capsule)
+                .overlay(Capsule().strokeBorder(selected ? Palette.accent : Palette.controlBorder,
+                                                lineWidth: selected ? 2 : 1))
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -300,7 +448,7 @@ struct CheckInTagPicker: View {
 
 /// Chips in wrapping rows.
 struct CheckInChips<Content: View>: View {
-    var spacing: CGFloat = 8
+    var spacing: CGFloat = Spacing.tight
     @ViewBuilder var content: Content
 
     var body: some View {

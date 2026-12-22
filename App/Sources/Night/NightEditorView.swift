@@ -4,12 +4,16 @@ import SerenaCore
 
 /// A diary night by hand ("Nacht eintragen" / "Nacht bearbeiten"): in bed, asleep, woke, out of bed, time awake,
 /// the morning rating, tags and a note. Times before noon (in bed, asleep) or before 18:00 (woke, out of bed)
-/// belong to the wake day, later ones to the evening before. Existing diary nights load their values; anything
-/// else starts from the plan – never from Apple Health's times, which stay on the device (no iCloud, no Thalia).
+/// belong to the wake day, later ones to the evening before. An existing diary night loads as the diary shows it
+/// (`SerenaStore.diaryNight`: all records of the wake day by the one rule) and saves into the record that holds
+/// its times; anything else starts from the plan – never from Apple Health's times, which stay on the device
+/// (no iCloud, no Thalia). "Nacht gespeichert" only after the store confirmed the save; otherwise the input
+/// stays with "Erneut speichern".
 struct NightEditorView: View {
     let wakeDay: String?
 
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var day = Date()
     @State private var inBed = 22 * 60 + 30
     @State private var hasAsleep = false
@@ -27,6 +31,7 @@ struct NightEditorView: View {
     @State private var base: NightLog? = nil
     @State private var loaded = false
     @State private var confirmsDelete = false
+    @State private var saveFailed = false
 
     private var clock: DayClock { app.analysis.clock }
     private var currentDay: String { wakeDay ?? clock.day(day) }
@@ -40,12 +45,16 @@ struct NightEditorView: View {
                     if wakeDay == nil {
                         DatePicker("Aufwachtag", selection: $day, in: ...Date(), displayedComponents: .date)
                     } else {
-                        LabeledContent("Aufwachtag",
-                                       value: SerenaFormat.relativeDay(currentDay, today: clock.day(Date()), clock: clock))
+                        LabeledContent("Aufwachtag") {
+                            Text(SerenaFormat.relativeDay(currentDay, today: clock.day(Date()), clock: clock))
+                                .foregroundStyle(Palette.textSecondary)
+                        }
                     }
                 } footer: {
                     Text("Die Nacht zählt für den Morgen, an dem du aufwachst.")
+                        .foregroundStyle(Palette.textSecondary)
                 }
+                .listRowBackground(Palette.surface)
 
                 Section {
                     DatePicker("Ins Bett", selection: timeBinding($inBed), displayedComponents: .hourAndMinute)
@@ -59,22 +68,30 @@ struct NightEditorView: View {
                         DatePicker("Aufgestanden", selection: timeBinding($outOfBed), displayedComponents: .hourAndMinute)
                     }
                     Stepper(value: $awake, in: 0...300, step: 5) {
-                        LabeledContent("Wach in der Nacht", value: awake == 0 ? "–" : SerenaFormat.duration(Double(awake)))
+                        LabeledContent("Wach in der Nacht") {
+                            Text(awake == 0 ? "–" : SerenaFormat.duration(Double(awake)))
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.textSecondary)
+                        }
                     }
                 } header: {
                     Text("Zeiten")
+                        .foregroundStyle(Palette.textSecondary)
                 } footer: {
                     if problems.isEmpty {
                         Text(summary(log))
+                            .monospacedDigit()
+                            .foregroundStyle(Palette.textSecondary)
                     } else {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(problems, id: \.self) { problem in
                                 Label(problem, systemImage: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(Palette.awake)
+                                    .foregroundStyle(Palette.warningText)
                             }
                         }
                     }
                 }
+                .listRowBackground(Palette.surface)
 
                 Section {
                     CheckInScalePicker(title: "Schlafqualität", options: CheckInScaleOption.quality, value: $quality)
@@ -83,21 +100,28 @@ struct NightEditorView: View {
                         .padding(.vertical, 6)
                 } header: {
                     Text("Bewertung")
+                        .foregroundStyle(Palette.textSecondary)
                 }
+                .listRowBackground(Palette.surface)
 
                 Section {
                     CheckInTagPicker(selection: $tags, customTags: $customTags)
                         .padding(.vertical, 6)
                 } header: {
                     Text("Tags")
+                        .foregroundStyle(Palette.textSecondary)
                 }
+                .listRowBackground(Palette.surface)
 
                 Section {
                     TextField("Was dir zu dieser Nacht einfällt", text: $note, axis: .vertical)
                         .lineLimit(2...8)
+                        .accessibilityLabel("Notiz")
                 } header: {
                     Text("Notiz")
+                        .foregroundStyle(Palette.textSecondary)
                 }
+                .listRowBackground(Palette.surface)
 
                 if base != nil {
                     Section {
@@ -106,14 +130,21 @@ struct NightEditorView: View {
                         }
                     } footer: {
                         Text("Löscht nur den Eintrag im Schlaftagebuch. Was Apple Health aufgezeichnet hat, bleibt.")
+                            .foregroundStyle(Palette.textSecondary)
                     }
+                    .listRowBackground(Palette.surface)
                 }
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .background(SerenaBackground())
-            .tint(Palette.moon)
+            .background(Palette.background)
+            .tint(Palette.accent)
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) {
+                if saveFailed {
+                    DiarySaveFailedNotice(retry: save)
+                }
+            }
             .navigationTitle(base == nil ? "Nacht eintragen" : "Nacht bearbeiten")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -160,10 +191,15 @@ struct NightEditorView: View {
         log.wokeAt = Self.date(woke, on: dayString, evening: false, clock: clock)
         log.outOfBedAt = hasOutOfBed ? Self.date(outOfBed, on: dayString, evening: false, clock: clock) : nil
         log.awakeMinutes = awake > 0 ? Double(awake) : nil
-        if !log.parts.isEmpty {
-            // A night in several parts: the times here are its start and its end.
-            if let start = log.sleepStart { log.parts[0].start = start }
-            if let end = log.wokeAt { log.parts[log.parts.count - 1].end = end }
+        if !log.parts.isEmpty, let start = log.sleepStart, let end = log.wokeAt, end > start {
+            // A night in several parts: the times here are its start and its end. A part now outside them (an
+            // early sleep cut off by a later „Ins Bett“) goes; the first and the last part reach to the times.
+            var parts = log.parts.filter { $0.end > start && $0.start < end }
+            if !parts.isEmpty {
+                parts[0].start = start
+                parts[parts.count - 1].end = end
+            }
+            log.parts = parts
         }
         log.quality = quality
         log.energy = energy
@@ -186,11 +222,12 @@ struct NightEditorView: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Fills the form for a wake day: the diary night, else Apple Health's, else the plan.
+    /// Fills the form for a wake day: the diary night (all its records by the one rule), else the plan. Never
+    /// Apple Health's times.
     private func load(_ dayString: String) {
+        saveFailed = false
         let plan = app.settings.value.plan(wakeDay: dayString, clock: clock)
-        if let record = app.store.night(wakeDay: dayString) {
-            let log = record.log
+        if let log = app.store.diaryNight(wakeDay: dayString) {
             base = log
             inBed = minutes(log.inBedAt ?? log.parts.first?.start) ?? plan.bedtime
             hasAsleep = log.asleepAt != nil
@@ -230,7 +267,12 @@ struct NightEditorView: View {
     private func save() {
         let log = draft
         guard Self.problems(log, now: Date(), clock: clock).isEmpty else { return }
-        app.store.save(log)
+        guard app.store.save(log) != nil else {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.standard)) { saveFailed = true }
+            DiarySaveFailedNotice.announce()
+            return
+        }
+        saveFailed = false
         app.sheet = nil
         app.toasts.show("Nacht gespeichert", symbol: "moon.fill")
     }

@@ -79,22 +79,23 @@ struct LibraryGuideRow: View {
         Button(action: onPlay) {
             LibraryRow(symbol: item.guide.kind.symbol, tint: Palette.breath, title: item.guide.title,
                        subtitle: LibraryGuides.subtitle(item.guide)) {
-                HStack(spacing: 8) {
+                HStack(spacing: Spacing.tight) {
                     if item.isFavorite {
                         Image(systemName: "heart.fill")
                             .font(.footnote)
                             .foregroundStyle(Palette.heart)
                             .accessibilityLabel("Favorit")
                     }
+                    // Static on purpose: nothing pulses while a sound plays at night.
                     Image(systemName: isPlaying ? "waveform" : "play.circle.fill")
                         .font(.title2)
-                        .foregroundStyle(Palette.moon)
-                        .symbolEffect(.variableColor.iterative, isActive: isPlaying)
+                        .foregroundStyle(Palette.accent)
                         .accessibilityHidden(true)
                 }
             }
         }
         .buttonStyle(.plain)
+        .accessibilityValue(isPlaying ? "Läuft" : "")
         .accessibilityHint("Doppeltippen zum Abspielen")
         .contextMenu {
             Button("Abspielen", systemImage: "play.fill", action: onPlay)
@@ -107,32 +108,33 @@ struct LibraryGuideRow: View {
     }
 }
 
-/// What plays now, above the Library's sections: tap to open the player.
+/// What plays now, above the Routine tab's sections: tap to open the player.
 struct LibraryNowPlayingBar: View {
     @Environment(AppModel.self) private var app
     let onOpen: () -> Void
 
     var body: some View {
         let player = app.player
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.item) {
             Button(action: onOpen) {
-                HStack(spacing: 12) {
+                HStack(spacing: Spacing.item) {
                     Image(systemName: player.guideKey == nil ? player.ambience.soundSymbol : "headphones")
                         .font(.title3)
-                        .foregroundStyle(Palette.moon)
-                        .symbolEffect(.variableColor.iterative, isActive: !player.isPaused)
+                        .foregroundStyle(Palette.accent)
                         .frame(width: 36)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(player.title ?? "Klang")
                             .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
+                            .foregroundStyle(Palette.textPrimary)
+                            .lineLimit(2)
                         Text(player.isPaused ? "Pausiert" : "Läuft gerade")
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSoft)
+                            .foregroundStyle(Palette.textSecondary)
                     }
                     Spacer(minLength: 0)
                 }
+                .frame(minHeight: Spacing.touch)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -142,21 +144,25 @@ struct LibraryNowPlayingBar: View {
             } label: {
                 Image(systemName: player.isPaused ? "play.fill" : "pause.fill")
                     .font(.title3)
-                    .frame(width: 40, height: 40)
+                    .frame(width: Spacing.touch, height: Spacing.touch)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .foregroundStyle(Palette.textPrimary)
             .accessibilityLabel(player.isPaused ? "Fortsetzen" : "Pausieren")
             Button {
                 player.stop()
             } label: {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
-                    .frame(width: 40, height: 40)
+                    .frame(width: Spacing.touch, height: Spacing.touch)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .foregroundStyle(Palette.textPrimary)
             .accessibilityLabel("Stoppen")
         }
-        .serenaCard(padding: 12, raised: true)
+        .serenaCard(padding: Spacing.item, raised: true)
         .sensoryFeedback(.selection, trigger: player.isPaused)
     }
 }
@@ -164,49 +170,65 @@ struct LibraryNowPlayingBar: View {
 // MARK: - Player
 
 /// The calm full-screen player for guides and sounds: breathing circle or the words being spoken, progress,
-/// pause, background sound, its volume and the sleep timer.
+/// pause, background sound, its volume and the sleep timer. Always dark on a solid background – no stars,
+/// no glow, nothing that pulses on its own; only the breathing circle moves, with your breath, and it stays
+/// still under Reduce Motion.
 struct LibraryPlayerView: View {
-    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let timerOptions = [15, 30, 45, 60, 90]
 
     var body: some View {
+        LibraryPlayerContent(onClose: { dismiss() })
+            .environment(\.colorScheme, .dark)
+            .statusBarHidden()
+    }
+}
+
+/// The player's content, in the dark scheme set by `LibraryPlayerView`.
+private struct LibraryPlayerContent: View {
+    let onClose: () -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
         let player = app.player
-        ZStack(alignment: .top) {
-            LinearGradient(colors: [Palette.skyTop, Palette.skyBottom], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-            NightSky(height: 380, showsMoon: false)
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
-            VStack(spacing: 22) {
-                topBar
-                Spacer(minLength: 8)
-                if player.isPlaying {
-                    center(player)
-                    Spacer(minLength: 8)
-                    controls(player)
-                } else {
-                    finished
-                    Spacer(minLength: 8)
-                }
+        VStack(spacing: 0) {
+            topBar
+                .padding(.horizontal, Spacing.page)
+            ViewThatFits(in: .vertical) {
+                main(player)
+                ScrollView { main(player) }
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 24)
         }
-        .foregroundStyle(Palette.ink)
+        .foregroundStyle(Palette.textPrimary)
+        .background(Palette.background, ignoresSafeAreaEdges: .all)
         .sensoryFeedback(.impact(weight: .light), trigger: player.breathStep)
+    }
+
+    private func main(_ player: SoundPlayer) -> some View {
+        VStack(spacing: 22) {
+            Spacer(minLength: Spacing.tight)
+            if player.isPlaying {
+                center(player)
+                Spacer(minLength: Spacing.tight)
+                controls(player)
+            } else {
+                finished
+                Spacer(minLength: Spacing.tight)
+            }
+        }
+        .padding(.horizontal, Spacing.section)
+        .padding(.bottom, Spacing.section)
     }
 
     private var topBar: some View {
         HStack {
-            Button {
-                dismiss()
-            } label: {
+            Button(action: onClose) {
                 Image(systemName: "chevron.down")
                     .font(.title3.weight(.semibold))
-                    .frame(width: 44, height: 44)
+                    .frame(width: Spacing.touch, height: Spacing.touch)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Schließen")
@@ -214,10 +236,11 @@ struct LibraryPlayerView: View {
             if app.player.isPlaying {
                 Text(app.player.guideKey == nil ? "Klang" : (app.player.usesNaturalVoice ? "Natürliche Stimme" : "Anleitung"))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
             }
             Spacer()
-            Color.clear.frame(width: 44, height: 44)
+            Color.clear.frame(width: Spacing.touch, height: Spacing.touch)
+                .accessibilityHidden(true)
         }
     }
 
@@ -237,51 +260,33 @@ struct LibraryPlayerView: View {
                 if player.breathCycles > 1 {
                     Text("Runde \(player.breathCycle) von \(player.breathCycles)")
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .monospacedDigit()
                 }
             } else if player.guideKey != nil {
-                ZStack {
-                    Circle()
-                        .fill(Palette.moonGlow.opacity(0.12))
-                        .frame(width: 180, height: 180)
-                    Image(systemName: "moon.stars.fill")
-                        .font(.system(size: 56))
-                        .foregroundStyle(Palette.moonGlow)
-                        .symbolEffect(.breathe, isActive: !reduceMotion && !player.isPaused)
-                }
-                .accessibilityHidden(true)
+                LibraryPlayerEmblem(symbol: "moon.stars.fill", size: 180)
                 Text(player.caption ?? " ")
                     .font(.title3)
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(Palette.ink.opacity(0.9))
+                    .foregroundStyle(Palette.textPrimary)
                     .lineLimit(6)
                     .minimumScaleFactor(0.7)
                     .frame(minHeight: 110, alignment: .top)
-                    .animation(.easeInOut(duration: 0.6), value: player.caption)
+                    .animation(reduceMotion ? nil : Animation.easeInOut(duration: Motion.gesture), value: player.caption)
             } else {
-                ZStack {
-                    Circle()
-                        .fill(Palette.moonGlow.opacity(0.12))
-                        .frame(width: 200, height: 200)
-                    Image(systemName: player.ambience.soundSymbol)
-                        .font(.system(size: 64))
-                        .foregroundStyle(Palette.moonGlow)
-                        .symbolEffect(.breathe, isActive: !reduceMotion && !player.isPaused)
-                }
-                .accessibilityHidden(true)
+                LibraryPlayerEmblem(symbol: player.ambience.soundSymbol, size: 200)
             }
             if player.guideKey != nil {
                 VStack(spacing: 6) {
                     ProgressView(value: player.progress)
-                        .tint(Palette.moon)
+                        .tint(Palette.accent)
                     HStack {
                         Text(LibraryPlayerFormat.time(player.elapsed))
                         Spacer()
                         Text("−" + LibraryPlayerFormat.time(max(0, player.duration - player.elapsed)))
                     }
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .monospacedDigit()
                 }
                 .accessibilityElement(children: .ignore)
@@ -299,7 +304,7 @@ struct LibraryPlayerView: View {
                 let left = max(0, end.timeIntervalSince(context.date))
                 Label("Timer: noch \(LibraryPlayerFormat.time(left))", systemImage: "timer")
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.moon)
+                    .foregroundStyle(Palette.accent)
                     .monospacedDigit()
             }
         }
@@ -308,17 +313,17 @@ struct LibraryPlayerView: View {
     private var finished: some View {
         VStack(spacing: 16) {
             Image(systemName: "moon.zzz.fill")
-                .font(.system(size: 54))
-                .foregroundStyle(Palette.moonGlow)
+                .font(.largeTitle)
+                .foregroundStyle(Palette.accent)
                 .accessibilityHidden(true)
             Text("Gute Nacht")
                 .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
             Text("Die Wiedergabe ist zu Ende.")
                 .font(.body)
-                .foregroundStyle(Palette.inkSoft)
-            Button("Schließen") { dismiss() }
-                .buttonStyle(.bordered)
-                .tint(Palette.moon)
+                .foregroundStyle(Palette.textSecondary)
+            Button("Schließen", action: onClose)
+                .serenaSecondaryAction()
         }
         .multilineTextAlignment(.center)
     }
@@ -335,8 +340,8 @@ struct LibraryPlayerView: View {
                     Image(systemName: player.isPaused ? "play.fill" : "pause.fill")
                         .font(.system(size: 30, weight: .semibold))
                         .frame(width: 78, height: 78)
-                        .background(Palette.moon, in: .circle)
-                        .foregroundStyle(Color.black.opacity(0.85))
+                        .background(Palette.actionFill, in: .circle)
+                        .foregroundStyle(Palette.actionForeground)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.isPaused ? "Fortsetzen" : "Pausieren")
@@ -347,28 +352,28 @@ struct LibraryPlayerView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "speaker.fill")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .accessibilityHidden(true)
                     Slider(value: Binding(get: { Double(player.ambienceVolume) },
                                           set: { player.setAmbienceVolume(Float($0)) }),
                            in: 0...1)
-                        .tint(Palette.moon)
+                        .tint(Palette.accent)
                         .accessibilityLabel("Lautstärke Hintergrund")
                     Image(systemName: "speaker.wave.3.fill")
                         .font(.caption)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .accessibilityHidden(true)
                 }
+                .frame(minHeight: Spacing.touch)
             }
-            Button(role: .destructive) {
+            Button {
                 player.stop()
-                dismiss()
+                onClose()
             } label: {
                 Label("Beenden", systemImage: "stop.fill")
                     .font(.subheadline.weight(.semibold))
             }
-            .buttonStyle(.bordered)
-            .tint(Palette.inkSoft)
+            .serenaSecondaryAction()
         }
     }
 
@@ -393,7 +398,7 @@ struct LibraryPlayerView: View {
     private func timerMenu(_ player: SoundPlayer) -> some View {
         Menu {
             Button("Kein Timer", systemImage: "timer.circle") { player.setTimer(minutes: nil) }
-            ForEach(Self.timerOptions, id: \.self) { minutes in
+            ForEach(LibraryPlayerView.timerOptions, id: \.self) { minutes in
                 Button(SerenaFormat.duration(Double(minutes))) { player.setTimer(minutes: minutes) }
             }
         } label: {
@@ -401,6 +406,21 @@ struct LibraryPlayerView: View {
         }
         .accessibilityLabel("Schlaftimer")
         .accessibilityValue(player.timerEndsAt == nil ? "Aus" : "An")
+    }
+}
+
+/// The still emblem in the player's middle (a guide's moon, a sound's symbol): a solid circle, no glow.
+struct LibraryPlayerEmblem: View {
+    let symbol: String
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.3))
+            .foregroundStyle(Palette.accent)
+            .frame(width: size, height: size)
+            .background(Palette.surface, in: .circle)
+            .accessibilityHidden(true)
     }
 }
 
@@ -414,16 +434,17 @@ struct LibraryPlayerSideButton: View {
             Image(systemName: symbol)
                 .font(.title3)
                 .frame(width: 52, height: 52)
-                .background(Palette.card.opacity(0.8), in: .circle)
+                .background(Palette.surfaceRaised, in: .circle)
             Text(title)
                 .font(.caption2)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
         }
-        .foregroundStyle(Palette.ink)
+        .foregroundStyle(Palette.textPrimary)
     }
 }
 
-/// The breathing circle: grows while breathing in, rests while holding, shrinks while breathing out.
+/// The breathing circle: grows while breathing in, rests while holding, shrinks while breathing out. A solid
+/// fill and a fine ring; still (half size) under Reduce Motion.
 struct LibraryBreathCircle: View {
     let phase: BreathPhase
     let seconds: Double
@@ -442,15 +463,17 @@ struct LibraryBreathCircle: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(RadialGradient(colors: [Palette.moonGlow.opacity(0.5), Palette.breath.opacity(0.18)],
-                                     center: .center, startRadius: 4, endRadius: 130))
+                .fill(Palette.accent.opacity(0.18))
                 .scaleEffect(reduceMotion ? 0.85 : scale)
             Circle()
-                .stroke(Palette.moonGlow.opacity(0.45), lineWidth: 1.5)
+                .strokeBorder(Palette.accent.opacity(0.6), lineWidth: 1.5)
                 .scaleEffect(reduceMotion ? 0.85 : scale)
             Text(phase.cue)
                 .font(.title2.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Palette.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, Spacing.section)
         }
         .onAppear { animate() }
         .onChange(of: step) { animate() }

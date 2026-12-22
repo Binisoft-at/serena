@@ -11,9 +11,9 @@ struct SleepNeedView: View {
         NavigationStack {
             ScrollView {
                 SleepNeedContent(wakeDay: wakeDay)
-                    .padding(16)
+                    .padding(Spacing.page)
             }
-            .background(SerenaBackground())
+            .sleepBackground()
             .navigationTitle("Schlafbedarf")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -42,7 +42,7 @@ private struct SleepNeedContent: View {
         let past = tonight == nil ? wakeDay.flatMap { app.analysis.night($0) } : nil
         let need = tonight?.need ?? past?.need
         let debt = tonight?.debt ?? past?.debt
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Spacing.section) {
             if let need {
                 SleepNeedTotalCard(need: need, title: title(tonight: tonight != nil, clock: clock),
                                    slept: past?.metrics.map { $0.asleepMinutes + (past?.napMinutes ?? 0) })
@@ -83,12 +83,12 @@ private struct SleepNeedTotalCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(Palette.inkSoft)
-            ValueText(value: SerenaFormat.duration(Double(need.totalMinutes)), size: 40, color: Palette.moon)
+                .foregroundStyle(Palette.textSecondary)
+            ValueText(value: SerenaFormat.duration(Double(need.totalMinutes)), size: 40)
             if let slept {
                 Text(sleptText(slept))
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -111,6 +111,7 @@ private struct SleepNeedPartsCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("So setzt er sich zusammen")
                 .font(.headline)
+                .foregroundStyle(Palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             ForEach(need.parts) { part in
                 HStack(alignment: .top, spacing: 12) {
@@ -121,35 +122,37 @@ private struct SleepNeedPartsCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(label(part.kind))
                             .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.textPrimary)
                         if part.kind == .base {
                             Text(need.base.explanation)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSoft)
+                                .foregroundStyle(Palette.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
                             Text(part.text)
                                 .font(.footnote)
-                                .foregroundStyle(Palette.inkSoft)
+                                .foregroundStyle(Palette.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 8)
                     Text(amount(part))
-                        .font(.system(.subheadline, design: .rounded).weight(.bold))
+                        .font(.subheadline.weight(.bold))
                         .monospacedDigit()
+                        .foregroundStyle(Palette.textPrimary)
                 }
                 .accessibilityElement(children: .combine)
             }
-            Divider().overlay(Palette.hairline)
+            Divider().overlay(Palette.divider)
             HStack {
                 Text("Gesamt")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Text(SerenaFormat.duration(Double(need.totalMinutes)))
-                    .font(.system(.subheadline, design: .rounded).weight(.bold))
+                    .font(.subheadline.weight(.bold))
                     .monospacedDigit()
-                    .foregroundStyle(Palette.moon)
             }
+            .foregroundStyle(Palette.textPrimary)
             .accessibilityElement(children: .combine)
         }
         .serenaCard()
@@ -164,7 +167,7 @@ private struct SleepNeedPartsCard: View {
         switch kind {
         case .base: "Grundbedarf"
         case .strain: "Aktiver Tag"
-        case .debt: "Schlafschuld abbauen"
+        case .debt: "Schlafschuld ausgleichen"
         case .naps: "Nickerchen"
         }
     }
@@ -178,12 +181,11 @@ private struct SleepNeedPartsCard: View {
         }
     }
 
+    /// Calm icon colours: the debt part is a plain part of the sum, never a warning.
     private func color(_ kind: SleepNeed.PartKind) -> Color {
         switch kind {
-        case .base: Palette.moon
-        case .strain: Palette.temperature
-        case .debt: Palette.awake
-        case .naps: Palette.core
+        case .base, .strain, .naps: Palette.accent
+        case .debt: Palette.textSecondary
         }
     }
 }
@@ -193,15 +195,21 @@ private struct SleepNeedPartsCard: View {
 private struct SleepLightsOutCard: View {
     let tonight: TonightOutlook
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let clock = app.analysis.clock
+        // Three side by side; under each other at the accessibility sizes.
+        let clocks = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.item))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.item))
         VStack(alignment: .leading, spacing: 12) {
             Text("Heute Abend")
                 .font(.headline)
+                .foregroundStyle(Palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             if let bedtime = tonight.bedtime {
-                HStack(spacing: 12) {
+                clocks {
                     SleepNeedClock(title: "Abendroutine", symbol: "sparkles", date: bedtime.windDownAt, clock: clock)
                     SleepNeedClock(title: "Licht aus", symbol: "moon.fill", date: bedtime.lightsOut, clock: clock)
                     SleepNeedClock(title: tonight.plan.alarmOn ? "Wecker" : "Aufwachen", symbol: "alarm",
@@ -209,18 +217,19 @@ private struct SleepLightsOutCard: View {
                 }
                 Text(bedtime.summary)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Stell einen Wecker, dann rechnet Serena aus, wann du das Licht ausmachen solltest.")
+                Text("Mit einer Weckzeit schlägt Serena dir vor, wann Licht aus gut passt.")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Wecker stellen", systemImage: "alarm") {
-                    app.sheet = .alarms
+                Button {
+                    app.showAlarms()
+                } label: {
+                    Label("Wecker stellen", systemImage: "alarm")
                 }
-                .buttonStyle(.bordered)
-                .tint(Palette.moon)
+                .serenaSecondaryAction()
             }
         }
         .serenaCard()
@@ -240,8 +249,9 @@ private struct SleepNeedClock: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(SerenaFormat.clock(date, clock: clock))
-                .font(.system(.title3, design: .rounded).weight(.bold))
+                .font(.title3.weight(.bold))
                 .monospacedDigit()
+                .foregroundStyle(Palette.textPrimary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -254,47 +264,45 @@ private struct SleepDebtCard: View {
     let debt: SleepDebt
     let isTonight: Bool
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Schlafschuld")
                     .font(.headline)
+                    .foregroundStyle(Palette.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if debt.hasData {
                     Text(debt.level.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(levelColor)
+                        .foregroundStyle(Palette.textSecondary)
                 }
             }
             if debt.hasData {
-                ValueText(value: SerenaFormat.duration(debt.minutes), size: 28, color: levelColor)
+                // Neutral: the amount is information, never an alarm.
+                ValueText(value: SerenaFormat.duration(debt.minutes), size: 28)
                 SleepDebtChart(nights: debt.nights, clock: app.analysis.clock)
                     .frame(height: 170)
-                HStack(spacing: 14) {
+                let legend = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.tight))
+                    : AnyLayout(HStackLayout(spacing: 14))
+                legend {
                     SleepLegendItem(title: "Mehr als Bedarf", color: Palette.good)
                     SleepLegendItem(title: "Weniger als Bedarf", color: Palette.awake)
-                    SleepLegendItem(title: "Schuld", color: Palette.ink.opacity(0.7))
+                    SleepLegendItem(title: "Schuld", color: Palette.textSecondary)
                 }
             }
             Text(debt.text)
                 .font(.footnote)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(isTonight ? "Stand vor heute Nacht, über die letzten 14 Nächte." : "Stand am Morgen nach dieser Nacht, über die 14 Nächte davor.")
                 .font(.caption)
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
         }
         .serenaCard()
-    }
-
-    private var levelColor: Color {
-        switch debt.level {
-        case .low: Palette.good
-        case .moderate: Palette.temperature
-        case .high: Palette.awake
-        }
     }
 }
 
@@ -305,12 +313,13 @@ private struct SleepNeedMethodCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("So rechnet Serena", systemImage: "function")
                 .font(.headline)
+                .foregroundStyle(Palette.textPrimary)
             Text("Der Grundbedarf ist dein Schlafziel. Nach zwei Wochen passt Serena ihn an das an, was du an freien Tagen ohne Wecker schläfst.")
-            Text("Nach einem aktiven Tag kommt etwas dazu, höchstens 45 Minuten. Schlafschuld zahlst du mit höchstens einer Stunde pro Nacht zurück. Nickerchen am Tag zieht Serena ab.")
+            Text("Nach einem aktiven Tag kommt etwas dazu, höchstens 45 Minuten. Zum Ausgleich der Schlafschuld rechnet Serena höchstens eine Stunde pro Nacht dazu. Nickerchen am Tag zieht Serena ab.")
             Text("Die Schlafschuld zählt die letzten 14 Nächte. Neuere Nächte wiegen mehr als ältere.")
         }
         .font(.footnote)
-        .foregroundStyle(Palette.inkSoft)
+        .foregroundStyle(Palette.textSecondary)
         .fixedSize(horizontal: false, vertical: true)
         .serenaCard()
     }

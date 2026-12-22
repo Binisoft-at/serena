@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import WatchKit
 import SerenaCore
 
 /// Tonight's habits to tick off (the ones you tick yourself; Serena ticks the automatic ones from the night).
@@ -19,7 +20,8 @@ struct WatchHabitsView: View {
             if habits.isEmpty {
                 Text("Keine Gewohnheiten aktiv. Du wählst sie in Serena auf dem iPhone.")
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !evening.isEmpty {
                 Section("Heute Abend") {
@@ -37,7 +39,7 @@ struct WatchHabitsView: View {
             }
         }
         .navigationTitle("Gewohnheiten")
-        .containerBackground(Palette.skyTop.gradient, for: .navigation)
+        // No container background: the system black stays (calm at night, OLED).
     }
 
     private func isDone(_ habit: HabitDefinition) -> Bool {
@@ -46,32 +48,39 @@ struct WatchHabitsView: View {
     }
 }
 
-/// One habit with a big tick.
+/// One habit with a big tick. Ticking an evening habit gives a single quiet click (no success flourish before
+/// sleep); a morning habit gets the success haptic.
 struct WatchHabitRow: View {
     let habit: HabitDefinition
     let isDone: Bool
     let toggle: () -> Void
 
+    private var isEvening: Bool { habit.timing == .evening }
+
     var body: some View {
-        Button(action: toggle) {
+        Button {
+            if isEvening, !isDone { WKInterfaceDevice.current().play(.click) }
+            toggle()
+        } label: {
             HStack(spacing: 10) {
                 Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isDone ? Palette.good : Palette.inkSoft)
+                    .foregroundStyle(isDone ? Palette.successText : Palette.controlBorder)
                 Text(habit.title)
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Image(systemName: habit.symbol)
                     .font(.footnote)
-                    .foregroundStyle(Palette.moon)
+                    .foregroundStyle(Palette.accent)
+                    .accessibilityHidden(true)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: Spacing.touch)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.success, trigger: isDone) { _, done in done }
+        .sensoryFeedback(.success, trigger: isDone) { _, done in done && !isEvening }
         .accessibilityLabel(habit.title)
         .accessibilityValue(isDone ? "Erledigt" : "Offen")
         .accessibilityAddTraits(.isButton)

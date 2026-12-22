@@ -3,10 +3,11 @@ import SwiftData
 import BinisoftKit
 import SerenaCore
 
-/// The Library tab ("Bibliothek"): programs, guides, sounds, routines and short articles – plus making new
-/// ones with an AI of your choice and importing them.
+/// The Routine tab ("Routine"): your evening routine on top, then your own routines, programs, guides, sounds
+/// and short articles – plus making new ones with an AI of your choice and importing them.
 struct LibraryView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(filter: #Predicate<Program> { $0.deletedAt == nil }, sort: \Program.sortOrder) private var programRecords: [Program]
     @Query(filter: #Predicate<Guide> { $0.deletedAt == nil }, sort: \Guide.sortOrder) private var guideRecords: [Guide]
     @Query(filter: #Predicate<Routine> { $0.deletedAt == nil }, sort: \Routine.sortOrder) private var routineRecords: [Routine]
@@ -31,45 +32,54 @@ struct LibraryView: View {
             && routines.isEmpty && articles.isEmpty
 
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                LibraryFilterChips(selection: $filter)
-                if app.player.isPlaying {
-                    LibraryNowPlayingBar { showPlayer = true }
-                        .transition(.move(edge: .top).combined(with: .opacity))
+            VStack(alignment: .leading, spacing: Spacing.section) {
+                Group {
+                    if !isSearching {
+                        EveningRoutineSummaryCard()
+                    }
+                    if app.player.isPlaying {
+                        LibraryNowPlayingBar { showPlayer = true }
+                            .transition(reduceMotion ? AnyTransition.opacity
+                                    : AnyTransition.move(edge: .top).combined(with: .opacity))
+                    }
+                    LibraryFilterChips(selection: $filter)
+                    if nothingFound {
+                        ContentUnavailableView("Nichts gefunden", systemImage: "magnifyingglass",
+                                               description: Text("Versuch es mit einem anderen Wort."))
+                            .padding(.top, Spacing.section)
+                    }
                 }
-                if nothingFound {
-                    ContentUnavailableView("Nichts gefunden", systemImage: "magnifyingglass",
-                                           description: Text("Versuch es mit einem anderen Wort."))
-                        .padding(.top, 40)
-                }
-                if shows(.programs), !shownPrograms.isEmpty {
-                    programsSection(shownPrograms, active: isSearching ? nil : active)
-                }
-                if shows(.guides), !guides.isEmpty {
-                    guidesSection(guides)
-                }
-                if shows(.sounds), !sounds.isEmpty {
-                    LibrarySoundsSection(sounds: sounds)
-                }
-                if shows(.routines), !isSearching || !routines.isEmpty {
-                    LibraryRoutinesSection(routines: isSearching ? routines : routineRecords)
-                }
-                if shows(.learn), !articles.isEmpty {
-                    LibraryLearnSection(articles: articles)
-                }
-                if !isSearching, filter == .all || filter == .programs || filter == .guides {
-                    createSection
+                Group {
+                    if shows(.routines), !isSearching || !routines.isEmpty {
+                        LibraryRoutinesSection(routines: isSearching ? routines : routineRecords)
+                    }
+                    if shows(.programs), !shownPrograms.isEmpty {
+                        programsSection(shownPrograms, active: isSearching ? nil : active)
+                    }
+                    if shows(.guides), !guides.isEmpty {
+                        guidesSection(guides)
+                    }
+                    if shows(.sounds), !sounds.isEmpty {
+                        LibrarySoundsSection(sounds: sounds)
+                    }
+                    if shows(.learn), !articles.isEmpty {
+                        LibraryLearnSection(articles: articles)
+                    }
+                    if !isSearching, filter == .all || filter == .programs || filter == .guides {
+                        createSection
+                    }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 32)
-            .animation(.snappy, value: filter)
-            .animation(.snappy, value: app.player.isPlaying)
+            .padding(.horizontal, Spacing.page)
+            .padding(.top, Spacing.tight)
+            .padding(.bottom, Spacing.section + Spacing.tight)
+            .animation(reduceMotion ? nil : Animation.snappy(duration: Motion.standard), value: filter)
+            .animation(reduceMotion ? nil : Animation.snappy(duration: Motion.standard), value: app.player.isPlaying)
         }
         .scrollDismissesKeyboard(.interactively)
         .serenaScreen()
-        .navigationTitle("Bibliothek")
-        .searchable(text: $search, prompt: "Programme, Anleitungen, Wissen")
+        .navigationTitle("Routine")
+        .searchable(text: $search, prompt: "Routinen, Programme, Anleitungen, Wissen")
         .toolbar { toolbarItems }
         .navigationDestination(for: LibraryRoute.self) { route in
             switch route {
@@ -107,7 +117,7 @@ struct LibraryView: View {
     // MARK: Sections
 
     private func programsSection(_ items: [LibraryProgramItem], active: LibraryProgramItem?) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             SectionTitle("Programme", subtitle: "Ein paar Wochen, ein Ziel, jeden Tag ein kleiner Schritt")
             if let active {
                 LibraryActiveProgramCard(item: active) { guide in
@@ -120,18 +130,18 @@ struct LibraryView: View {
                     ForEach(others) { item in
                         LibraryProgramRow(item: item)
                         if item.id != others.last?.id {
-                            Divider().overlay(Palette.hairline)
+                            Divider().overlay(Palette.divider)
                         }
                     }
                 }
-                .serenaCard(padding: 14)
+                .serenaCard(padding: Spacing.item + 4)
             }
         }
         .librarySection()
     }
 
     private func guidesSection(_ items: [LibraryGuideItem]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             SectionTitle("Anleitungen", subtitle: "Zum Zuhören – mit Atemübungen, Pausen und ruhigem Hintergrund")
             VStack(spacing: 0) {
                 ForEach(items) { item in
@@ -140,43 +150,36 @@ struct LibraryView: View {
                                     onFavorite: { toggleFavorite(item) },
                                     onDelete: { pendingGuideDelete = item.record })
                     if item.id != items.last?.id {
-                        Divider().overlay(Palette.hairline)
+                        Divider().overlay(Palette.divider)
                     }
                 }
             }
-            .serenaCard(padding: 14)
+            .serenaCard(padding: Spacing.item + 4)
         }
         .librarySection()
     }
 
     private var createSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Spacing.item) {
             SectionTitle("Eigene Inhalte", subtitle: "Lass dir ein Programm oder eine Anleitung schreiben und importiere sie")
-            HStack(spacing: 12) {
-                LibraryCreateCard(symbol: "sparkles", title: "Mit KI erstellen",
-                                  subtitle: "Prompt kopieren und in einer KI deiner Wahl verwenden", tint: Palette.rem) {
-                    app.sheet = .aiPrompt
-                }
-                LibraryCreateCard(symbol: "square.and.arrow.down", title: "Importieren",
-                                  subtitle: "Eine CSV-Datei aus der Antwort übernehmen", tint: Palette.moon) {
-                    app.sheet = .importData
-                }
-            }
+            LibraryCreateCards(
+                onPrompt: { app.sheet = .aiPrompt },
+                onImport: { app.sheet = .importData }
+            )
         }
         .librarySection()
     }
 
+    /// Settings on the leading side, as on every tab. Creating lives in the sections ("Neue Routine",
+    /// "Eigene Inhalte"); the "+" is only on "Heute".
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Menu {
-                Button("Neue Routine", systemImage: "checklist") { app.sheet = .routineEditor(nil) }
-                Button("Mit KI erstellen", systemImage: "sparkles") { app.sheet = .aiPrompt }
-                Button("Importieren", systemImage: "square.and.arrow.down") { app.sheet = .importData }
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                app.sheet = .settings
             } label: {
-                Image(systemName: "plus")
+                Label("Einstellungen", systemImage: "gearshape")
             }
-            .accessibilityLabel("Hinzufügen")
         }
     }
 
@@ -206,6 +209,27 @@ struct LibraryView: View {
     }
 }
 
+/// "Mit KI erstellen" and "Importieren" side by side; stacked at accessibility text sizes.
+struct LibraryCreateCards: View {
+    let onPrompt: () -> Void
+    let onImport: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Spacing.item))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.item))
+        layout {
+            LibraryCreateCard(symbol: "sparkles", title: "Mit KI erstellen",
+                              subtitle: "Prompt kopieren und in einer KI deiner Wahl verwenden", tint: Palette.accent,
+                              action: onPrompt)
+            LibraryCreateCard(symbol: "square.and.arrow.down", title: "Importieren",
+                              subtitle: "Eine CSV-Datei aus der Antwort übernehmen", tint: Palette.accent,
+                              action: onImport)
+        }
+    }
+}
+
 /// A card that starts something new ("Mit KI erstellen", "Importieren").
 struct LibraryCreateCard: View {
     let symbol: String
@@ -216,20 +240,25 @@ struct LibraryCreateCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                LibrarySymbolTile(symbol: symbol, tint: tint, size: 38)
+            VStack(alignment: .leading, spacing: Spacing.tight) {
+                LibrarySymbolTile(symbol: symbol, tint: tint, size: 40)
                 Text(title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(Palette.card, in: .rect(cornerRadius: 20, style: .continuous))
+            .padding(Spacing.item + 4)
+            .background(Palette.surface, in: .rect(cornerRadius: Radius.card, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(Palette.divider, lineWidth: 1)
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

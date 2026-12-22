@@ -4,9 +4,11 @@ import BinisoftKit
 import SerenaCore
 
 /// Reads Apple Health on this iPhone – read-only, nothing is written in 1.0: sleep from every source,
-/// the overnight vitals, the hourly heart rate of the day before (for the dip) and the day's context
-/// (training, steps, daylight, mindful minutes, caffeine, alcohol, workouts). Everything becomes plain
-/// SerenaCore values, one `HealthDayRecord` per wake day, and stays on the device.
+/// the overnight vitals (heart rate, HRV, breathing, oxygen, breathing disturbances, resting heart rate),
+/// the hourly heart rate of the day before (for the dip) and the day's context (training, steps, daylight,
+/// mindful minutes, caffeine, alcohol, workouts). Wrist temperature is not read (owner's decision, Dec.
+/// 2026); older cached records keep theirs. Everything becomes plain SerenaCore values, one
+/// `HealthDayRecord` per wake day, and stays on the device.
 ///
 /// Errors: sleep is the backbone of a record, so a failed sleep read throws (AnalysisStore keeps its
 /// cache). A locked iPhone (`errorDatabaseInaccessible`) throws from any read. Any other failure of an
@@ -47,21 +49,32 @@ final class HealthKitSource: HealthSource {
               let dayEnd = clock.startOfDay(to)
         else { throw HealthKitReadError.badRange(from: from, to: to) }
 
-        // 1. Sleep from every source → nights (one per wake day) and naps.
+        // 1. Sleep from every source → nights (one per wake day), naps and nights with only time in bed.
+        //    Each source is classified from its bundle id, name and device (`SleepSource.health`).
         let sleepSamples = try await categorySamples(.sleepAnalysis, from: sleepStart, to: sleepEnd)
         var sources: [String: SleepSource] = [:]
         var sleep: [SleepSample] = []
+        // Kind and device type per source, for the log (no names: an Apple device's carries its owner's).
+        var classified = Set<String>()
         sleep.reserveCapacity(sleepSamples.count)
         for sample in sleepSamples {
             guard let stage = HealthKitTypes.stage(sample.value) else { continue }
             let source = HealthKitTypes.sleepSource(sample.sourceRevision)
             sources[source.id] = source
+            classified.insert("\(source.kind.rawValue) (\(sample.sourceRevision.productType ?? "?"))")
             sleep.append(SleepSample(start: sample.startDate, end: sample.endDate, stage: stage, source: source.id))
+        }
+        if !classified.isEmpty {
+            AppLog.debug("Health sleep sources: " + classified.sorted().joined(separator: ", "), category: "health")
         }
         let settings = SettingsStore.shared.value
         let built = NightBuilder.build(sleep, sources: Array(sources.values), priority: settings.sourcePriority,
                                        ignored: Set(settings.ignoredSources), clock: clock)
         let nights = built.nights.filter { $0.wakeDay >= from && $0.wakeDay <= to }
+        // Days without a night where a source (e.g. an app that only logs going to bed) wrote only "in bed":
+        // kept as such – never scored, never copied into the diary.
+        let inBedOnlyByDay = Dictionary(built.inBedOnly.filter { $0.wakeDay >= from && $0.wakeDay <= to }
+                                            .map { ($0.wakeDay, $0) }, uniquingKeysWith: { first, _ in first })
 
         // 2. Overnight vitals – only around the nights (heart rate is dense: one query per night).
         var heart: [TimedValue] = []
@@ -79,8 +92,6 @@ final class HealthKitSource: HealthSource {
             hrv = try await values(.heartRateVariabilitySDNN, unit: HealthKitTypes.milliseconds, from: sleepStart, to: sleepEnd)
             breathing = try await values(.respiratoryRate, unit: HealthKitTypes.perMinute, from: sleepStart, to: sleepEnd)
             oxygen = try await values(.oxygenSaturation, unit: HKUnit.percent(), from: sleepStart, to: sleepEnd)
-            let temperature = try await values(.appleSleepingWristTemperature, unit: HKUnit.degreeCelsius(),
-                                               from: sleepStart, to: sleepEnd)
             let disturbances = try await values(.appleSleepingBreathingDisturbances, unit: HKUnit.count(),
                                                 from: sleepStart, to: sleepEnd)
             let resting = try await values(.restingHeartRate, unit: HealthKitTypes.perMinute, from: sleepStart, to: sleepEnd)
@@ -90,7 +101,6 @@ final class HealthKitSource: HealthSource {
                 .hrv: hrv,
                 .respiratoryRate: breathing,
                 .oxygen: oxygen,
-                .wristTemperature: temperature,
                 .breathingDisturbances: disturbances,
                 .restingHeartRate: resting,
                 .heartRateHourly: hourly,
@@ -125,6 +135,7 @@ final class HealthKitSource: HealthSource {
             let wakeDay = clock.day(from, adding: offset)
             let factorDay = DayFactors.factorDay(forWakeDay: wakeDay, clock: clock)
             let night = nightByDay[wakeDay]
+            let inBedOnly = night == nil ? inBedOnlyByDay[wakeDay] : nil
             let naps = napsByRecord[wakeDay] ?? []
             let nightVitals = vitals[wakeDay]
 
@@ -157,10 +168,11 @@ final class HealthKitSource: HealthSource {
             )
             let hasFactors = HealthKitTypes.hasMeasurements(factors) || napMinutes > 0
 
-            guard night != nil || !naps.isEmpty || nightVitals != nil || strain != nil || hasFactors else { continue }
+            guard night != nil || inBedOnly != nil || !naps.isEmpty || nightVitals != nil || strain != nil || hasFactors
+            else { continue }
             records.append(HealthDayRecord(wakeDay: wakeDay, night: night, naps: naps, vitals: nightVitals, strain: strain,
                                            series: series, exerciseMinutes: dayExercise,
-                                           factors: hasFactors ? factors : nil, updatedAt: now))
+                                           factors: hasFactors ? factors : nil, inBedOnly: inBedOnly, updatedAt: now))
         }
         return records
     }
@@ -377,13 +389,13 @@ enum HealthKitTypes {
     static var quantityIdentifiers: [HKQuantityTypeIdentifier] {
         [
             .heartRate, .heartRateVariabilitySDNN, .respiratoryRate, .oxygenSaturation, .restingHeartRate,
-            .appleSleepingWristTemperature, .appleSleepingBreathingDisturbances,
+            .appleSleepingBreathingDisturbances,
             .appleExerciseTime, .activeEnergyBurned, .stepCount, .timeInDaylight,
             .dietaryCaffeine, .numberOfAlcoholicBeverages,
         ]
     }
 
-    /// Everything Serena reads (it shares – writes – nothing in 1.0).
+    /// Everything Serena reads (it shares – writes – nothing in 1.0). No wrist temperature.
     static var readTypes: Set<HKObjectType> {
         var types: Set<HKObjectType> = [
             HKCategoryType(.sleepAnalysis),
@@ -410,14 +422,13 @@ enum HealthKitTypes {
         }
     }
 
-    /// A sleep source from a sample's source. Apple devices carry their owner's name ("Anna's Apple Watch"),
-    /// so they are shown by device type; apps keep their own name.
+    /// A sleep source from a sample's source: Core classifies it from the bundle id, the source's name and
+    /// the device that saved the sample (`productType`, "Watch7,1" / "iPhone17,1" – it only decides between
+    /// watch and iPhone for Apple's own bundles). Apple devices carry their owner's name ("Anna's Apple
+    /// Watch"), so they are shown by device type; apps, rings and bands keep their own name ("Sleep Cycle").
     static func sleepSource(_ revision: HKSourceRevision) -> SleepSource {
-        let id = revision.source.bundleIdentifier
-        let name = revision.source.name
-        let kind = SourceKind.guess(bundleID: id, name: name, productType: revision.productType)
-        let shown = (kind == .appleWatch || kind == .iPhone) ? kind.title : name
-        return SleepSource(id: id, name: shown, kind: kind)
+        SleepSource.health(bundleID: revision.source.bundleIdentifier, name: revision.source.name,
+                           productType: revision.productType)
     }
 
     /// First to last segment of a night.

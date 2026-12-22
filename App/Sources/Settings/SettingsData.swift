@@ -38,19 +38,20 @@ struct SettingsSyncSection: View {
             LabeledContent("iCloud-Sync") {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(monitor.state.isHealthy ? Palette.good : Palette.awake)
+                        .fill(monitor.state.isHealthy ? Palette.successText : Palette.warningText)
                         .frame(width: 8, height: 8)
                         .accessibilityHidden(true)
                     Text(SettingsSyncText.summary(monitor.state))
+                        .foregroundStyle(Palette.textSecondary)
                 }
             }
             if monitor.state.mode.isSynced {
-                LabeledContent("iCloud-Account", value: SettingsSyncText.account(monitor.state.account))
+                SettingsValueRow(title: "iCloud-Account", value: SettingsSyncText.account(monitor.state.account))
             }
             if let error = monitor.state.lastError {
                 Text(error)
                     .font(.caption)
-                    .foregroundStyle(Palette.awake)
+                    .foregroundStyle(Palette.errorText)
             }
             NavigationLink {
                 SettingsDataPage(monitor: monitor)
@@ -59,8 +60,10 @@ struct SettingsSyncSection: View {
             }
         } header: {
             Text("iCloud und Daten")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Serena hat keinen Server und kein Konto. Deine Nächte, Gewohnheiten und Routinen werden über dein privates iCloud zwischen iPhone, iPad und Apple Watch synchronisiert. Daten aus Apple Health bleiben auf diesem iPhone.")
+                .foregroundStyle(Palette.textSecondary)
         }
         .task { await monitor.refreshAccount() }
     }
@@ -73,26 +76,34 @@ struct SettingsDataPage: View {
     var body: some View {
         Form {
             ForEach(SettingsDataFacts.groups) { group in
-                Section(group.title) {
+                Section {
                     ForEach(group.facts) { fact in
                         SettingsDataFactRow(fact: fact)
                     }
+                } header: {
+                    Text(group.title)
+                        .foregroundStyle(Palette.textSecondary)
                 }
+                .settingsRows()
             }
-            Section("Status auf diesem Gerät") {
-                LabeledContent("Sync", value: SettingsSyncText.summary(monitor.state))
-                LabeledContent("Speicher", value: SettingsSyncText.storage(monitor.state.mode))
+            Section {
+                SettingsValueRow(title: "Sync", value: SettingsSyncText.summary(monitor.state))
+                SettingsValueRow(title: "Speicher", value: SettingsSyncText.storage(monitor.state.mode))
                 if let container = monitor.state.mode.containerID {
-                    LabeledContent("iCloud-Container", value: container)
+                    SettingsValueRow(title: "iCloud-Container", value: container)
                 }
                 if let error = monitor.state.lastError {
                     Text(error)
                         .font(.caption)
-                        .foregroundStyle(Palette.awake)
+                        .foregroundStyle(Palette.errorText)
                 }
+            } header: {
+                Text("Status auf diesem Gerät")
+                    .foregroundStyle(Palette.textSecondary)
             }
+            .settingsRows()
         }
-        .formStyle(.grouped)
+        .settingsForm()
         .navigationTitle("Wo deine Daten liegen")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -100,19 +111,22 @@ struct SettingsDataPage: View {
 
 private struct SettingsDataFactRow: View {
     let fact: SettingsDataFact
+    /// The symbol column grows with Dynamic Type.
+    @ScaledMetric(relativeTo: .title3) private var symbolWidth: CGFloat = 28
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Spacing.item) {
             Image(systemName: fact.symbol)
                 .font(.title3)
-                .foregroundStyle(Palette.moon)
-                .frame(width: 28)
+                .foregroundStyle(Palette.accent)
+                .frame(width: symbolWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(fact.title).font(.headline)
                 Text(fact.text)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.vertical, 4)
@@ -153,7 +167,9 @@ enum SettingsDataFacts {
             SettingsDataFact(symbol: "key.fill", title: "ElevenLabs-Schlüssel",
                              text: "Liegt nur in deinem iCloud-Schlüsselbund, nicht in Serenas Daten."),
             SettingsDataFact(symbol: "square.stack.3d.up", title: "Thalia",
-                             text: "Wenn „An Thalia liefern“ an ist, legt Serena deine Nächte und Gewohnheiten im gemeinsamen App-Ordner auf diesem Gerät ab. Nichts aus Apple Health."),
+                             text: "Wenn „An Thalia liefern“ an ist, legt Serena deine Nächte, Gewohnheiten und Programmtage im gemeinsamen App-Ordner auf diesem Gerät ab. Nichts aus Apple Health."),
+            SettingsDataFact(symbol: "heart.circle", title: "Hera",
+                             text: "Wenn „An Hera liefern“ an ist, legt Serena deinen Schlafwert, deinen Schlafbedarf und dein Schlafkonto der letzten zwei Monate in einer Datei auf diesem Gerät ab. Hera kann diese Werte für deine Erholung verwenden. Weil sie auch aus Apple Health stammen, verlässt die Datei dieses Gerät nicht – kein iCloud, kein Backup – und Thalia bekommt sie nicht. Ausschalten löscht die Datei."),
             SettingsDataFact(symbol: "graduationcap", title: "Tour und Demo",
                              text: "Die Übungsseite der Tour und die Demodaten liegen in einem eigenen Speicher, der nie synchronisiert wird."),
         ]),

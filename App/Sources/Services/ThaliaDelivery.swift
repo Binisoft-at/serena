@@ -14,23 +14,26 @@ import AppKit
 import Security
 #endif
 
-// Serena → Thalia (Binisoft exchange, format v1). On each iPhone and iPad Serena writes the facts of the
-// last 62 wake days – sleep_h, bedtime, wake_time, sleep_quality and the sleep habits that are met – from
-// its own synced diary into the shared App Group: `<group>/Serena/exchange/source.json` and
-// `days/<YYYY-MM-DD>.json`. SerenaCore builds the facts (`ThaliaFeed`) and writes the files
-// (`ThaliaExchangeWriter`); this class only gathers the records, runs the passes and tells Thalia.
+// Serena → Thalia (Binisoft exchange, format v1; docs/THALIA.md). On each iPhone and iPad Serena writes the
+// facts of today and the 62 wake days before – sleep_h, bedtime, wake_time, sleep_quality, the sleep habits
+// that are met, the extras (sleep_latency_min, awake_min, morning_energy, sleep_debt_h, bedtime_spread_min)
+// and the days done of a started program – from its own synced diary into the shared App Group:
+// `<group>/Serena/exchange/source.json` and `days/<YYYY-MM-DD>.json`. SerenaCore builds the facts
+// (`ThaliaFeed`) and writes the files (`ThaliaExchangeWriter`); this class only gathers the records, runs the
+// passes and tells Thalia.
 //
-// Only nights recorded in Serena itself (`Night` records – taps, alarm, own recording, typed, imported),
-// never anything from Apple Health (`HealthDay` is not read here). Never on the watch, never from the
-// demo, the tour's practice store, previews, tests or an in-memory store. Errors go to the app log only.
+// Only nights recorded in Serena itself (`Night` records – taps, alarm, own recording, typed, imported) and
+// Serena's own `Program` records, never anything from Apple Health (`HealthDay` is not read here; the
+// Health-derived values go only to Hera's device-only file, `HeraDelivery`). Never on the watch, never from
+// the demo, the tour's practice store, previews, tests or an in-memory store. Errors go to the app log only.
 
 /// Runs Serena's passes for Thalia. A pass reads the window from the store on the main actor into plain
 /// values and does everything else off the main thread: the facts, the changed day files, `source.json`,
 /// the Darwin notification `at.binisoft.exchange.changed`.
 ///
-/// Triggers: own saves (`.serenaDataChanged` and `ModelContext.didSave`, after 2 s of quiet), the end of
-/// the own CloudKit import, the app coming to the foreground, the day change and every settings change
-/// (the switch, habits, schedule, sleep goal).
+/// Triggers: own saves (`.serenaDataChanged` and `ModelContext.didSave`, after 2 s of quiet – nights, ticks,
+/// program starts and ticks), the end of the own CloudKit import, the app coming to the foreground, the day
+/// change and every settings change (the switch, habits, schedule, sleep goal).
 ///
 /// The switch "An Thalia liefern" (`SerenaSettings.thaliaDeliver`) syncs to every device. Off: Core's
 /// feed has no facts, so one pass writes `"facts":[]` into this device's existing day files (Thalia then
@@ -210,19 +213,31 @@ final class ThaliaDelivery {
         }
     }
 
-    /// The last 62 wake days of Serena's own diary, ticks and routines as plain values (not in the trash,
-    /// like `SerenaStore`). Health data is never part of it: `HealthDay` is not read here. Throws when the
-    /// store can't be read – unlike `SerenaStore`'s readers, which return nothing then.
+    /// Serena's own diary, ticks, routines and programs as plain values (not in the trash, like
+    /// `SerenaStore`): the ticks of today and the 62 days before, the nights of 13 more days (the 14-night
+    /// sleep debt and the 7-night bedtime spread of the first covered days look back that far), every
+    /// program record (Core keeps one per key and only started ones). Health data is never part of it:
+    /// `HealthDay` is not read here. Throws when the store can't be read – unlike `SerenaStore`'s readers,
+    /// which return nothing then.
     private func feedInput(today: String, settings value: SerenaSettings, clock: DayClock) throws -> ThaliaFeed.Input {
         let first = clock.day(today, adding: -BinisoftExchange.keepDays)
+        let firstNight = clock.day(today, adding: -(BinisoftExchange.keepDays + SleepDebt.windowNights - 1))
         let context = container.mainContext
         let nights = try context.fetch(FetchDescriptor<Night>(predicate: #Predicate { $0.deletedAt == nil }))
-            .filter { $0.wakeDay >= first && $0.wakeDay <= today }.map(\.log)
+            .filter { $0.wakeDay >= firstNight && $0.wakeDay <= today }.map(\.log)
         let checks = try context.fetch(FetchDescriptor<HabitLog>(predicate: #Predicate { $0.deletedAt == nil }))
             .filter { $0.wakeDay >= first }.map(\.value)
         let routines = try context.fetch(FetchDescriptor<Routine>(predicate: #Predicate { $0.deletedAt == nil }))
             .map(\.value)
-        return ThaliaFeed.Input(nights: nights, checks: checks, routines: routines, settings: value)
+        // Unstarted records stay in: Core first keeps the newest record of each key and only then drops the
+        // unstarted ones, so a stopped program never falls back to an older started copy.
+        let programs = try context.fetch(FetchDescriptor<Program>(predicate: #Predicate { $0.deletedAt == nil }))
+            .map { record -> ThaliaFeed.ProgramInput in
+                let item = LibraryPrograms.item(builtIn: BuiltInPrograms.program(record.key), record: record)
+                return ThaliaFeed.ProgramInput(id: record.uuid, program: item.program, done: record.doneTasks,
+                                               modifiedAt: record.modifiedAt)
+            }
+        return ThaliaFeed.Input(nights: nights, checks: checks, routines: routines, settings: value, programs: programs)
     }
 
     enum WriteResult: Equatable, Sendable {
@@ -252,7 +267,7 @@ final class ThaliaDelivery {
         }
         if let input {
             do {
-                let refs = ThaliaFeed.refs(settings: input.settings, routines: input.routines)
+                let refs = ThaliaFeed.refs(settings: input.settings, routines: input.routines, programs: input.programs)
                 if try ThaliaExchangeWriter.writeSource(refs: refs, app: ThaliaFeed.appName, appVersion: appVersion,
                                                         appFolder: folder, now: now, timeZone: clock.timeZone) {
                     changed = true

@@ -107,7 +107,7 @@ struct SleepHypnogramChart: View {
                 RuleMark(x: .value("Wechsel", step.at),
                          yStart: .value("Von", step.from),
                          yEnd: .value("Bis", step.to))
-                    .foregroundStyle(Palette.inkSoft.opacity(0.3))
+                    .foregroundStyle(Palette.textSecondary.opacity(0.3))
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }
             ForEach(blocks) { block in
@@ -203,7 +203,7 @@ struct SleepStageBar: View {
             }
         }
         .frame(height: height)
-        .background(Palette.hairline)
+        .background(Palette.divider)
         .clipShape(Capsule())
         .accessibilityHidden(true)
     }
@@ -271,7 +271,7 @@ struct SleepVitalsChart: View {
             }
             if let guide {
                 RuleMark(y: .value("Richtwert", guide))
-                    .foregroundStyle(Palette.inkSoft.opacity(0.6))
+                    .foregroundStyle(Palette.textSecondary.opacity(0.6))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
             if showsDots {
@@ -402,15 +402,15 @@ struct SleepTrendChart: View {
                 }
             }
             ForEach(rolling) { item in
-                LineMark(x: .value("Tag", item.date, unit: .day), y: .value("Schnitt", item.value),
-                         series: .value("Reihe", "Schnitt"))
+                LineMark(x: .value("Tag", item.date, unit: .day), y: .value("Durchschnitt", item.value),
+                         series: .value("Reihe", "Durchschnitt"))
                     .interpolationMethod(.monotone)
-                    .foregroundStyle(Palette.ink.opacity(0.65))
+                    .foregroundStyle(Palette.textSecondary)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
             }
             if let chosen {
                 RuleMark(x: .value("Auswahl", chosen.date, unit: .day))
-                    .foregroundStyle(Palette.inkSoft.opacity(0.5))
+                    .foregroundStyle(Palette.textSecondary.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }
         }
@@ -533,7 +533,7 @@ enum SleepTrendFormat {
             return axisDuration(value, hours: hours, signed: true)
         case .heartRateDip, .efficiency:
             return SerenaFormat.percent(value / 100)
-        case .sleepScore, .recovery, .sleepingHeartRate, .hrv, .respiratoryRate:
+        case .sleepScore, .sleepingHeartRate, .hrv, .respiratoryRate:
             return axisNumber(value)
         }
     }
@@ -567,7 +567,7 @@ enum SleepTrendFormat {
             // Times only a few minutes apart, with no round time between them: whole minutes rather than
             // an axis without labels.
             return round.isEmpty ? marks(in: domain, steps: [1, 2, 5]) : round
-        case .sleepScore, .heartRateDip, .efficiency, .recovery, .sleepingHeartRate, .hrv, .respiratoryRate:
+        case .sleepScore, .heartRateDip, .efficiency, .sleepingHeartRate, .hrv, .respiratoryRate:
             return marks(in: domain, steps: [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000])
         }
     }
@@ -601,7 +601,7 @@ enum SleepTrendFormat {
             return "\(SerenaFormat.duration(minutes)) \(difference > 0 ? "später" : "früher")"
         case .timeAsleep, .rem, .deep, .latency, .sleepBank:
             return SerenaFormat.signedDuration(difference)
-        case .sleepScore, .heartRateDip, .efficiency, .recovery, .sleepingHeartRate, .hrv, .respiratoryRate:
+        case .sleepScore, .heartRateDip, .efficiency, .sleepingHeartRate, .hrv, .respiratoryRate:
             let sign = difference > 0.05 ? "+" : (difference < -0.05 ? "−" : "±")
             return sign + metric.text(abs(difference))
         }
@@ -652,7 +652,7 @@ struct SleepDebtChart: View {
         let xDomain = SleepAxis.days(items.first?.date, items.last?.date)
         Chart {
             RuleMark(y: .value("Null", 0.0))
-                .foregroundStyle(Palette.hairline)
+                .foregroundStyle(Palette.divider)
             ForEach(items) { item in
                 BarMark(x: .value("Nacht", item.date, unit: .day), y: .value("Bilanz", item.balanceHours))
                     .foregroundStyle(item.balanceHours >= 0 ? Palette.good.opacity(0.8) : Palette.awake.opacity(0.8))
@@ -662,7 +662,7 @@ struct SleepDebtChart: View {
                 LineMark(x: .value("Nacht", item.date, unit: .day), y: .value("Schuld", item.debtHours),
                          series: .value("Reihe", "Schuld"))
                     .interpolationMethod(.monotone)
-                    .foregroundStyle(Palette.ink.opacity(0.7))
+                    .foregroundStyle(Palette.textSecondary)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
             }
         }

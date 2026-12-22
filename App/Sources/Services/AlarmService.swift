@@ -28,10 +28,14 @@ struct SerenaAlarmMetadata: AlarmMetadata {
 final class AlarmService {
     static let stateKey = "serena.alarms.state.v1"
     static let reminderPrefix = "serena.winddown."
+    /// The wind-down reminders' thread. Tapping one opens the evening routine (the app's notification
+    /// router keys on it), so it stays "serena.winddown".
+    static let reminderThread = "serena.winddown"
     /// Evenings ahead that get a wind-down reminder.
     static let reminderDays = 7
-    /// Alarm tint (the moonlight accent `Palette.moon` at night, as a fixed colour – AlarmKit stores it).
-    static let tint = Color(hex: 0x8FD6C8)
+    /// Alarm tint: Serena's brand indigo (`Palette.brand`), as a fixed colour – AlarmKit stores it. The white
+    /// "Stopp" label on it has a contrast of 7.7 : 1.
+    static let tint = Color(hex: 0x4D46A6)
 
     let isEnabled: Bool
     /// AlarmKit may ring on this iPhone.
@@ -420,10 +424,12 @@ final class AlarmService {
         let body: String
     }
 
-    /// "Zeit für deine Abendroutine" at the wind-down time of the coming evenings, replaced on every sync.
+    /// "Deine Abendroutine kann beginnen" at the wind-down time of the coming evenings, replaced on every
+    /// sync. Calm on purpose: the plan's times, no promise and no pressure.
     private func syncReminders(now: Date, clock: DayClock) async {
         let wanted = settings.value.windDownReminder ? reminders(now: now, clock: clock) : []
-        let signature = wanted.map { "\($0.id)@\(Int($0.at.timeIntervalSince1970))" }
+        // The text is part of the signature, so a new wording or a changed wake time replaces pending ones.
+        let signature = wanted.map { "\($0.id)@\(Int($0.at.timeIntervalSince1970))|\($0.body)" }
         guard signature != state.reminderSignature else { return }
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: state.reminderIDs)
@@ -443,10 +449,10 @@ final class AlarmService {
         guard status == .authorized || status == .provisional || status == .ephemeral else { return }
         for reminder in wanted {
             let content = UNMutableNotificationContent()
-            content.title = "Zeit für deine Abendroutine"
+            content.title = "Deine Abendroutine kann beginnen"
             content.body = reminder.body
             content.sound = .default
-            content.threadIdentifier = "serena.winddown"
+            content.threadIdentifier = Self.reminderThread
             let parts = clock.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.at)
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             let request = UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger)
@@ -473,20 +479,28 @@ final class AlarmService {
         for offset in 0..<Self.reminderDays {
             let wakeDay = clock.day(first, adding: offset)
             guard !openDays.contains(wakeDay) else { continue }
+            let plan: NightPlan
             let recommendation: BedtimeRecommendation?
-            if offset == 0, let planned = tonight?.bedtime {
+            if offset == 0, let tonight, tonight.wakeDay == wakeDay, let planned = tonight.bedtime {
+                plan = tonight.plan
                 recommendation = planned
             } else {
-                recommendation = BedtimeAdvisor.recommend(plan: value.plan(wakeDay: wakeDay, clock: clock), needMinutes: need,
-                                                          latencyMinutes: latency, settings: value, clock: clock)
+                plan = value.plan(wakeDay: wakeDay, clock: clock)
+                recommendation = BedtimeAdvisor.recommend(plan: plan, needMinutes: need, latencyMinutes: latency,
+                                                          settings: value, clock: clock)
             }
             guard let recommendation, recommendation.windDownAt > now else { continue }
-            let lightsOut = SerenaFormat.clock(recommendation.lightsOut, clock: clock)
-            let wake = SerenaFormat.clock(recommendation.wake, clock: clock)
             list.append(Reminder(id: Self.reminderPrefix + wakeDay, at: recommendation.windDownAt,
-                                 body: "Licht aus um \(lightsOut) – dann bekommst du genug Schlaf bis \(wake)."))
+                                 body: Self.reminderBody(recommendation, alarmOn: plan.alarmOn, clock: clock)))
         }
         return list
+    }
+
+    /// "Licht aus um 22:30, Wecker um 06:45." – without an alarm that morning "Aufwachen gegen 06:45".
+    static func reminderBody(_ recommendation: BedtimeRecommendation, alarmOn: Bool, clock: DayClock) -> String {
+        let lightsOut = SerenaFormat.clock(recommendation.lightsOut, clock: clock)
+        let wake = SerenaFormat.clock(recommendation.wake, clock: clock)
+        return alarmOn ? "Licht aus um \(lightsOut), Wecker um \(wake)." : "Licht aus um \(lightsOut), Aufwachen gegen \(wake)."
     }
 
     // MARK: State

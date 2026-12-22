@@ -53,7 +53,7 @@ struct HistoryView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(SerenaBackground())
+        .sleepBackground()
         .navigationTitle("Alle Nächte")
         .searchable(text: $query, prompt: "Tags und Notizen durchsuchen")
         .toolbar {
@@ -143,7 +143,8 @@ enum SleepHistoryFilter: Hashable, Identifiable {
             return asleep < Double(need.totalMinutes) - 45
         case .broken:
             guard let m = analysis.night(outcome.wakeDay)?.metrics else { return false }
-            return m.awakenings >= 4 || m.wasoMinutes >= 45
+            // A source that recorded no wake-ups can't say whether a night was restless.
+            return m.interruptionsMeasured && (m.awakenings >= 4 || m.wasoMinutes >= 45)
         case .great:
             return (outcome.sleepScore ?? 0) >= 85
         case .tag(let tag):
@@ -187,29 +188,36 @@ enum SleepHistoryFilter: Hashable, Identifiable {
 private struct SleepHistoryChips: View {
     let filters: [SleepHistoryFilter]
     @Binding var selected: SleepHistoryFilter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: Spacing.tight) {
                 ForEach(filters) { item in
                     let isOn = item == selected
                     Button {
-                        withAnimation(.snappy) {
+                        withAnimation(reduceMotion ? nil : .snappy) {
                             selected = isOn && item != .all ? .all : item
                         }
                     } label: {
                         Label(item.title, systemImage: item.symbol)
                             .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .foregroundStyle(isOn ? Color.black.opacity(0.85) : Palette.ink)
-                            .background(isOn ? Palette.moon : Palette.card, in: .capsule)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .foregroundStyle(isOn ? Palette.actionForeground : Palette.textPrimary)
+                            .background(isOn ? Palette.actionFill : Palette.surface, in: .capsule)
+                            .overlay {
+                                Capsule()
+                                    .strokeBorder(isOn ? Color.clear : Palette.controlBorder, lineWidth: 1)
+                            }
+                            // The capsule stays compact; the tap target is at least 44 pt high.
+                            .frame(minHeight: Spacing.touch)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
-            .padding(.vertical, 2)
         }
         .scrollIndicators(.hidden)
     }
@@ -228,7 +236,7 @@ private struct SleepHistoryGroupHeader: View {
                 .monospacedDigit()
         }
         .font(.footnote.weight(.semibold))
-        .foregroundStyle(Palette.inkSoft)
+        .foregroundStyle(Palette.textSecondary)
     }
 
     private var summary: String {
@@ -242,6 +250,8 @@ private struct SleepHistoryGroupHeader: View {
 private struct SleepHistoryRow: View {
     let outcome: DayOutcome
     @Environment(AppModel.self) private var app
+    /// 40 pt at the default text size; grows with the number, up to 64 pt.
+    @ScaledMetric(relativeTo: .footnote) private var ringSize: CGFloat = 40
 
     var body: some View {
         let clock = app.analysis.clock
@@ -254,29 +264,34 @@ private struct SleepHistoryRow: View {
                 ZStack {
                     if let score = outcome.sleepScore {
                         let value = Int(score.rounded())
-                        ScoreRing(progress: score / 100, color: Palette.score(value), lineWidth: 4)
+                        // Rows come and go while scrolling: the value at once, no sweep (and still at night).
+                        ScoreRing(progress: score / 100, color: Palette.score(value), lineWidth: 4, animated: false)
                         Text("\(value)")
-                            .font(.system(.footnote, design: .rounded).weight(.bold))
+                            .font(.footnote.weight(.bold))
                             .monospacedDigit()
+                            .foregroundStyle(Palette.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                            .padding(6)
                     } else {
                         Circle()
-                            .stroke(Palette.hairline, lineWidth: 4)
+                            .stroke(Palette.divider, lineWidth: 4)
                         Text("–")
                             .font(.footnote.weight(.bold))
-                            .foregroundStyle(Palette.inkSoft)
+                            .foregroundStyle(Palette.textSecondary)
                     }
                 }
-                .frame(width: 40, height: 40)
+                .frame(width: min(64, max(40, ringSize)), height: min(64, max(40, ringSize)))
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(SleepDates.short(outcome.wakeDay, clock: clock))
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Palette.textPrimary)
                         Spacer()
                         Text(outcome.asleepMinutes.map { SerenaFormat.duration($0) } ?? "–")
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Palette.textPrimary)
                     }
                     if !segments.isEmpty {
                         SleepStageBar(segments: segments, height: 6)
@@ -284,7 +299,7 @@ private struct SleepHistoryRow: View {
                     if !outcome.tags.isEmpty || night?.isDiaryOnly == true {
                         Text(detail(night))
                             .font(.caption)
-                            .foregroundStyle(Palette.inkSoft)
+                            .foregroundStyle(Palette.textSecondary)
                             .lineLimit(1)
                     }
                 }
@@ -293,7 +308,7 @@ private struct SleepHistoryRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .listRowBackground(Palette.card)
+        .listRowBackground(Palette.surface)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText(clock: clock))
         .accessibilityAddTraits(.isButton)

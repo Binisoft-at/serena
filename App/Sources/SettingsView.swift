@@ -3,8 +3,9 @@ import SwiftData
 import BinisoftKit
 import SerenaCore
 
-/// Settings (a sheet): sleep goal and schedule, waking, evening and morning, habits, night sounds,
-/// Apple Health, voice guides, Thalia, appearance, iCloud and data, help, about.
+/// Settings (a sheet, opened from the gear on every tab): sleep goal and schedule, waking, evening and
+/// morning, habits, night sounds, Apple Health, voice guides, Thalia and Hera, appearance and the Buddy,
+/// iCloud and data, help, about.
 ///
 /// Serena's own settings are `SerenaSettings` (synced through iCloud key-value storage) and change only
 /// through `SettingsStore.update`. The ElevenLabs key lives in the Keychain (`SecureStore`), never here.
@@ -23,22 +24,31 @@ struct SettingsView: View {
                     SettingsHabitsSection()
                     SettingsNightSoundsSection()
                 }
+                .settingsRows()
                 Group {
                     SettingsHealthSection()
                     SettingsVoiceSection()
-                    #if !os(watchOS)
+                    #if os(iOS)
                     SettingsThaliaSection()
+                    SettingsHeraSection()
                     #endif
-                    Section("Darstellung") {
+                }
+                .settingsRows()
+                Group {
+                    Section {
                         SettingsAppearancePicker()
+                    } header: {
+                        Text("Darstellung")
+                            .foregroundStyle(Palette.textSecondary)
                     }
+                    SettingsBuddySection()
                     SettingsSyncSection(monitor: app.sync)
                     SettingsHelpSection()
                     SettingsAboutSection()
                 }
+                .settingsRows()
             }
-            .formStyle(.grouped)
-            .tint(Palette.moon)
+            .settingsForm()
             .navigationTitle("Einstellungen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -73,8 +83,10 @@ private struct SettingsSleepSection: View {
             .pickerStyle(.navigationLink)
         } header: {
             Text("Schlaf")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Das Schlafziel ist die Zeit, die du wirklich schlafen möchtest. An den Arbeitstagen erkennt Serena, wie sich deine freien Tage unterscheiden. Mit deinem Geburtsjahr vergleicht Serena deine Werte mit den Richtwerten für dein Alter.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 
@@ -85,16 +97,27 @@ private struct SettingsSleepSection: View {
     }
 }
 
-/// Seven small buttons, Monday first: which mornings are workdays.
+/// Seven small buttons, Monday first: which mornings are workdays. At the accessibility text sizes they
+/// wrap into rows of four.
 private struct SettingsWorkdaysRow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Spacing.tight) {
             Text("Arbeitstage")
-            HStack(spacing: 6) {
-                ForEach(Array(1...7), id: \.self) { weekday in
-                    dayButton(weekday)
+            if typeSize.isAccessibilitySize {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4),
+                          alignment: .leading, spacing: 6) {
+                    ForEach(Array(1...7), id: \.self) { weekday in
+                        dayButton(weekday)
+                    }
+                }
+            } else {
+                HStack(spacing: 6) {
+                    ForEach(Array(1...7), id: \.self) { weekday in
+                        dayButton(weekday)
+                    }
                 }
             }
         }
@@ -111,12 +134,15 @@ private struct SettingsWorkdaysRow: View {
                 .font(.footnote.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .foregroundStyle(isOn ? Palette.ink : Palette.inkSoft)
-                .frame(maxWidth: .infinity, minHeight: 34)
-                .background(isOn ? Palette.moon.opacity(0.28) : Palette.cardRaised, in: .capsule)
+                .foregroundStyle(isOn ? Palette.actionForeground : Palette.textSecondary)
+                .frame(maxWidth: .infinity, minHeight: Spacing.touch)
+                .background(isOn ? Palette.actionFill : Palette.surfaceRaised,
+                            in: .rect(cornerRadius: Radius.button, style: .continuous))
                 .overlay {
-                    Capsule().strokeBorder(isOn ? Palette.moon : Palette.hairline, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: Radius.button, style: .continuous)
+                        .strokeBorder(isOn ? Palette.actionFill : Palette.controlBorder, lineWidth: 1)
                 }
+                .contentShape(.rect)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(day.name)
@@ -177,8 +203,10 @@ private struct SettingsWakingSection: View {
             }
         } header: {
             Text("Wecken")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
-            Text("Beim smarten Wecken weckt dich Serena im Weckfenster vor deiner Weckzeit, sobald du leicht schläfst – spätestens zur Weckzeit. Hast du weniger als die Mindestzeit geschlafen, weckt Serena erst zur Weckzeit.")
+            Text("Beim smarten Wecken weckt dich Serena im Weckfenster vor deiner Weckzeit, sobald deine Uhr Bewegung oder einen steigenden Puls bemerkt – spätestens zur Weckzeit. Hast du weniger als die Mindestzeit geschlafen, weckt Serena erst zur Weckzeit.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 }
@@ -205,13 +233,15 @@ private struct SettingsEveningSection: View {
             }
         } header: {
             Text("Abend")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text(footer)
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 
     private var footer: String {
-        let base = "Die Erinnerung an die Abendroutine kommt vor deiner Zeit für „Licht aus“."
+        let base = "Die Erinnerung an die Abendroutine kommt vor deiner Zeit für „Licht aus“. Tippst du darauf, öffnet sich deine Abendroutine."
         guard let habit = HabitCatalog.builtIn(HabitCatalog.inBedOnTime) else { return base }
         return base + " Der Spielraum gilt für „\(habit.title)“: Bis zu so viele Minuten nach deiner Ziel-Schlafenszeit zählt es noch."
     }
@@ -225,8 +255,10 @@ private struct SettingsMorningSection: View {
             Toggle("Morgen-Check-in", isOn: app.settings.settingsFormBinding(\.morningCheckIn))
         } header: {
             Text("Morgen")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Nach „Ich bin wach“ fragt dich Serena kurz, wie du geschlafen hast und wie fit du dich fühlst.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 }
@@ -246,20 +278,22 @@ private struct SettingsHabitsSection: View {
                             if habit.isAutomatic {
                                 Text("Hakt Serena selbst ab")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Palette.textSecondary)
                             }
                         }
                     } icon: {
                         Image(systemName: habit.symbol)
-                            .foregroundStyle(Palette.moon)
+                            .foregroundStyle(Palette.accent)
                             .accessibilityHidden(true)
                     }
                 }
             }
         } header: {
             Text("Gewohnheiten")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
-            Text("Eigene Routinen legst du in der Bibliothek an und bearbeitest sie dort.")
+            Text("Eigene Routinen legst du im Tab „Routine“ an und bearbeitest sie dort.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 
@@ -295,18 +329,20 @@ private struct SettingsNightSoundsSection: View {
             }
         } header: {
             Text("Nachtgeräusche")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Wenn du „Ins Bett“ tippst, achtet Serena auf diesem iPhone auf Schnarchen, Husten und Sprechen. Ausgewertet wird nur hier, nichts verlässt das Gerät.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 }
 
 // MARK: - Thalia
 
-#if !os(watchOS)
+#if os(iOS)
 /// "An Thalia liefern" (`SerenaSettings.thaliaDeliver`: synced, on by default), when this device last
 /// wrote ("Zuletzt geschrieben: …") and when Thalia picks the values up. Off: no status line – the
-/// switch says it.
+/// switch says it. Hera's switch (`SettingsHeraSection`, Settings/SettingsHera.swift) follows it.
 private struct SettingsThaliaSection: View {
     @Environment(AppModel.self) private var app
 
@@ -316,16 +352,42 @@ private struct SettingsThaliaSection: View {
             Toggle("An Thalia liefern", isOn: app.settings.settingsFormBinding(\.thaliaDeliver))
             if thalia.isOn || !thalia.canWrite {
                 Text(thalia.statusText)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.textSecondary)
             }
         } header: {
             Text("Thalia")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
-            Text("Serena legt deine Nächte und Gewohnheiten im gemeinsamen App-Ordner auf diesem Gerät ab – nur Nächte, die du in Serena erfasst hast, nichts aus Apple Health. Thalia übernimmt die Werte, sobald Thalia auf diesem Gerät geöffnet wird.")
+            Text("Serena legt deine Nächte, Gewohnheiten und Programmtage im gemeinsamen App-Ordner auf diesem Gerät ab – nur, was du in Serena erfasst hast, nichts aus Apple Health. Thalia übernimmt die Werte, sobald Thalia auf diesem Gerät geöffnet wird.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 }
 #endif
+
+// MARK: - Buddy
+
+/// "Buddy-Hinweise": Ausführlich, Kompakt (default) or Leise (`SerenaSettings.buddyPresence`, synced). Leise
+/// hides the figure and its proactive hints; every function and the screens' own texts stay.
+private struct SettingsBuddySection: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Section {
+            Picker("Buddy-Hinweise", selection: app.settings.settingsFormBinding(\.buddyPresence)) {
+                ForEach(BuddyPresence.allCases, id: \.self) { presence in
+                    Text(presence.title).tag(presence)
+                }
+            }
+        } header: {
+            Text("Buddy")
+                .foregroundStyle(Palette.textSecondary)
+        } footer: {
+            Text(BuddyCopy.presenceFooter)
+                .foregroundStyle(Palette.textSecondary)
+        }
+    }
+}
 
 // MARK: - Help and about
 
@@ -357,8 +419,10 @@ private struct SettingsHelpSection: View {
             }
         } header: {
             Text("Hilfe")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Die Tour läuft auf einer Übungsseite, deine echten Nächte bleiben unberührt. Das Protokoll bleibt auf diesem Gerät – wenn etwas nicht klappt, kopiere es und schick es mit deiner Frage.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 }
@@ -367,9 +431,12 @@ private struct SettingsAboutSection: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Section("Über Serena") {
-            LabeledContent("Version", value: AppVersion.main.display)
-            LabeledContent("Speicher", value: SettingsSyncText.storage(app.mode))
+        Section {
+            SettingsValueRow(title: "Version", value: AppVersion.main.display)
+            SettingsValueRow(title: "Speicher", value: SettingsSyncText.storage(app.mode))
+        } header: {
+            Text("Über Serena")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 }

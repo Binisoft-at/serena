@@ -8,6 +8,7 @@ import SerenaCore
 /// AI in 1.0: no network here.
 struct AIPromptView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var kind: AIPromptKind = .buildProgram
     @State private var answers = AIPromptAnswers()
@@ -23,15 +24,17 @@ struct AIPromptView: View {
         let prompt = answers.prompt(for: kind, context: context(clock: clock), clock: clock)
         return NavigationStack {
             Form {
-                kindSection
-                inputSections(clock: clock)
-                dataSection
-                previewSection(prompt: prompt, clock: clock)
-                actionSection(prompt: prompt)
-                stepsSection
+                Group {
+                    kindSection
+                    inputSections(clock: clock)
+                    dataSection
+                    previewSection(prompt: prompt, clock: clock)
+                    actionSection(prompt: prompt)
+                    stepsSection
+                }
+                .settingsRows()
             }
-            .formStyle(.grouped)
-            .tint(Palette.moon)
+            .settingsForm()
             .navigationTitle("KI-Vorlage")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -56,7 +59,7 @@ struct AIPromptView: View {
         Section {
             ForEach(AIPromptKind.allCases) { option in
                 Button {
-                    withAnimation(.snappy) { kind = option }
+                    withAnimation(motion) { kind = option }
                 } label: {
                     AIPromptKindRow(kind: option, isSelected: option == kind)
                 }
@@ -64,6 +67,7 @@ struct AIPromptView: View {
             }
         } header: {
             Text("Was soll die KI tun?")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 
@@ -92,8 +96,10 @@ struct AIPromptView: View {
                 .lineLimit(3...8)
         } header: {
             Text("Deine Daten")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Du kannst deine Daten auch erst im Chat einfügen oder die Export-Datei dort anhängen.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 
@@ -103,9 +109,9 @@ struct AIPromptView: View {
             TextField("Was willst du ändern?", text: $answers.goals, axis: .vertical)
                 .lineLimit(2...6)
             Stepper(value: $answers.programDays, in: 7...28) {
-                LabeledContent("Länge", value: SerenaFormat.plural(answers.programDays, "Tag", "Tage"))
+                SettingsValueRow(title: "Länge", value: SerenaFormat.plural(answers.programDays, "Tag", "Tage"))
             }
-            Toggle("Startdatum festlegen", isOn: $answers.setsStart.animation(.snappy))
+            Toggle("Startdatum festlegen", isOn: $answers.setsStart.animation(motion))
             if answers.setsStart {
                 DatePicker("Start", selection: $answers.startDate, in: Calendar.current.startOfDay(for: Date())...,
                            displayedComponents: .date)
@@ -113,25 +119,29 @@ struct AIPromptView: View {
             }
         } header: {
             Text("Dein Ziel")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text(answers.setsStart ? "Das Programm beginnt an diesem Tag." : "Ohne Startdatum startest du das Programm in Serena, wann du willst.")
+                .foregroundStyle(Palette.textSecondary)
         }
         Section {
-            Toggle("Wunsch-Schlafenszeit", isOn: $answers.setsBedtime.animation(.snappy))
+            Toggle("Wunsch-Schlafenszeit", isOn: $answers.setsBedtime.animation(motion))
             if answers.setsBedtime {
                 DatePicker("Schlafenszeit", selection: $answers.bedtime, displayedComponents: .hourAndMinute)
                     .environment(\.locale, Locale(identifier: "de_AT"))
             }
-            Toggle("Wunsch-Aufwachzeit", isOn: $answers.setsWake.animation(.snappy))
+            Toggle("Wunsch-Aufwachzeit", isOn: $answers.setsWake.animation(motion))
             if answers.setsWake {
                 DatePicker("Aufwachzeit", selection: $answers.wake, displayedComponents: .hourAndMinute)
                     .environment(\.locale, Locale(identifier: "de_AT"))
             }
         } header: {
             Text("Zeiten")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text(includesMyData ? "Ohne Wunsch plant die KI von deinen üblichen Zeiten aus."
                                 : "Ohne Wunsch und ohne deine Daten kennt die KI deine Zeiten nicht – schreib sie dann zu deinem Ziel.")
+                .foregroundStyle(Palette.textSecondary)
         }
         Section {
             TextField("Was hält dich wach?", text: $answers.obstacles, axis: .vertical)
@@ -140,6 +150,7 @@ struct AIPromptView: View {
                 .lineLimit(1...4)
         } header: {
             Text("Mehr über dich (optional)")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 
@@ -153,7 +164,7 @@ struct AIPromptView: View {
                 }
             }
             Stepper(value: $answers.guideMinutes, in: 2...45) {
-                LabeledContent("Länge", value: "\(answers.guideMinutes) min")
+                SettingsValueRow(title: "Länge", value: "\(answers.guideMinutes) min")
             }
             Picker("Hintergrund", selection: $answers.ambience) {
                 ForEach(GuideAmbience.allCases, id: \.self) { ambience in
@@ -168,10 +179,15 @@ struct AIPromptView: View {
                 .lineLimit(1...4)
         } header: {
             Text("Deine Anleitung")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Serena liest die Anleitung mit Pausen, Atemrhythmus und Hintergrundklang vor.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
+
+    /// Rows slide in and out – not with Reduce Motion.
+    private var motion: Animation? { reduceMotion ? nil : .snappy }
 
     // MARK: Context
 
@@ -187,10 +203,12 @@ struct AIPromptView: View {
             }
         } header: {
             Text("Im Prompt")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text(includesMyData
                  ? "Dein Zeitplan, deine Routinen, Programme und Anleitungen kommen in den Prompt – so verwendet die KI deine Schlüssel wieder, und ein überarbeitetes Programm ersetzt das alte."
                  : "Der Prompt enthält nur das Format und die Regeln, keine Daten von dir.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 
@@ -227,14 +245,14 @@ struct AIPromptView: View {
         return Section {
             Text(prompt)
                 .font(.caption.monospaced())
-                .foregroundStyle(Palette.inkSoft)
+                .foregroundStyle(Palette.textSecondary)
                 .lineLimit(10)
                 .textSelection(.enabled)
             if !extra.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Deine Angaben am Ende")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.moon)
+                        .foregroundStyle(Palette.accent)
                     Text(extra)
                         .font(.caption.monospaced())
                         .textSelection(.enabled)
@@ -247,8 +265,10 @@ struct AIPromptView: View {
             }
         } header: {
             Text("Vorschau")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text(previewFooter)
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 
@@ -291,8 +311,10 @@ struct AIPromptView: View {
             }
         } header: {
             Text("So geht’s")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Serena schickt selbst nichts an eine KI – was du in einen Chat einfügst, entscheidest du. Eine KI macht Fehler, und ein Programm ist ein Vorschlag, keine ärztliche Beratung.")
+                .foregroundStyle(Palette.textSecondary)
         }
     }
 }
@@ -301,29 +323,32 @@ struct AIPromptView: View {
 private struct AIPromptKindRow: View {
     let kind: AIPromptKind
     let isSelected: Bool
+    /// The symbol column grows with Dynamic Type.
+    @ScaledMetric(relativeTo: .title3) private var symbolWidth: CGFloat = 30
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Spacing.item) {
             Image(systemName: kind.symbol)
                 .font(.title3)
-                .foregroundStyle(Palette.moon)
-                .frame(width: 30)
+                .foregroundStyle(Palette.accent)
+                .frame(width: symbolWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(kind.title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.textPrimary)
                 Text(kind.subtitle)
                     .font(.footnote)
-                    .foregroundStyle(Palette.inkSoft)
+                    .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: Spacing.tight)
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
-                .foregroundStyle(isSelected ? Palette.moon : Palette.hairline)
+                .foregroundStyle(isSelected ? Palette.accent : Palette.controlBorder)
                 .accessibilityHidden(true)
         }
+        .frame(minHeight: Spacing.touch)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -339,13 +364,13 @@ private struct AIPromptStep: View {
     @ScaledMetric(relativeTo: .subheadline) private var badge: CGFloat = 26
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.item) {
             Text("\(number)")
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(Palette.moon)
+                .foregroundStyle(Palette.accent)
                 .frame(width: badge, height: badge)
-                .background(Palette.moon.opacity(0.15), in: .circle)
+                .background(Palette.subtleSurface, in: .circle)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -353,7 +378,7 @@ private struct AIPromptStep: View {
                 if let detail {
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(Palette.inkSoft)
+                        .foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -381,9 +406,9 @@ private struct AIPromptFullText: View {
                 .font(.footnote.monospaced())
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+                .padding(Spacing.page)
         }
-        .background(SerenaBackground())
+        .serenaScreen()
         .navigationTitle("Prompt")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

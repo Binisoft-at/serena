@@ -20,9 +20,9 @@ struct SettingsVoiceSection: View {
         Section {
             if isDemo {
                 Text("In der Demo nicht verfügbar.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.textSecondary)
             } else if hasKey {
-                LabeledContent("ElevenLabs-Schlüssel", value: "Gesichert")
+                SettingsValueRow(title: "ElevenLabs-Schlüssel", value: "Gesichert")
                 TextField("Stimmen-ID (leer: Apple-Stimme)", text: $voiceID)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -47,7 +47,7 @@ struct SettingsVoiceSection: View {
                 if failed {
                     Text("Der Schlüssel konnte nicht gesichert werden. Versuch es bitte noch einmal.")
                         .font(.caption)
-                        .foregroundStyle(Palette.awake)
+                        .foregroundStyle(Palette.errorText)
                 }
                 if let page = Self.keysPage {
                     Link(destination: page) {
@@ -57,8 +57,10 @@ struct SettingsVoiceSection: View {
             }
         } header: {
             Text("Audio-Anleitungen")
+                .foregroundStyle(Palette.textSecondary)
         } footer: {
             Text("Freiwillig. Ohne Schlüssel lesen Apple-Stimmen deine Anleitungen vor; mit deinem eigenen ElevenLabs-Schlüssel und einer Stimmen-ID aus deiner ElevenLabs-Stimmenbibliothek klingen sie natürlicher. Der Schlüssel liegt nur in deinem iCloud-Schlüsselbund – nicht in Serenas Daten, nicht in den Einstellungen und nicht im Protokoll.")
+                .foregroundStyle(Palette.textSecondary)
         }
         .onAppear {
             guard !isDemo else { return }
