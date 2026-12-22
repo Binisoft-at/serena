@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "source": "serena",
+  "app": "Serena",
+  "appVersion": "1.0.0",
+  "generatedAt": "2026-11-28T07:05:00+01:00",
+  "refs": [
+    { "id": "program-0b1c2d3e-0000-4000-8000-0000000000b1", "title": "Abendroutine üben", "kind": "habit" }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "source": "serena",
+  "day": "2026-11-28",
+  "generatedAt": "2026-11-28T07:05:00+01:00",
+  "facts": [
+    { "id": "program-0b1c2d3e-0000-4000-8000-0000000000b1-2026-11-28", "kind": "habit.done",
+      "ref": "program-0b1c2d3e-0000-4000-8000-0000000000b1", "refTitle": "Abendroutine üben", "title": "Tag 3 von 7",
+      "origin": "app" },
+    { "id": "bedtime-2026-11-28", "kind": "value", "ref": "bedtime", "metric": "bedtime", "value": 1405, "unit": "Uhrzeit",
+      "at": "2026-11-27T23:25:00+01:00", "origin": "app" },
+    { "id": "bedtime_spread_min-2026-11-28", "kind": "value", "ref": "bedtime_spread_min", "metric": "bedtime_spread_min",
+      "value": 22, "unit": "min", "at": "2026-11-27T23:25:00+01:00", "origin": "app" },
+    { "id": "sleep_latency_min-2026-11-28", "kind": "value", "ref": "sleep_latency_min", "metric": "sleep_latency_min",
+      "value": 20, "unit": "min", "at": "2026-11-27T23:25:00+01:00", "origin": "app" },
+    { "id": "awake_min-2026-11-28", "kind": "value", "ref": "awake_min", "metric": "awake_min", "value": 35, "unit": "min",
+      "at": "2026-11-28T06:55:00+01:00", "origin": "app" },
+    { "id": "morning_energy-2026-11-28", "kind": "value", "ref": "morning_energy", "metric": "morning_energy", "value": 3,
+      "at": "2026-11-28T06:55:00+01:00", "origin": "app" },
+    { "id": "sleep_debt_h-2026-11-28", "kind": "value", "ref": "sleep_debt_h", "metric": "sleep_debt_h", "value": 0.9,
+      "unit": "h", "at": "2026-11-28T06:55:00+01:00", "origin": "app" },
+    { "id": "sleep_h-2026-11-28", "kind": "value", "ref": "sleep_h", "metric": "sleep_h", "value": 6.9, "unit": "h",
+      "at": "2026-11-28T06:55:00+01:00", "origin": "app" },
+    { "id": "sleep_quality-2026-11-28", "kind": "value", "ref": "sleep_quality", "metric": "sleep_quality", "value": 4,
+      "at": "2026-11-28T06:55:00+01:00", "origin": "app" },
+    { "id": "wake_time-2026-11-28", "kind": "value", "ref": "wake_time", "metric": "wake_time", "value": 415, "unit": "Uhrzeit",
+      "at": "2026-11-28T06:55:00+01:00", "origin": "app" }
+  ]
+}

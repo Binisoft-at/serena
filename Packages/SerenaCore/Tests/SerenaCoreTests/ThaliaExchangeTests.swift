@@ -9,7 +9,8 @@ struct ThaliaExchangeTests {
 
     func at(_ text: String) -> Date { ExchangeDate.parse(text)! }
 
-    /// The night of the fixture: 21 → 22 Nov. 2026, 23:20–06:50, 6 minutes awake, rated 4.
+    /// The night of the fixture: 21 → 22 Nov. 2026, 23:20–06:50, 6 minutes awake, rated 4. Without the extras
+    /// (Thalia's v18 fixture knows the four metrics only; the extras: `ThaliaExtrasTests`).
     func fixtureInput() -> ThaliaFeed.Input {
         var settings = SerenaSettings()
         settings.sleepGoalMinutes = 420
@@ -17,7 +18,7 @@ struct ThaliaExchangeTests {
                              inBedAt: at("2026-11-21T23:20:00+01:00"), wokeAt: at("2026-11-22T06:50:00+01:00"),
                              awakeMinutes: 6, quality: 4, origin: .tapped, modifiedAt: at("2026-11-22T06:51:00+01:00"))
         let windDown = HabitCheck(habit: "wind_down", wakeDay: "2026-11-22", doneAt: at("2026-11-21T22:40:00+01:00"))
-        return ThaliaFeed.Input(nights: [night], checks: [windDown], routines: [], settings: settings)
+        return ThaliaFeed.Input(nights: [night], checks: [windDown], routines: [], settings: settings, extras: [])
     }
 
     func fixtureURL(_ path: String) throws -> URL {

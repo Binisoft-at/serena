@@ -28,3 +28,7 @@ Test files for every app that writes or reads the exchange – laid out like the
   where a result has one (`app:finn:net_worth`, `app:finn:account_balance=acc-giro`, `list:buch`) – Finn shows per
   row what it counts for in Thalia. Exactly what `ExchangeCatalog.thalia` writes (`V11Tests.swift`).
 - `invalid/` – files a reader must refuse or partly skip, each with the reason in the test.
+- `../exchange-extras/Serena/` (Serena's, outside this folder until Thalia takes it over) – the extras: the file
+  of 28 Nov. 2026 after a week of nights, with `sleep_latency_min`, `awake_min`, `morning_energy`, `sleep_debt_h`,
+  `bedtime_spread_min` and a program day (`habit.done`, ref `program-<uuid>`, no `at`); `source.json` lists the
+  program. Serena writes both byte for byte (`ThaliaExtrasTests.swift`).
