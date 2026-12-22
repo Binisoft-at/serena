@@ -5,7 +5,6 @@ name: Serena
 options:
   deploymentTarget:
     iOS: "26.0"
-    macOS: "26.0"
     watchOS: "26.0"
   developmentLanguage: en
   createIntermediateGroups: true
@@ -38,8 +37,9 @@ packages:
   SerenaCore:
     path: Packages/SerenaCore
 
-# One source tree (App/Sources + Shared) for iPhone/iPad and Mac. The watch app shares Shared/,
-# the widgets only the small snapshot bridge.
+# iPhone/iPad app from App/Sources + Shared. The watch app shares Shared/ (everything there compiles
+# on iOS and watchOS); the widgets and the watch complications only the small snapshot bridge.
+# No Mac app in 1.0.
 targets:
   Serena:
     type: application
@@ -69,32 +69,6 @@ targets:
     scheme:
       testTargets: []
 
-  # Mac app: same sources and bundle ID (universal purchase), its own Info.plist and entitlements.
-  SerenaMac:
-    type: application
-    platform: macOS
-    sources:
-      - path: App/Sources
-      - path: App/Resources
-      - path: Shared
-    dependencies:
-      - package: SerenaCore
-      - package: BinisoftKit
-        product: BinisoftKit
-    settings:
-      base:
-        PRODUCT_NAME: Serena
-        PRODUCT_MODULE_NAME: Serena
-        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
-        INFOPLIST_FILE: Config/macOS/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Config/macOS/Serena.entitlements
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        ENABLE_HARDENED_RUNTIME: YES
-        COMBINE_HIDPI_IMAGES: YES
-    scheme:
-      testTargets: []
-
   # Apple Watch app, embedded in the iOS app. Syncs on its own through the app's iCloud container.
   SerenaWatch:
     type: application
@@ -107,6 +81,7 @@ targets:
       - package: SerenaCore
       - package: BinisoftKit
         product: BinisoftKit
+      - target: SerenaWatchWidgets
     settings:
       base:
         PRODUCT_NAME: SerenaWatch
@@ -139,4 +114,26 @@ targets:
         INFOPLIST_FILE: Config/Widgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: Config/Widgets/SerenaWidgets.entitlements
         TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+
+  # Watch complications (WidgetKit), embedded in the watch app. They read the snapshot the watch app
+  # writes into the shared App Group on the watch.
+  SerenaWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: WatchWidgets/Sources
+      - path: Shared/WidgetBridge.swift
+      - path: Shared/AppInfo.swift
+    dependencies:
+      - package: SerenaCore
+      - package: BinisoftKit
+        product: BinisoftKitCore
+    settings:
+      base:
+        PRODUCT_NAME: SerenaWatchWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(WATCH_WIDGETS_BUNDLE_ID)
+        INFOPLIST_FILE: Config/WatchWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/WatchWidgets/SerenaWatchWidgets.entitlements
+        TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: YES

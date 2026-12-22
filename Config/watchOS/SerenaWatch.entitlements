@@ -22,5 +22,7 @@
 		<string>$(AppIdentifierPrefix)$(WATCH_BUNDLE_ID)</string>
 		<string>$(SHARED_KEYCHAIN_GROUP)</string>
 	</array>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)$(APP_BUNDLE_ID)</string>
 </dict>
 </plist>

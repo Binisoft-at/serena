@@ -34,5 +34,11 @@
 	<string>$(APP_BUNDLE_ID)</string>
 	<key>WKRunsIndependentlyOfCompanionApp</key>
 	<true/>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>alarm</string>
+	</array>
+	<key>NSMotionUsageDescription</key>
+	<string>For the smart alarm, Serena feels how you move in the last minutes before your wake-up time and wakes you when you sleep lightest.</string>
 </dict>
 </plist>

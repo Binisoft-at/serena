@@ -190,3 +190,43 @@ struct NightStoryTests {
     }
 }
 
+
+@Suite("Health cache and brief")
+struct HealthRecordTests {
+    @Test func recordsRoundTripAndFeedTheAnalysis() throws {
+        let days = (0..<8).map { nsClock.day("2026-11-14", adding: $0) }
+        let records = days.map { day in
+            HealthDayRecord(wakeDay: day, night: nsNight(day), vitals: NightVitals(heartRate: 54, hrv: 48, daytimeHeartRate: 66),
+                            exerciseMinutes: 30)
+        }
+        let data = try #require(records[0].encoded())
+        #expect(HealthDayRecord.decoded(data) == records[0])
+        #expect(HealthDayRecord.decoded(Data("{\"wakeDay\":\"2026-11-14\"}".utf8))?.night == nil)
+        let now = nsClock.date(day: "2026-11-21", minutes: 9 * 60)!
+        let analysis = DayAnalysis.run(HealthDayRecord.input(records, logs: [], settings: SerenaSettings(), clock: nsClock, now: now))
+        #expect(analysis.latest?.wakeDay == "2026-11-21")
+        #expect(analysis.latest?.vitals?.heartRateDip != nil)
+        let brief = SerenaBrief.make(analysis: analysis, story: nil, settings: SerenaSettings(), openNight: nil, clock: nsClock, now: now)
+        #expect(brief.lastNight?.score != nil)
+        #expect(brief.tonight?.wakeDay == "2026-11-22")
+        #expect(brief.tonight?.lightsOutAt != nil)
+        var later = brief
+        later.generatedAt = now.addingTimeInterval(60)
+        #expect(later.hasSameContent(as: brief))
+        later.debtMinutes = 999
+        #expect(!later.hasSameContent(as: brief))
+    }
+
+    @Test func seriesAreThinnedAndClipped() {
+        let start = nsClock.date(day: "2026-11-20", minutes: 23 * 60)!
+        let readings = (0..<600).map { TimedValue(start: start.addingTimeInterval(Double($0) * 60), value: 60 - Double($0 % 10)) }
+        let thinned = NightSeries.thinned(readings, limit: 100)
+        #expect(thinned.count <= 100)
+        #expect(thinned.count > 80)
+        let series = NightSeries.make(heartRate: readings, hrv: [], respiratoryRate: [],
+                                      oxygen: [TimedValue(start: start.addingTimeInterval(3600), value: 96)],
+                                      from: start.addingTimeInterval(3600), to: start.addingTimeInterval(7200))
+        #expect(series.heartRate.allSatisfy { $0.start >= start.addingTimeInterval(2700) })
+        #expect(series.oxygen.first?.value == 0.96)
+    }
+}
