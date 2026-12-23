@@ -31,6 +31,12 @@ import SerenaCore
 /// the next pass deletes the file (and the empty `hera/` folder) and posts the notification; after that
 /// nothing is written until it is on again. Removing also runs on a launch that may not write (`mayRemove`:
 /// the store opened only in memory after an error), so "Ausschalten löscht sie" always holds.
+///
+/// The gate agreed with Hera: Serena writes only while Hera is set up on this device, i.e. `<group>/Hera/`
+/// exists (Hera creates it at its first start; `HeraSleep.isHeraSetUp`). On without it, a pass writes
+/// nothing, removes a file from earlier (posting the notification) and the status says so. Every pass looks
+/// again – also the one when the app comes to the foreground – so the file follows soon after Hera's first
+/// start.
 @MainActor
 @Observable
 final class HeraDelivery {
@@ -56,6 +62,9 @@ final class HeraDelivery {
     /// This build has no App Group folder (unsigned build, group missing from the profile). That can't
     /// change while the app runs, so no further pass runs.
     private(set) var hasNoFolder = false
+    /// At the last pass with the switch on, Hera wasn't set up on this device (no `<group>/Hera/`): nothing
+    /// is written and an earlier file is gone. Every pass looks again.
+    private(set) var heraMissing = false
 
     @ObservationIgnored private let analysis: AnalysisStore
     @ObservationIgnored private let settings: SettingsStore
@@ -95,6 +104,9 @@ final class HeraDelivery {
         }
         guard isOn else { return "Aus" }
         guard !hasNoFolder else { return "Gemeinsamer App-Ordner fehlt" }
+        guard !heraMissing else {
+            return "Hera ist auf diesem Gerät noch nicht eingerichtet – Serena legt die Datei an, sobald Hera da ist."
+        }
         guard let lastWritten else { return "Noch nichts geschrieben" }
         return "Zuletzt geschrieben: " + HeraDelivery.stampFormatter.string(from: lastWritten)
     }
@@ -181,10 +193,23 @@ final class HeraDelivery {
                 hasNoFolder = true
                 AppLog.notice("Hera: this build has no App Group folder, nothing is written", category: "hera")
             }
+        case .noHera:
+            if !heraMissing {
+                heraMissing = true
+                AppLog.info("Hera: not set up on this device, nothing is written", category: "hera")
+            }
+            // The file is gone (or was never there): "Zuletzt geschrieben" goes with it.
+            lastWritten = nil
+            defaults.removeObject(forKey: HeraDelivery.lastWrittenKey)
         case .written:
+            heraMissing = false
             lastWritten = now
             defaults.set(now, forKey: HeraDelivery.lastWrittenKey)
-        case .removed, .unchanged, .failed:
+        case .unchanged, .failed:
+            // On: both come only after the gate, so Hera is set up (the file already says the same, or the
+            // write itself went wrong).
+            if deliver { heraMissing = false }
+        case .removed:
             break
         }
         if !deliver, result == .removed || result == .unchanged {
@@ -221,19 +246,37 @@ final class HeraDelivery {
 
     enum WriteResult: Equatable, Sendable {
         /// `written`: the file changed (or the daily heartbeat). `removed`: switched off, the file is deleted.
-        /// `unchanged`: nothing to do (same content today; off and no file).
-        case written, removed, unchanged, noFolder, failed
+        /// `unchanged`: nothing to do (same content today; off and no file). `noHera`: on, but Hera isn't set
+        /// up on this device – nothing written, an earlier file removed.
+        case written, removed, unchanged, noFolder, noHera, failed
     }
 
-    /// One pass's file work. `file` nil: delivering is off – the file and the empty `hera/` folder go.
+    /// One pass's file work. `file` nil: delivering is off – the file and the empty `hera/` folder go. On
+    /// while Hera isn't set up on this device (no `<group>/Hera/`): nothing is written, and an earlier file
+    /// (from a build without the gate, or a Hera set up before) goes the same way.
     nonisolated static func write(_ file: HeraSleepFile?) -> WriteResult {
-        guard let appFolder = appFolder() else { return .noFolder }
+        guard let groupFolder = groupFolder() else { return .noFolder }
+        let appFolder = HeraSleep.appFolder(groupFolder: groupFolder)
         do {
             guard let file else {
                 guard try HeraWriter.remove(appFolder: appFolder) else { return .unchanged }
                 postChanged()
                 AppLog.info("Hera: file removed (switched off)", category: "hera")
                 return .removed
+            }
+            // The gate agreed with Hera: only while `<group>/Hera/` exists (Hera creates it at its first start).
+            // Always `.noHera` here, also when an earlier file can't be removed: the status says why nothing
+            // is written, and a `.failed` with the switch on means Hera is set up.
+            guard HeraSleep.isHeraSetUp(groupFolder: groupFolder) else {
+                do {
+                    if try HeraWriter.remove(appFolder: appFolder) {
+                        postChanged()
+                        AppLog.info("Hera: file removed (Hera isn't set up on this device)", category: "hera")
+                    }
+                } catch {
+                    AppLog.warning("Hera: earlier file not removed: \(ThaliaDelivery.logText(error))", category: "hera")
+                }
+                return .noHera
             }
             // The folder first, excluded from backup before any value lands in it. The flag sits on the
             // folder: the atomic write replaces the file itself each time. Without a confirmed exclusion
@@ -259,12 +302,12 @@ final class HeraDelivery {
         }
     }
 
-    /// `<group>/Serena` (`SharedAppGroup` from Info.plist = `group.at.binisoft.shared`) – the same folder
-    /// `WidgetBridge` and `ThaliaDelivery` use; nil without the App Group (unsigned builds).
-    nonisolated static func appFolder() -> URL? {
-        guard let group = AppIdentifiers.main.sharedAppGroup,
-              let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return nil }
-        return root.appendingPathComponent(HeraSleep.appFolderName, isDirectory: true)
+    /// The App Group's container (`SharedAppGroup` from Info.plist = `group.at.binisoft.shared`): Serena's
+    /// folder `<group>/Serena` in it is the same one `WidgetBridge` and `ThaliaDelivery` use, Hera's is
+    /// `<group>/Hera`. Nil without the App Group (unsigned builds).
+    nonisolated static func groupFolder() -> URL? {
+        guard let group = AppIdentifiers.main.sharedAppGroup else { return nil }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
     }
 
     /// Keeps `url` (the `hera/` folder and everything in it) out of iCloud and device backups. True only when

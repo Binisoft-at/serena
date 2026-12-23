@@ -73,8 +73,11 @@ public enum ScoreLabel: String, Codable, CaseIterable, Sendable {
 ///   dose-dependently (Van Dongen et al. 2003), so it is the largest part, as in every commercial score.
 /// - **Continuity 25** – efficiency (≥ 85 % good), wake after sleep onset (≤ 20 min good) and awakenings
 ///   (≤ 1 good), the NSF sleep-quality indicators (Ohayon et al. 2017). Fragmented sleep leaves people
-///   sleepier at the same total (Bonnet 1986; Stepanski 2002). When the source can't show wake-ups
-///   (`NightMetrics.interruptionsMeasured`), only efficiency counts.
+///   sleepier at the same total (Bonnet 1986; Stepanski 2002). Only what was measured counts: without a
+///   known number of wake-ups (time awake typed in as a total, `NightMetrics.awakeningsMeasured`)
+///   efficiency and time awake; when the source can't show wake-ups (`NightMetrics.interruptionsMeasured`)
+///   efficiency alone; for one asleep block with no time in bed around it
+///   (`NightMetrics.efficiencyMeasured`) nothing – then continuity is left out like depth or latency.
 /// - **Timing 25** – the night's midpoint against your regular midpoint, the final wake-up against your
 ///   regular wake-up (circular means of recent nights), and the target bedtime when one is set. Irregular
 ///   sleep timing is linked to worse health even at equal duration (Phillips et al. 2017; Windred et al.
@@ -189,7 +192,7 @@ public struct SleepScore: Codable, Equatable, Sendable {
         let need = needMinutes > 0 ? needMinutes : 480
         var parts: [(Factor, Double, String, String)] = []
         parts.append(duration(asleep: m.asleepMinutes, need: need))
-        parts.append(continuity(m))
+        if let continuity = continuity(m) { parts.append(continuity) }
         if let timing = timing(m, regularMidpoint: regularMidpoint, regularWake: regularWake,
                                targetBedtime: targetBedtime, clock: clock) {
             parts.append(timing)
@@ -251,17 +254,24 @@ public struct SleepScore: Codable, Equatable, Sendable {
          ScoringFormat.curve(Double(awakenings), [(1, 100), (2, 85), (3, 70), (5, 40), (8, 0)]))
     }
 
-    /// Continuity when the source can't show wake-ups (one unbroken asleep block): efficiency alone, the only
-    /// part that was measured.
-    public static func continuityScore(_ m: NightMetrics) -> Double {
-        m.interruptionsMeasured
-            ? continuityScore(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings)
-            : continuityParts(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings).efficiency
+    /// Continuity of a night from what was measured (score version 2):
+    /// - everything known: efficiency 40 %, wake after sleep onset 35 %, awakenings 25 %;
+    /// - the number of wake-ups unknown (time awake typed in as a total, `awakeningsMeasured` false):
+    ///   efficiency and wake after sleep onset, re-weighted to 0.4 / 0.75 and 0.35 / 0.75;
+    /// - wake-ups not measured (one unbroken asleep block in an in-bed window): efficiency alone;
+    /// - one asleep block with no time in bed around it (`efficiencyMeasured` false): nil, nothing was
+    ///   measured – the score leaves continuity out and re-weights the rest.
+    public static func continuityScore(_ m: NightMetrics) -> Double? {
+        guard m.efficiencyMeasured else { return nil }
+        let parts = continuityParts(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings)
+        guard m.interruptionsMeasured else { return parts.efficiency }
+        guard m.awakeningsMeasured else { return (0.4 * parts.efficiency + 0.35 * parts.waso) / 0.75 }
+        return continuityScore(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings)
     }
 
-    static func continuity(_ m: NightMetrics) -> (Factor, Double, String, String) {
+    static func continuity(_ m: NightMetrics) -> (Factor, Double, String, String)? {
+        guard let score = continuityScore(m) else { return nil }
         let parts = continuityParts(efficiency: m.efficiency, wasoMinutes: m.wasoMinutes, awakenings: m.awakenings)
-        let score = continuityScore(m)
         guard m.interruptionsMeasured else {
             let efficiency = ScoringFormat.percent(m.efficiency)
             let value = "\(efficiency) Schlafeffizienz · Wachphasen nicht gemessen"
@@ -269,6 +279,20 @@ public struct SleepScore: Codable, Equatable, Sendable {
             let text = parts.efficiency >= 85
                 ? "Du hast \(efficiency) deiner Zeit im Bett geschlafen. " + measured
                 : "Nur \(efficiency) deiner Zeit im Bett hast du geschlafen; unter 85 % fühlt sich eine Nacht meist unruhig an. " + measured
+            return (.continuity, score, value, text)
+        }
+        guard m.awakeningsMeasured else {
+            let awake = ScoringFormat.duration(m.wasoMinutes)
+            let value = "\(ScoringFormat.percent(m.efficiency)) Schlafeffizienz · \(awake) wach"
+            let measured = "Die Wachzeit ist als Summe eingetragen, darum zählen hier Schlafeffizienz und Wachzeit, nicht die Zahl der Wachphasen."
+            let text: String
+            if min(parts.efficiency, parts.waso) >= 85 {
+                text = "Nach dem Einschlafen warst du insgesamt nur \(awake) wach. " + measured
+            } else if parts.efficiency <= parts.waso {
+                text = "Nur \(ScoringFormat.percent(m.efficiency)) deiner Zeit im Bett hast du geschlafen; unter 85 % fühlt sich eine Nacht meist unruhig an. " + measured
+            } else {
+                text = "Nach dem Einschlafen warst du insgesamt \(awake) wach; mehr als 20 Minuten machen die Nacht weniger erholsam. " + measured
+            }
             return (.continuity, score, value, text)
         }
         let value = "\(ScoringFormat.percent(m.efficiency)) Schlafeffizienz · "
@@ -475,8 +499,13 @@ public struct SleepScore: Codable, Equatable, Sendable {
 
     /// Metrics for a night from Serena's own diary (taps, alarm, typed in), so it can be scored like a
     /// Health night. Only "went to bed" known → the night starts asleep there and latency stays unknown.
-    /// Known awake minutes are placed as one wake-up in the middle of the longest asleep stretch: total and
-    /// WASO are right, the exact moment isn't known (at most half of that stretch is taken).
+    /// Known awake minutes are placed as one gap in the middle of the longest asleep stretch: total and
+    /// WASO are right, the exact moment isn't known (at most half of that stretch is taken). How often you
+    /// woke up isn't known either: `awakeningsMeasured` is false and `awakenings` counts only the breaks
+    /// between the parts of the night (a night in parts without typed awake minutes counts its breaks as
+    /// usual). With only its sleep times – no lights-out before falling asleep, no getting up after the
+    /// wake-up, no parts, no awake minutes – the night is one asleep block with nothing around it, so
+    /// continuity isn't measured (`efficiencyMeasured` false).
     public static func metrics(from log: NightLog) -> NightMetrics? {
         var segments: [StageSegment]
         if !log.parts.isEmpty {
@@ -493,7 +522,10 @@ public struct SleepScore: Codable, Equatable, Sendable {
         } else {
             return nil
         }
-        // Known awake minutes become one wake-up in the middle of the longest asleep stretch.
+        // Known awake minutes become one gap in the middle of the longest asleep stretch; the wake-ups Serena
+        // saw for sure are only the breaks between the parts.
+        let seenAwakenings = NightMetrics(segments: segments)?.awakenings ?? 0
+        var typedAwake = false
         if let awake = log.awakeMinutes, awake >= 1,
            let index = segments.indices.filter({ segments[$0].stage.isAsleep })
                .max(by: { segments[$0].minutes < segments[$1].minutes }) {
@@ -506,9 +538,17 @@ public struct SleepScore: Codable, Equatable, Sendable {
                 StageSegment(start: gapStart, end: gapEnd, stage: .awake),
                 StageSegment(start: gapEnd, end: seg.end, stage: seg.stage),
             ])
+            typedAwake = true
         }
         let inBedStart = log.asleepAt != nil ? log.inBedAt : nil
         let inBedEnd = log.outOfBedAt.flatMap { out in segments.last.map { out > $0.end ? out : $0.end } }
-        return NightMetrics(segments: segments, inBedStart: inBedStart, inBedEnd: inBedEnd)
+        guard var metrics = NightMetrics(segments: segments, inBedStart: inBedStart, inBedEnd: inBedEnd) else {
+            return nil
+        }
+        if typedAwake {
+            metrics.awakeningsMeasured = false
+            metrics.awakenings = seenAwakenings
+        }
+        return metrics
     }
 }

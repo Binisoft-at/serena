@@ -26,12 +26,14 @@ private func heraNeed(_ day: String, payback: Int) -> SleepNeed {
     SleepNeed(wakeDay: day, base: SleepNeed.Base(minutes: 480, goalMinutes: 480), debtPaybackMinutes: payback)
 }
 
-/// 21 Dec.: from the diary, 23:40–06:55 (435 min), no stages, no latency.
+/// 21 Dec.: from the diary, 23:40–06:55 (435 min) as one sleep block: no stages, no latency and – since score
+/// version 2 – no continuity (nothing around the block was measured). `diaryNightFollowsTheFormula` checks the
+/// numbers against `SleepScore`.
 private func diaryNight() -> NightAnalysis {
     let metrics = NightMetrics(segments: [StageSegment(start: heraAt("2026-12-20T23:40:00+01:00"),
                                                        end: heraAt("2026-12-21T06:55:00+01:00"), stage: .asleep)])!
-    let score = SleepScore(score: 89, label: .excellent,
-                           contributors: [heraPart(.duration, 83), heraPart(.continuity, 100), heraPart(.timing, 86)],
+    let score = SleepScore(score: 84, label: .good,
+                           contributors: [heraPart(.duration, 83), heraPart(.timing, 86)],
                            asleepMinutes: 435, needMinutes: 489, hasStages: false)
     return NightAnalysis(wakeDay: "2026-12-21", metrics: metrics, score: score, need: heraNeed("2026-12-21", payback: 9),
                          debt: heraDebt(105, day: "2026-12-21"), usesDiaryTimes: true)
@@ -100,6 +102,30 @@ struct HeraFileTests {
         #expect(read.file.generatedDate == heraNow)
         #expect(read.file.tonight == HeraSleepFile.Tonight(day: "2026-12-23", needMin: 501, baseNeedMin: 480, debtMin: 148))
         #expect(read.file.scoreVersion == HeraFeed.scoreVersion)
+        #expect(read.file.scoreVersion == 2)
+    }
+
+    /// The fixture's diary night is what score version 2 gives for it: one sleep block with nothing around it
+    /// has no continuity, so duration (40) and timing (25) share the score.
+    @Test func diaryNightFollowsTheFormula() throws {
+        let night = diaryNight()
+        let metrics = try #require(night.metrics)
+        #expect(!metrics.efficiencyMeasured)
+        #expect(!metrics.interruptionsMeasured)
+        #expect(!metrics.awakeningsMeasured)
+        // Midpoint 03:17, usual 02:44: 33 min later → timing 86.
+        let score = SleepScore.compute(metrics: metrics, needMinutes: 489, regularMidpoint: 2 * 60 + 44, clock: heraClock)
+        #expect(score.contributors.map(\.id) == ["duration", "timing"])
+        #expect(score.contributor(.continuity) == nil)
+        #expect(score.contributor(.duration)?.score == 83)
+        #expect(score.contributor(.timing)?.score == 86)
+        #expect(score.score == 84)
+        #expect(score.label == .good)
+        let entry = try #require(HeraFeed.night(night, clock: heraClock))
+        #expect(entry.score == score.score)
+        #expect(entry.components == HeraSleepFile.Components(duration: score.contributor(.duration)?.score,
+                                                             timing: score.contributor(.timing)?.score))
+        #expect(HeraFeed.scoreVersion == 2)
     }
 
     @Test func windowIsTodayAndTheSixtyTwoDaysBefore() throws {
@@ -169,12 +195,13 @@ struct HeraFileTests {
         night.debt = SleepDebt(minutes: 0, level: .low, needMinutes: 480, nights: [])
         let file = heraFile([night], tonight: nil)
         let entry = try #require(file.nights.first)
-        #expect(entry.components == HeraSleepFile.Components(duration: 83, continuity: 100, timing: 86))
+        #expect(entry.components == HeraSleepFile.Components(duration: 83, timing: 86))
         #expect(entry.debtMin == nil)
         #expect(entry.bankMin == nil)
         #expect(entry.source == "diary")
         let text = try heraText(file)
-        #expect(text.contains(#""components":{"continuity":100,"duration":83,"timing":86}"#))
+        #expect(text.contains(#""components":{"duration":83,"timing":86}"#))
+        #expect(!text.contains("continuity"))
         #expect(!text.contains("debtMin"))
         #expect(!text.contains("bankMin"))
         #expect(!text.contains("depth"))
@@ -244,7 +271,7 @@ struct HeraFileTests {
           {"day":"2026-13-40","score":80,"asleepMin":400,"needMin":480,"baseNeedMin":480,"sleepStart":"","sleepEnd":"","source":"health"},
           {"score":80,"asleepMin":400,"needMin":480,"baseNeedMin":480},
           {"day":"2026-12-22","score":"81","asleepMin":437.5,"needMin":495,"baseNeedMin":480,"debtMin":148.4,"bankMin":-148.4,
-           "components":{"duration":82,"timing":"x","depth":140,"sleepiness":3},"sleepStart":"2026-12-21T23:12:00+01:00",
+           "components":{"duration":82.4,"timing":null,"depth":"95","sleepiness":3},"sleepStart":"2026-12-21T23:12:00+01:00",
            "sleepEnd":"2026-12-22T06:49:00.250+01:00","source":"HEALTH","mood":"ok"},
           {"day":"2026-12-21","score":89,"asleepMin":435,"needMin":489},
           7
@@ -261,7 +288,7 @@ struct HeraFileTests {
         #expect(night.asleepMin == 438)
         #expect(night.debtMin == 148)
         #expect(night.bankMin == -148)
-        #expect(night.components == HeraSleepFile.Components(duration: 82, depth: 100))
+        #expect(night.components == HeraSleepFile.Components(duration: 82, depth: 95))
         #expect(night.isFromHealth)
         #expect(night.sleepEndDate != nil)
         #expect(read.file.scoreVersion == 2)
@@ -269,7 +296,7 @@ struct HeraFileTests {
         #expect(read.skipped == [
             "Nacht 1: \u{201E}2026-13-40\u{201C} ist kein Tag (erwartet JJJJ-MM-TT).",
             "Nacht 2: Das Feld \u{201E}day\u{201C} fehlt.",
-            "Nacht 4: Das Feld \u{201E}baseNeedMin\u{201C} fehlt.",
+            "Nacht 2026-12-21: Das Feld \u{201E}baseNeedMin\u{201C} fehlt.",
             "Nacht 5: Kein JSON-Objekt.",
         ])
 
@@ -288,7 +315,7 @@ struct HeraFileTests {
         #expect(failure("[]") == .notAnObject)
         #expect(HeraSleepReadError.missingField("source").reason == "Das Feld \u{201E}source\u{201C} fehlt.")
         // Without v the file counts as v1.
-        if case .success(let plain) = HeraSleepReader.read(Data(#"{"source":"serena"}"#.utf8)) {
+        if case .success(let plain) = HeraSleepReader.read(Data(#"{"source":"serena","nights":[]}"#.utf8)) {
             #expect(plain.file.v == 1)
             #expect(plain.file.nights.isEmpty)
         } else {

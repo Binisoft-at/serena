@@ -61,7 +61,9 @@ public struct NightStory: Codable, Equatable, Sendable {
         let need = Double(night.need?.totalMinutes ?? Int(score.needMinutes))
         let short = m.asleepMinutes < need - 45
         // Wake-ups only count when the source could see them: one unbroken "asleep" block says nothing about
-        // them (`NightMetrics.interruptionsMeasured`), so no "unruhig" and no wake-up sentence then.
+        // them (`NightMetrics.interruptionsMeasured`), so no "unruhig" and no wake-up sentence then. With the
+        // time awake typed in as a total the count is unknown (`awakeningsMeasured`): `awakenings` is then
+        // only the breaks Serena saw for sure, and the sentence names the time awake, not a count.
         let broken = m.interruptionsMeasured && (m.awakenings >= 4 || m.wasoMinutes >= 45)
         let debt = night.debt?.minutes ?? 0
         let ranges = SleepScore.healthyRanges(age: nil)
@@ -126,7 +128,7 @@ public struct NightStory: Codable, Equatable, Sendable {
 
         if broken {
             let awake = SerenaFormat.duration(m.wasoMinutes)
-            switch m.awakenings {
+            switch m.awakeningsMeasured ? m.awakenings : 0 {
             case 0: sentences.append("Du warst nach dem Einschlafen insgesamt \(awake) wach – das hat deinen Schlaf unterbrochen.")
             case 1: sentences.append("Du bist einmal aufgewacht und warst insgesamt \(awake) wach – das hat deinen Schlaf unterbrochen.")
             default: sentences.append("Du bist \(SerenaFormat.times(m.awakenings)) aufgewacht und warst insgesamt \(awake) wach – das hat deinen Schlaf immer wieder unterbrochen.")

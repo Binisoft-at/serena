@@ -169,7 +169,7 @@ enum SettingsDataFacts {
             SettingsDataFact(symbol: "square.stack.3d.up", title: "Thalia",
                              text: "Wenn „An Thalia liefern“ an ist, legt Serena deine Nächte, Gewohnheiten und Programmtage im gemeinsamen App-Ordner auf diesem Gerät ab. Nichts aus Apple Health."),
             SettingsDataFact(symbol: "heart.circle", title: "Hera",
-                             text: "Wenn „An Hera liefern“ an ist, legt Serena deinen Schlafwert, deinen Schlafbedarf und dein Schlafkonto der letzten zwei Monate in einer Datei auf diesem Gerät ab. Hera kann diese Werte für deine Erholung verwenden. Weil sie auch aus Apple Health stammen, verlässt die Datei dieses Gerät nicht – kein iCloud, kein Backup – und Thalia bekommt sie nicht. Ausschalten löscht die Datei."),
+                             text: "Wenn „An Hera liefern“ an ist und Hera auf diesem Gerät eingerichtet ist, legt Serena deinen Schlafwert, deinen Schlafbedarf und dein Schlafkonto der letzten zwei Monate in einer Datei auf diesem Gerät ab. Hera kann diese Werte für deine Erholung verwenden. Weil sie auch aus Apple Health stammen, verlässt die Datei dieses Gerät nicht – kein iCloud, kein Backup – und Thalia bekommt sie nicht. Ausschalten löscht die Datei."),
             SettingsDataFact(symbol: "graduationcap", title: "Tour und Demo",
                              text: "Die Übungsseite der Tour und die Demodaten liegen in einem eigenen Speicher, der nie synchronisiert wird."),
         ]),

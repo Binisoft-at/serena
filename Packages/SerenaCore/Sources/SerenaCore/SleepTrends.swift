@@ -82,7 +82,8 @@ public enum TrendMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         case .bedtime: return m.map { SleepTrends.afterNoon(clock.minutesAfterMidnight($0.inBedStart)) }
         case .wakeTime: return m.map { SleepTrends.afterNoon(clock.minutesAfterMidnight($0.finalWake)) }
         case .latency: return m?.latencyMinutes
-        case .efficiency: return m.map { $0.efficiency * 100 }
+        // One asleep block with nothing around it: 100 % by construction, not measured.
+        case .efficiency: return m.flatMap { $0.efficiencyMeasured ? $0.efficiency * 100 : nil }
         case .sleepingHeartRate: return night.vitals?.heartRate
         case .hrv: return night.vitals?.hrv
         case .respiratoryRate: return night.vitals?.respiratoryRate

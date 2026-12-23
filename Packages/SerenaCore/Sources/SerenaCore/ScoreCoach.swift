@@ -244,9 +244,10 @@ public enum ScoreCoach {
         }
     }
 
-    /// Mean efficiency of the nights (1 without any).
+    /// Mean measured efficiency of the nights (1 without any; a single asleep block with nothing around it
+    /// reads 100 % by construction and is left out).
     static func averageEfficiency(_ nights: [NightAnalysis]) -> Double {
-        let values = nights.compactMap { $0.metrics?.efficiency }
+        let values = nights.compactMap(\.metrics).filter(\.efficiencyMeasured).map(\.efficiency)
         return values.isEmpty ? 1 : values.reduce(0, +) / Double(values.count)
     }
 

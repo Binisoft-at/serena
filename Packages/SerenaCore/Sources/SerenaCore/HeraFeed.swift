@@ -10,9 +10,17 @@ import Foundation
 public enum HeraFeed {
     /// Version of the sleep-score formula (`SleepScore`) the file's nights are computed with. Bump it whenever
     /// the formula changes (weights, contributors, curves): Hera then knows that every night was recomputed.
-    /// 1 = the formula Serena 1.0 ships with (duration 40, continuity 25, timing 25 incl. wake-time
-    /// consistency, depth 5, latency 5).
-    public static let scoreVersion = 1
+    /// - 1 = the formula Serena 1.0 ships with (duration 40, continuity 25, timing 25 incl. wake-time
+    ///   consistency, depth 5, latency 5).
+    /// - 2 = continuity counts only what was measured. One asleep block with nothing around it (no in-bed
+    ///   window, no awake time, no stages, no second block; `NightMetrics.efficiencyMeasured` false) has no
+    ///   continuity: the part is left out and the others are re-weighted, like a missing depth or latency
+    ///   (was: efficiency 100 % → continuity 100). A night whose time awake was typed in as a total
+    ///   (`NightLog.awakeMinutes` ≥ 1, with or without parts; `NightMetrics.awakeningsMeasured` false) has an
+    ///   unknown number of wake-ups: continuity is (0.40 · efficiency + 0.35 · wake after sleep onset) / 0.75
+    ///   (was: + 0.25 · awakenings, the typed total counted as one wake-up). A night in parts without typed
+    ///   minutes still counts its breaks. Curves, weights and everything else are unchanged.
+    public static let scoreVersion = 2
 
     /// The file for `now`: every analysed night of today and the 62 days before (nights after `today` stay in,
     /// as the analysis has them), ascending by day, plus tonight.

@@ -298,7 +298,7 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
     public var asleepMinutes: Double?
     /// Minutes from lights out to sleep.
     public var latencyMinutes: Double?
-    /// Asleep / in bed, 0…1.
+    /// Asleep / in bed, 0…1; nil when it wasn't measured (`NightMetrics.efficiencyMeasured`).
     public var efficiency: Double?
     /// Deep and REM sleep as a share of staged sleep, 0…1.
     public var deepShare: Double?
@@ -354,7 +354,8 @@ public struct DayOutcome: Codable, Equatable, Sendable, Identifiable {
         let onset = metrics?.sleepOnset ?? diary?.sleepStart
         let wake = metrics?.finalWake ?? diary?.sleepEnd
         self.init(wakeDay: wakeDay, sleepScore: sleepScore, asleepMinutes: metrics?.asleepMinutes ?? diary?.sleepMinutes,
-                  latencyMinutes: metrics?.latencyMinutes, efficiency: metrics?.efficiency,
+                  latencyMinutes: metrics?.latencyMinutes,
+                  efficiency: metrics.flatMap { $0.efficiencyMeasured ? $0.efficiency : nil },
                   deepShare: metrics?.share(of: .deep), remShare: metrics?.share(of: .rem), hrv: vitals?.hrv,
                   restingHR: vitals?.restingHeartRate, sleepingHR: vitals?.heartRate, quality: diary?.qualityValue,
                   energy: diary?.energy.flatMap { $0 > 0 ? min(5, $0) : nil },

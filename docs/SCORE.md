@@ -24,6 +24,16 @@ Labels: excellent ≥ 85, good ≥ 70, fair ≥ 55, poor below.
 Every past night is recomputed with the current formula, so a change of weights shifts old scores
 a little too.
 
+The formula has a version (`HeraFeed.scoreVersion`, delivered to Hera, which keeps a copy of this code
+for nights not in its file). It rises with every change of weights, parts or curves.
+
+- **Version 1**: the formula Serena 1.0 shipped with.
+- **Version 2**: continuity counts only what was measured (section 3). One asleep block with nothing
+  around it has no continuity at all: the part is left out and the others are re-weighted, like a
+  missing depth or latency (before: an efficiency of 100 % by construction gave continuity 100). Time
+  awake typed in as a total no longer counts as exactly one wake-up: continuity is then efficiency and
+  time awake only, (0.40 · efficiency + 0.35 · wake after sleep onset) / 0.75. Nothing else changed.
+
 ## 2. The parts
 
 **Duration (40).** 100 from the need up to 2 h beyond it; each 10 % short costs 15 points (6 of
@@ -35,7 +45,7 @@ dose-dependently (Van Dongen et al. 2003).
 65 % → 0), 35 % wake after sleep onset (10 min → 100, 20 → 85, 50 → 40, 90 → 0), 25 % awakenings
 of at least 2 minutes (≤ 1 → 100, 3 → 70, 5 → 40, 8 → 0). Anchors are the NSF sleep-quality
 indicators (Ohayon et al. 2017); fragmented sleep leaves people sleepier at the same total
-(Bonnet 1986; Stepanski 2002).
+(Bonnet 1986; Stepanski 2002). Only the sub-parts that were measured count (section 3).
 
 **Timing (25).** Up to three sub-parts, each 100 at "as usual":
 
@@ -62,14 +72,37 @@ only moderately agrees with polysomnography (Chinoy et al. 2021). Only with real
 ## 3. "Nicht gemessen"
 
 Some sources write one unbroken "asleep" block, and a diary night without awake minutes is the
-same. Then 0 awakenings would mean "not recorded", not "slept through".
-`NightMetrics.interruptionsMeasured` is true only when the night has awake time, real stages, more
-than one asleep stretch, or a gap between falling asleep and the final wake-up. When it is false:
+same. Then 0 awakenings would mean "not recorded", not "slept through", and without a time in bed
+around the block the efficiency would be 100 % by construction. Continuity counts only what the
+night's data shows. `NightMetrics` carries three flags; each one, when true, implies the one above it:
 
-- continuity is the efficiency sub-part alone;
-- the score row reads "93 % Schlafeffizienz · Wachphasen nicht gemessen";
-- the rating grid shows "Wachphasen nicht gemessen" (`RatedFactor.isMeasured == false`);
-- the night is left out of your typical range for time awake.
+| Flag | False when | Continuity |
+|---|---|---|
+| `efficiencyMeasured` | One asleep block with nothing around it: no in-bed window, no awake time, no stages, no second block. In bed is then the sleep itself (`inBedMinutes == asleepMinutes`). | Not judged: left out, the other parts re-weighted |
+| `interruptionsMeasured` | One unbroken asleep block inside an in-bed window (an app that writes in bed + asleep, like Sleep Cycle; the diary's lights-out or getting up; the iPhone's bedtime) | Efficiency alone |
+| `awakeningsMeasured` | Also when the time awake was typed in as a total (`NightLog.awakeMinutes`) | (0.40 · efficiency + 0.35 · wake after sleep onset) / 0.75, no awakenings part |
+
+`interruptionsMeasured` is true only when the night has awake time, real stages, more than one
+asleep stretch, or a gap between falling asleep and the final wake-up. A diary night's typed awake
+minutes are placed as one gap in the middle of its longest asleep stretch, so total and wake after
+sleep onset are right; how often you woke up stays unknown. `awakenings` then counts only the breaks
+between the parts of the night (a lower bound). A night in parts without typed minutes counts its
+breaks as wake-ups, as before.
+
+What the app shows:
+
+- **One block, nothing around it**: no continuity row in the score. The rating grid shows
+  "Schlafeffizienz" and "Durchschlafen" as "Nicht gemessen" (`RatedFactor.isMeasured == false`); the
+  explanation says the source (or the diary) has only the sleep block. Such nights are left out of
+  your typical ranges for efficiency and time awake. Their efficiency is unknown everywhere else too:
+  the "Schlafeffizienz" trend card and chart show no value for them (`TrendMetric.efficiency`), they
+  can't set the "Beste Schlafeffizienz" record or feed insights (`DayOutcome.efficiency` nil), and the
+  coach's average efficiency leaves them out (`ScoreCoach.averageEfficiency`).
+- **One block in an in-bed window**: the score row reads "93 % Schlafeffizienz · Wachphasen nicht
+  gemessen", the grid "Wachphasen nicht gemessen". Left out of your typical range for time awake.
+- **Time awake typed in as a total**: the score row reads "94 % Schlafeffizienz · 30 min wach", the
+  grid "30 min wach". No count anywhere (score, grid, night story); the explanation says the time
+  awake was entered as a total. Thalia's `awake_min` is unchanged.
 
 ## 4. Which source a night comes from
 

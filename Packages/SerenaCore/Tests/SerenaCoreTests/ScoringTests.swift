@@ -177,9 +177,11 @@ struct ScoringSleepScoreTests {
         let m = try #require(ScoringFixture.plainNight(minutes: 420))
         #expect(m.latencyMinutes == nil)
         let score = SleepScore.compute(metrics: m, needMinutes: 480, regularMidpoint: nil, clock: clock)
-        #expect(score.contributors.map(\.id) == ["duration", "continuity"])
-        let expected = (40 * SleepScore.durationScore(asleep: 420, need: 480) + 25 * 100) / 65
-        #expect(score.score == Int(expected.rounded()))
+        // One asleep block with nothing around it: continuity isn't measured either (score version 2), so only
+        // the duration is left (was: continuity 100 from an efficiency of 100 % by construction).
+        #expect(score.contributors.map(\.id) == ["duration"])
+        #expect(score.contributor(.duration)?.weight == 1)
+        #expect(score.score == Int(SleepScore.durationScore(asleep: 420, need: 480).rounded()))
     }
 
     @Test func moreSleepScoresHigherUpToTheNeed() throws {
@@ -284,7 +286,10 @@ struct ScoringSleepScoreTests {
         #expect(abs(m.wasoMinutes - 20) < 1e-6)
         #expect(m.latencyMinutes == 20)
         #expect(m.inBedMinutes == 510)
-        #expect(m.awakenings == 1)
+        // Typed awake minutes are a total: how often you woke up is unknown (score version 2), not "once".
+        #expect(m.awakenings == 0)
+        #expect(!m.awakeningsMeasured)
+        #expect(m.interruptionsMeasured && m.efficiencyMeasured)
 
         // Only "went to bed" known: latency stays unknown instead of looking like 0 minutes.
         let tapped = NightLog(wakeDay: ScoringFixture.wakeDay, inBedAt: ScoringFixture.at(-450), wokeAt: ScoringFixture.at(0))
@@ -300,6 +305,9 @@ struct ScoringSleepScoreTests {
         let p = try #require(SleepScore.metrics(from: parts))
         #expect(p.asleepMinutes == 450)
         #expect(p.wasoMinutes == 30)
+        // The break between the parts is a real wake-up.
+        #expect(p.awakenings == 1)
+        #expect(p.awakeningsMeasured)
         #expect(SleepScore.metrics(from: NightLog(wakeDay: ScoringFixture.wakeDay)) == nil)
     }
 }

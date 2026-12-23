@@ -106,8 +106,10 @@ public struct RatedFactor: Codable, Equatable, Sendable, Identifiable {
     public var typicalText: String?
     /// One sentence about this night.
     public var explanation: String
-    /// False when the night's source couldn't measure this aspect (wake-ups in one unbroken asleep block):
-    /// the value reads "nicht gemessen" and the rating only reflects what was measured.
+    /// False when the night's source couldn't measure this aspect (wake-ups in one unbroken asleep block;
+    /// efficiency and continuity of one asleep block with no time in bed around it): the value reads
+    /// "nicht gemessen" and the rating only reflects what was measured – when nothing of the aspect was
+    /// measured, `score` is 0 and `rating` .poor, placeholders the app never shows.
     public var isMeasured: Bool
 
     public var id: String { factor.rawValue }
@@ -196,36 +198,62 @@ public enum NightRatings {
             }
         }
 
-        // Efficiency (asleep ÷ in bed).
-        let efficiencyScore = ScoringCurves.efficiency(m.efficiency)
-        result.append(RatedFactor(
-            factor: .efficiency, rating: Rating(score: efficiencyScore), score: Int(efficiencyScore.rounded()),
-            valueText: SerenaFormat.percent(m.efficiency),
-            typicalText: typicalPercent(earlier.compactMap { $0.metrics?.efficiency }),
-            explanation: m.efficiency >= 0.85
-                ? "Du hast \(SerenaFormat.percent(m.efficiency)) deiner Zeit im Bett geschlafen."
-                : "Du hast \(SerenaFormat.percent(m.efficiency)) deiner Zeit im Bett geschlafen; gesund sind 85 % oder mehr."))
-
-        // Continuity. Without measured wake-ups (one unbroken asleep block) it says so and rates efficiency
-        // only, like the score; such nights stay out of the typical range.
-        let continuityScore = SleepScore.continuityScore(m)
-        let wakeUps = SerenaFormat.plural(m.awakenings, "Wachphase", "Wachphasen")
-        let awake = SerenaFormat.duration(m.wasoMinutes)
-        let measuredWaso = earlier.compactMap(\.metrics).filter(\.interruptionsMeasured).map(\.wasoMinutes)
-        if m.interruptionsMeasured {
+        // Efficiency (asleep ÷ in bed). One asleep block with no time in bed around it says nothing about it
+        // (it would read 100 %): "Nicht gemessen", and such nights stay out of the typical range.
+        let measuredNights = earlier.compactMap(\.metrics)
+        if m.efficiencyMeasured {
+            let efficiencyScore = ScoringCurves.efficiency(m.efficiency)
             result.append(RatedFactor(
-                factor: .continuity, rating: Rating(score: continuityScore), score: Int(continuityScore.rounded()),
-                valueText: "\(wakeUps) · \(awake) wach",
-                typicalText: typical(measuredWaso, format: SerenaFormat.duration).map { $0 + " wach" },
-                explanation: m.awakenings <= 1 && m.wasoMinutes <= 20
-                    ? "Gut durchgeschlafen: \(m.awakenings == 0 ? "keine Wachphase" : wakeUps), \(awake) wach."
-                    : (m.awakenings == 0 ? "Du warst insgesamt \(awake) wach" : "Du warst \(SerenaFormat.times(m.awakenings)) wach, insgesamt \(awake)")
-                        + " – das hat die Nacht unterbrochen."))
+                factor: .efficiency, rating: Rating(score: efficiencyScore), score: Int(efficiencyScore.rounded()),
+                valueText: SerenaFormat.percent(m.efficiency),
+                typicalText: typicalPercent(measuredNights.filter(\.efficiencyMeasured).map(\.efficiency)),
+                explanation: m.efficiency >= 0.85
+                    ? "Du hast \(SerenaFormat.percent(m.efficiency)) deiner Zeit im Bett geschlafen."
+                    : "Du hast \(SerenaFormat.percent(m.efficiency)) deiner Zeit im Bett geschlafen; gesund sind 85 % oder mehr."))
         } else {
             result.append(RatedFactor(
-                factor: .continuity, rating: Rating(score: continuityScore), score: Int(continuityScore.rounded()),
-                valueText: "Wachphasen nicht gemessen",
-                explanation: "Wachphasen hat die Quelle dieser Nacht nicht aufgezeichnet. Bewertet ist darum nur, wie viel deiner Zeit im Bett du geschlafen hast (\(SerenaFormat.percent(m.efficiency))).",
+                factor: .efficiency, rating: .poor, score: 0, valueText: "Nicht gemessen",
+                explanation: onlyTheSleepBlock(night) + " Wie viel deiner Zeit im Bett du geschlafen hast, lässt sich darum nicht sagen.",
+                isMeasured: false))
+        }
+
+        // Continuity, rated from what was measured, like the score (`SleepScore.continuityScore`): without a
+        // known number of wake-ups (awake time typed in as a total) no count is named; without measured
+        // wake-ups (one unbroken asleep block) only efficiency is rated, and such nights stay out of the
+        // typical range; with nothing around the asleep block nothing is rated.
+        let wakeUps = SerenaFormat.plural(m.awakenings, "Wachphase", "Wachphasen")
+        let awake = SerenaFormat.duration(m.wasoMinutes)
+        let measuredWaso = measuredNights.filter(\.interruptionsMeasured).map(\.wasoMinutes)
+        if let continuityScore = SleepScore.continuityScore(m) {
+            let rating = Rating(score: continuityScore)
+            let score = Int(continuityScore.rounded())
+            if !m.interruptionsMeasured {
+                result.append(RatedFactor(
+                    factor: .continuity, rating: rating, score: score, valueText: "Wachphasen nicht gemessen",
+                    explanation: "Wachphasen hat die Quelle dieser Nacht nicht aufgezeichnet. Bewertet ist darum nur, wie viel deiner Zeit im Bett du geschlafen hast (\(SerenaFormat.percent(m.efficiency))).",
+                    isMeasured: false))
+            } else if !m.awakeningsMeasured {
+                result.append(RatedFactor(
+                    factor: .continuity, rating: rating, score: score, valueText: "\(awake) wach",
+                    typicalText: typical(measuredWaso, format: SerenaFormat.duration).map { $0 + " wach" },
+                    explanation: (m.wasoMinutes <= 20
+                        ? "Nach dem Einschlafen warst du insgesamt nur \(awake) wach."
+                        : "Nach dem Einschlafen warst du insgesamt \(awake) wach – das hat die Nacht unterbrochen.")
+                        + " Wie oft du aufgewacht bist, ist offen: Die Wachzeit ist als Summe eingetragen."))
+            } else {
+                result.append(RatedFactor(
+                    factor: .continuity, rating: rating, score: score,
+                    valueText: "\(wakeUps) · \(awake) wach",
+                    typicalText: typical(measuredWaso, format: SerenaFormat.duration).map { $0 + " wach" },
+                    explanation: m.awakenings <= 1 && m.wasoMinutes <= 20
+                        ? "Gut durchgeschlafen: \(m.awakenings == 0 ? "keine Wachphase" : wakeUps), \(awake) wach."
+                        : (m.awakenings == 0 ? "Du warst insgesamt \(awake) wach" : "Du warst \(SerenaFormat.times(m.awakenings)) wach, insgesamt \(awake)")
+                            + " – das hat die Nacht unterbrochen."))
+            }
+        } else {
+            result.append(RatedFactor(
+                factor: .continuity, rating: .poor, score: 0, valueText: "Nicht gemessen",
+                explanation: onlyTheSleepBlock(night) + " Ob du durchgeschlafen hast, lässt sich darum nicht sagen; dein Schlafwert rechnet ohne diesen Teil.",
                 isMeasured: false))
         }
 
@@ -248,6 +276,14 @@ public enum NightRatings {
                                       valueText: timing.valueText, explanation: timing.explanation))
         }
         return result
+    }
+
+    /// Why efficiency and continuity of a night weren't measured: one asleep block with no time in bed
+    /// around it and no wake-ups.
+    static func onlyTheSleepBlock(_ night: NightAnalysis) -> String {
+        night.isDiaryOnly
+            ? "Im Schlaftagebuch stehen für diese Nacht nur Beginn und Ende des Schlafs – keine Zeit bis zum Einschlafen, kein späteres Aufstehen und keine Wachzeit."
+            : "Die Quelle dieser Nacht hat nur den Schlafblock geschrieben, ohne Zeit im Bett davor oder danach und ohne Wachphasen."
     }
 
     /// Heart-rate dip: ≥ 18 % → 100, 12 % → 80, 7 % → 55, 0 % → 20.

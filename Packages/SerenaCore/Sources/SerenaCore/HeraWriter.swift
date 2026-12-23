@@ -3,7 +3,8 @@ import Foundation
 /// Writes and removes Serena's Hera file `<appFolder>/hera/sleep.json` (`appFolder` = `<Group>/Serena`).
 /// Foundation only, so the file logic is tested on Linux with a temporary folder. The app passes its
 /// Darwin-only write options (file protection) in; backup exclusion and the Darwin notification stay in the
-/// app as well.
+/// app as well. Whether to write at all is the app's call: the switch, and the gate `HeraSleep.isHeraSetUp`
+/// (`<group>/Hera/` exists) – without Hera the app calls `remove` instead.
 public enum HeraWriter {
     /// `<appFolder>/hera/sleep.json`
     public static func fileURL(appFolder: URL) -> URL {

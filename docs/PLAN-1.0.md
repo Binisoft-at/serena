@@ -195,8 +195,8 @@ fixture, window, no vitals or diary text). The app is checked by CI builds and s
 - Should nights imported from a CSV (for example an export of another app) go to Thalia like the
   diary nights? 1.0: yes, they are the user's own record.
 - Mac app: later, as diary, programs and trends without Health analysis.
-- Hera: does Hera create `<group>/Hera/` (so Serena could write only when Hera is installed), and does it
-  read while the device is locked? See [HERA.md](HERA.md).
+- Hera: does it read while the device is locked? (The `<group>/Hera/` gate is settled: Serena writes only
+  while that folder exists, see [HERA.md](HERA.md).)
 - An older build that rewrites the synced settings drops `heraDeliver` and `buddyPresence`; they come
   back as on and Kompakt. Ship the update to all devices together.
 

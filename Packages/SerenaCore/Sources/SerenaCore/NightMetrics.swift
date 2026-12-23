@@ -66,7 +66,8 @@ public struct NightMetrics: Codable, Equatable, Sendable {
     public var latencyMinutes: Double?
     /// Wake after sleep onset (minutes awake between falling asleep and the final wake-up).
     public var wasoMinutes: Double
-    /// Awakenings of at least `NightMetrics.awakeningMinutes`.
+    /// Awakenings of at least `NightMetrics.awakeningMinutes` that Serena saw; when `awakeningsMeasured` is
+    /// false the real number is unknown (at least this many).
     public var awakenings: Int
     public var deepMinutes: Double
     public var remMinutes: Double
@@ -83,6 +84,17 @@ public struct NightMetrics: Codable, Equatable, Sendable {
     /// "asleep" block (what some apps write, and a diary night without awake minutes): then 0 awakenings
     /// and 0 min awake mean "not measured", not "slept through".
     public var interruptionsMeasured: Bool
+    /// Serena knows time in bed apart from the sleep itself, so the efficiency says something: an in-bed
+    /// window around the asleep block (the source's "in bed", the diary's lights-out or getting up) or
+    /// measured wake-ups inside it (`interruptionsMeasured`). False for one asleep block with nothing around
+    /// it: in bed is then the sleep itself, the efficiency comes out 100 % by construction, and continuity
+    /// is not judged at all (score version 2).
+    public var efficiencyMeasured: Bool
+    /// Serena knows how often you woke up. False when wake-ups weren't measured (`interruptionsMeasured`)
+    /// and when the time awake was typed in as a total (`NightLog.awakeMinutes`): then `awakenings` counts
+    /// only the wake-ups Serena saw for sure (the breaks between the parts of a night), the real number is
+    /// unknown and at least that, and nothing names or scores a count (score version 2).
+    public var awakeningsMeasured: Bool
 
     /// Awake stretches shorter than this aren't counted as awakenings (Apple and most trackers ignore brief arousals).
     public static let awakeningMinutes: Double = 2
@@ -159,6 +171,50 @@ public struct NightMetrics: Codable, Equatable, Sendable {
         remLatencyMinutes = segments.first { $0.stage == .rem }.map { $0.start.timeIntervalSince(onset) / 60 }
         interruptionsMeasured = segments.contains { $0.stage == .awake || $0.stage.isStaged }
             || asleep.count > 1 || awakeTotal > 0
+        efficiencyMeasured = Self.efficiencyMeasured(interruptionsMeasured: interruptionsMeasured,
+                                                     asleepMinutes: asleepMinutes, inBedMinutes: inBedMinutes)
+        awakeningsMeasured = interruptionsMeasured
+    }
+
+    /// In bed reaches beyond the asleep block, or wake-ups inside it were measured. Without either, in bed is
+    /// the asleep block itself (`inBedMinutes == asleepMinutes`, exactly: both come from the same span).
+    static func efficiencyMeasured(interruptionsMeasured: Bool, asleepMinutes: Double, inBedMinutes: Double) -> Bool {
+        interruptionsMeasured || inBedMinutes > asleepMinutes
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case inBedStart, inBedEnd, sleepOnset, finalWake, asleepMinutes, inBedMinutes, efficiency, latencyMinutes,
+             wasoMinutes, awakenings, deepMinutes, remMinutes, coreMinutes, unstagedMinutes, remLatencyMinutes,
+             longestBoutMinutes, hasStages, interruptionsMeasured, efficiencyMeasured, awakeningsMeasured
+    }
+
+    /// Lenient for the flags: metrics cached by an earlier build decode with what they imply (without
+    /// `efficiencyMeasured` it follows from the in-bed and asleep minutes; without `awakeningsMeasured` the
+    /// count counts whenever wake-ups were measured, as before).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        inBedStart = try c.decode(Date.self, forKey: .inBedStart)
+        inBedEnd = try c.decode(Date.self, forKey: .inBedEnd)
+        sleepOnset = try c.decode(Date.self, forKey: .sleepOnset)
+        finalWake = try c.decode(Date.self, forKey: .finalWake)
+        asleepMinutes = try c.decode(Double.self, forKey: .asleepMinutes)
+        inBedMinutes = try c.decode(Double.self, forKey: .inBedMinutes)
+        efficiency = try c.decode(Double.self, forKey: .efficiency)
+        latencyMinutes = try c.decodeIfPresent(Double.self, forKey: .latencyMinutes)
+        wasoMinutes = try c.decode(Double.self, forKey: .wasoMinutes)
+        awakenings = try c.decode(Int.self, forKey: .awakenings)
+        deepMinutes = try c.decode(Double.self, forKey: .deepMinutes)
+        remMinutes = try c.decode(Double.self, forKey: .remMinutes)
+        coreMinutes = try c.decode(Double.self, forKey: .coreMinutes)
+        unstagedMinutes = try c.decode(Double.self, forKey: .unstagedMinutes)
+        remLatencyMinutes = try c.decodeIfPresent(Double.self, forKey: .remLatencyMinutes)
+        longestBoutMinutes = try c.decode(Double.self, forKey: .longestBoutMinutes)
+        hasStages = try c.decode(Bool.self, forKey: .hasStages)
+        interruptionsMeasured = (try? c.decodeIfPresent(Bool.self, forKey: .interruptionsMeasured)) ?? true
+        efficiencyMeasured = (try? c.decodeIfPresent(Bool.self, forKey: .efficiencyMeasured))
+            ?? Self.efficiencyMeasured(interruptionsMeasured: interruptionsMeasured, asleepMinutes: asleepMinutes,
+                                       inBedMinutes: inBedMinutes)
+        awakeningsMeasured = (try? c.decodeIfPresent(Bool.self, forKey: .awakeningsMeasured)) ?? interruptionsMeasured
     }
 
     public init(night: HealthNight) {

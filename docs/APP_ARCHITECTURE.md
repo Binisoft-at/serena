@@ -206,10 +206,11 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
   routines and programs (`ThaliaFeed.ProgramInput`) into the feed, with all extras on.
 - `@MainActor @Observable final class HeraDelivery`: `init(analysis: AnalysisStore, settings:
   SettingsStore, container: ModelContainer, isEnabled: Bool)`, `start()`, `isOn: Bool`, `canWrite: Bool`,
-  `statusText: String` (see [HERA.md](HERA.md)). iOS only; `isEnabled` is false for the demo, the tour,
-  previews and in-memory stores. It writes `HeraFeed.file(...)` with `HeraWriter.write` when
-  `heraDeliver` is on, removes the file when it is off, and posts `HeraSleep.changedNotification` after
-  either.
+  `lastWritten: Date?`, `hasNoFolder: Bool`, `heraMissing: Bool`, `statusText: String` (see
+  [HERA.md](HERA.md)). iOS only; `isEnabled` is false for the demo, the tour, previews and in-memory stores.
+  It writes `HeraFeed.file(...)` with `HeraWriter.write` when `heraDeliver` is on and
+  `HeraSleep.isHeraSetUp(groupFolder:)` holds (otherwise it removes an earlier file), removes the file when
+  it is off, and posts `HeraSleep.changedNotification` after a write or a removal.
 - `SettingsHeraSection` (`App/Sources/Settings/SettingsHera.swift`): the switch „An Hera liefern“ and its
   status, next to the Thalia section in `SettingsView`. The „Buddy-Hinweise“ picker (Ausführlich /
   Kompakt / Leise) binds `SerenaSettings.buddyPresence`.
