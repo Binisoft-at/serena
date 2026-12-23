@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 import BinisoftKit
 import SerenaCore
 
@@ -247,19 +248,61 @@ private struct SettingsEveningSection: View {
     }
 }
 
+/// The morning check-in and, on the iPhone, "Mitteilung zur Nacht" (`SerenaSettings.nightMessage`, synced, on by
+/// default): Serena's own message about the night, only when Hera doesn't send one (`NightMessenger`). Hidden on
+/// the iPad, which never posts it – a second device would mean a second message.
 private struct SettingsMorningSection: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
+        let showsMessage = UIDevice.current.userInterfaceIdiom == .phone
         Section {
             Toggle("Morgen-Check-in", isOn: app.settings.settingsFormBinding(\.morningCheckIn))
+            if showsMessage {
+                Toggle("Mitteilung zur Nacht", isOn: nightMessage)
+                if app.settings.value.nightMessage, let status = app.nightMessenger.statusText {
+                    Text(status)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                if app.nightMessenger.mayAskForFullPermission {
+                    // Undecided or quiet only: the switch is on by default, so this is the way to the prompt.
+                    Button("Mitteilungen erlauben") {
+                        let messenger = app.nightMessenger
+                        Task { await messenger.requestFullPermission() }
+                    }
+                }
+            }
         } header: {
             Text("Morgen")
                 .foregroundStyle(Palette.textSecondary)
         } footer: {
-            Text("Nach „Ich bin wach“ fragt dich Serena kurz, wie du geschlafen hast und wie fit du dich fühlst.")
+            Text(showsMessage ? Self.phoneCheckInFooter + " " + Self.messageFooter : Self.checkInFooter)
                 .foregroundStyle(Palette.textSecondary)
         }
+    }
+
+    private static let checkInFooter =
+        "Nach „Ich bin wach“ fragt dich Serena kurz, wie du geschlafen hast und wie fit du dich fühlst."
+    /// The iPhone also offers it after an alarm stop and at the first morning opening (`AppModel`).
+    private static let phoneCheckInFooter = "Nach dem Aufwachen – mit „Ich bin wach“, dem Wecker oder wenn du Serena "
+        + "am Morgen öffnest – fragt dich Serena einmal kurz, wie du geschlafen hast und wie fit du dich fühlst."
+    private static let messageFooter = "Kurz nach dem Aufwachen schickt dir Serena eine Mitteilung zu deiner Nacht: "
+        + "Schlafwert, wie lange du geschlafen hast und wie viel Schlaf du brauchst, wann du geschlafen hast und dein "
+        + "Schlafkonto. Hast du dir die Nacht davor schon in Serena angesehen, kommt keine. Ist in Hera die "
+        + "Morgen-Mitteilung eingeschaltet, kommt sie von Hera – Serena schickt dann keine eigene."
+
+    /// Turning it on asks for full notification permission when it is undecided or only quiet: the message
+    /// should reach the lock screen. Turning it off withdraws what is still pending (`NightMessenger`).
+    private var nightMessage: Binding<Bool> {
+        Binding(
+            get: { app.settings.value.nightMessage },
+            set: { isOn in
+                app.settings.update { $0.nightMessage = isOn }
+                guard isOn else { return }
+                let messenger = app.nightMessenger
+                Task { await messenger.requestFullPermission() }
+            }
+        )
     }
 }
 

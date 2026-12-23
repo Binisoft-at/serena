@@ -33,7 +33,9 @@ import Security
 ///
 /// Triggers: own saves (`.serenaDataChanged` and `ModelContext.didSave`, after 2 s of quiet – nights, ticks,
 /// program starts and ticks), the end of the own CloudKit import, the app coming to the foreground, the day
-/// change and every settings change (the switch, habits, schedule, sleep goal).
+/// change and every settings change (the switch, habits, schedule, sleep goal). In the background (a diary
+/// night closed by an alarm stop or a watch event, a CloudKit import) a pass skips the launch delay and keeps
+/// a background task until it is done, so the change reaches the exchange before iOS suspends Serena.
 ///
 /// The switch "An Thalia liefern" (`SerenaSettings.thaliaDeliver`) syncs to every device. Off: Core's
 /// feed has no facts, so one pass writes `"facts":[]` into this device's existing day files (Thalia then
@@ -78,6 +80,10 @@ final class ThaliaDelivery {
     @ObservationIgnored private var hasRun = false
     /// Off: the day the expired day files were last removed.
     @ObservationIgnored private var cleanedDay: String?
+    #if canImport(UIKit)
+    /// Held while a pass is due or running in the background.
+    @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    #endif
 
     /// `isEnabled` false (demo, tour, previews): nothing is read from or written to the device.
     init(container: ModelContainer, settings: SettingsStore, isEnabled: Bool) {
@@ -105,7 +111,8 @@ final class ThaliaDelivery {
         return "Zuletzt geschrieben: " + ThaliaDelivery.stampFormatter.string(from: lastWritten)
     }
 
-    /// Starts listening; the first pass follows a few seconds after launch. Call once.
+    /// Starts listening; the first pass follows a few seconds after launch (in the background: after the
+    /// usual quiet time). Call once – also from a background launch, which may never show a window.
     func start() {
         guard canWrite, !started else { return }
         started = true
@@ -134,19 +141,54 @@ final class ThaliaDelivery {
                   event.type == .import, event.endDate != nil else { return }
             MainActor.assumeIsolated { self?.passSoon() }
         })
-        passSoon(after: ThaliaDelivery.firstDelay)
+        // Once the run loop is up: `start` may run before `UIApplication` exists (from the app's init).
+        pending = Task { @MainActor [weak self] in
+            guard !Task.isCancelled else { return }
+            self?.passSoon()
+        }
     }
 
-    /// A pass after `delay` of quiet (a newer trigger starts the wait again).
+    /// A pass after `delay` of quiet (a newer trigger starts the wait again). The first pass in the
+    /// foreground waits at least `firstDelay`; in the background there is no launch to slow down.
     func passSoon(after delay: Duration = ThaliaDelivery.debounce) {
         guard canWrite, started else { return }
-        let wait = hasRun ? delay : max(delay, ThaliaDelivery.firstDelay)
+        let inBackground = isInBackground
+        if inBackground { beginBackgroundTask() }
+        let wait = hasRun || inBackground ? delay : max(delay, ThaliaDelivery.firstDelay)
         pending?.cancel()
         pending = Task { @MainActor [weak self] in
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled, let self else { return }
             self.runPass()
         }
+    }
+
+    // MARK: Background launches
+
+    private var isInBackground: Bool {
+        #if canImport(UIKit)
+        return UIApplication.shared.applicationState == .background
+        #else
+        return false
+        #endif
+    }
+
+    /// Keeps a background launch alive until the pass is done (no-op without UIKit).
+    private func beginBackgroundTask() {
+        #if canImport(UIKit)
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Thalia") { [weak self] in
+            MainActor.assumeIsolated { self?.endBackgroundTask() }
+        }
+        #endif
+    }
+
+    private func endBackgroundTask() {
+        #if canImport(UIKit)
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+        #endif
     }
 
     // MARK: Passes
@@ -159,7 +201,10 @@ final class ThaliaDelivery {
     /// Reads the window from the store now, then writes off the main thread. A trigger meanwhile runs
     /// another pass afterwards.
     private func runPass() {
-        guard canWrite, !hasNoFolder else { return }
+        guard canWrite, !hasNoFolder else {
+            endBackgroundTask()
+            return
+        }
         guard !running else {
             again = true
             return
@@ -170,7 +215,10 @@ final class ThaliaDelivery {
         let value = settings.value
         let deliver = value.thaliaDeliver
         if deliver { defaults.set(false, forKey: ThaliaDelivery.clearedKey) }
-        guard hasWork(today: today) else { return }
+        guard hasWork(today: today) else {
+            endBackgroundTask()
+            return
+        }
         hasRun = true
         let input: ThaliaFeed.Input?
         if deliver {
@@ -179,6 +227,7 @@ final class ThaliaDelivery {
             } catch {
                 // Never write from a store that couldn't be read: every day file would lose its facts.
                 AppLog.warning("Thalia: store not read: \(ThaliaDelivery.logText(error))", category: "thalia")
+                endBackgroundTask()
                 return
             }
         } else {
@@ -210,6 +259,8 @@ final class ThaliaDelivery {
         if again {
             again = false
             passSoon()
+        } else {
+            endBackgroundTask()
         }
     }
 

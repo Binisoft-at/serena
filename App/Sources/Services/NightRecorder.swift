@@ -1,6 +1,7 @@
 import AVFoundation
 import Observation
 import SwiftData
+import UIKit
 import BinisoftKit
 import SerenaCore
 
@@ -40,6 +41,12 @@ final class NightRecorder {
     @ObservationIgnored private var restartAttempts = 0
     /// Changes with every start and stop, so a stop while `start` still waits for the microphone wins.
     @ObservationIgnored private var generation = 0
+    /// Held while a stopped night is analysed and saved (`stop`). With the iPhone locked only the recording
+    /// kept Serena running, and `stop` ends it: an alarm stopped on the lock screen (the stop intent, a watch
+    /// event) would otherwise lose the night's report when iOS suspends Serena mid-analysis.
+    @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    /// Stops whose analysis is still running: a new night may be stopped while the last one is analysed.
+    @ObservationIgnored private var finishing = 0
 
     init(context: ModelContext, settings: SettingsStore, isEnabled: Bool) {
         self.context = context
@@ -96,6 +103,9 @@ final class NightRecorder {
     func stop() async {
         generation += 1
         guard isRecording, let pipeline, let startedAt, let wakeDay else { return }
+        // Before the audio session ends, which is what kept a locked iPhone running Serena.
+        beginFinishing()
+        defer { endFinishing() }
         isRecording = false
         restartTask?.cancel()
         restartTask = nil
@@ -127,6 +137,27 @@ final class NightRecorder {
         applyRetention()
         AppLog.info("Night recording saved: \(report.events.count) events, \(clips.count) clips, snore score \(report.snoreScore)",
                     category: "sound")
+    }
+
+    /// Keeps Serena running until the stopped night is saved – also when stopped in the foreground, in case
+    /// the iPhone is locked right after "Ich bin wach". The recording's logic stays as it is.
+    private func beginFinishing() {
+        finishing += 1
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Night sounds") { [weak self] in
+            MainActor.assumeIsolated { self?.endBackgroundTask() }
+        }
+    }
+
+    private func endFinishing() {
+        finishing = max(0, finishing - 1)
+        if finishing == 0 { endBackgroundTask() }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
     }
 
     private func microphoneAllowed() async -> Bool {

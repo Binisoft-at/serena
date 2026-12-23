@@ -163,7 +163,7 @@ Setting keys (weekday keys name the MORNING of waking up: wake.mon is Monday's w
 - alarm_devices – watch, phone, watch_with_phone_backup or both
 - wind_down_reminder – yes/no; wind_down_min – reminder this many minutes before bedtime (30–60)
 - habits – the built-in habits that are on, ids separated by |
-- also: snooze_min, backup_delay_min, bedtime_grace_min, smart_min_sleep_min, morning_check_in (yes/no), workdays (mon|tue|…)
+- also: snooze_min, backup_delay_min, bedtime_grace_min, smart_min_sleep_min, morning_check_in (yes/no), night_message (yes/no), workdays (mon|tue|…)
 
 ## Sleep-science rules (follow every one)
 1. Anchor the wake-up time: the same wake-up time every day, weekends at most one hour later. Move the bedtime before you move the wake-up time.

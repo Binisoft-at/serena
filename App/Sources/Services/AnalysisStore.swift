@@ -27,7 +27,8 @@ protocol HealthSource: AnyObject {
 /// The analysis behind the Heute and Nächte screens, the Buddy, the widgets, the watch and the Hera file:
 /// reads Apple Health into the device-only cache (`HealthDay`), combines it with the diary and runs
 /// SerenaCore's `DayAnalysis`. Recomputes when the diary, the settings or Health change; reads Health again
-/// when the app comes to the foreground and the last read is a while ago.
+/// when the app comes to the foreground and the last read is a while ago or failed, after every accepted wake
+/// sign (`refreshForWake`), and when the iPhone is unlocked while Serena runs and the last read is behind.
 @MainActor
 @Observable
 final class AnalysisStore {
@@ -36,6 +37,9 @@ final class AnalysisStore {
     /// History read on the first connection.
     static let historyDays = 90
     static let healthAskedKey = "serena.health.asked"
+    /// When the last successful read began, kept across launches (device-only defaults). A time only, never
+    /// a Health value: Health answers only while the iPhone is unlocked, so it says when the phone was in use.
+    static let lastSuccessfulReadKey = "serena.health.lastRead"
     /// How the cached `HealthDay` payloads were built (night building and source classification in
     /// `NightBuilder` / `SleepSource.health`, the values read). When the stored value is older, the next
     /// refresh reads the whole history again once. 2 = per-episode sources, one in-bed window, in-bed-only
@@ -51,8 +55,16 @@ final class AnalysisStore {
     private(set) var isRefreshing = false
     /// The last successful Health read in this run of the app (nil: none yet – "unknown", never "stale").
     private(set) var lastRefresh: Date?
+    /// When the last successful read began – on this device, across launches (`lastSuccessfulReadKey`), so a
+    /// background launch still knows about the read of the one before. Its start, not its end: Health answered
+    /// then, so the iPhone was unlocked at that moment. One after a wake sign shows the person is up
+    /// (`NightMessageInput.lastHealthReadAt`). Nil in the demo and before the first successful read.
+    private(set) var lastSuccessfulRead: Date?
     /// Why the last Health read failed (German, for the data status); nil after a successful read.
     private(set) var lastRefreshError: String?
+    /// The newest wake sign in this run (`refreshForWake`), never later than when it was reported: a read
+    /// older than it is behind (`isRefreshDue`).
+    @ObservationIgnored private(set) var lastWakeAt: Date?
     /// The person was asked for Health access on this device.
     private(set) var healthAsked: Bool
     /// Bumped on every recompute – views that cache derived values can watch it.
@@ -73,6 +85,12 @@ final class AnalysisStore {
     /// Held while Health is read in the background (HealthKit woke the app), so the read, the recompute and
     /// what follows it (widgets, Hera's file) can finish.
     @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    /// A read was asked for while one ran (a sleep delivery during a heart-rate read, a wake sign): the
+    /// running `refresh` reads once more afterwards, with the most days any of those calls asked for.
+    @ObservationIgnored private var readAgain = false
+    @ObservationIgnored private var readAgainDays: Int?
+    /// Reads started by `refreshSoon` that haven't begun yet: the background task stays until they have.
+    @ObservationIgnored private var queuedReads = 0
 
     init(context: ModelContext, settings: SettingsStore, health: HealthSource?, isDemo: Bool, clock: DayClock = .current) {
         self.context = context
@@ -81,6 +99,7 @@ final class AnalysisStore {
         self.isDemo = isDemo
         self.clock = clock
         healthAsked = isDemo || UserDefaults.standard.bool(forKey: Self.healthAskedKey)
+        lastSuccessfulRead = isDemo ? nil : UserDefaults.standard.object(forKey: Self.lastSuccessfulReadKey) as? Date
         loadCache()
         recomputeNow()
     }
@@ -103,23 +122,48 @@ final class AnalysisStore {
             MainActor.assumeIsolated { self?.scheduleRecompute() }
         })
         guard !isDemo else { return }
-        // Health can't be read while the device is locked: catch up when the app is opened.
+        // Health can't be read while the device is locked: catch up when the app is opened, and when the
+        // iPhone is unlocked while Serena still runs (often seconds after an alarm stopped on the lock screen).
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
                                             queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshIfDue() }
         })
+        observers.append(center.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshAfterUnlock() }
+        })
         guard let health, healthAsked else { return }
         health.observeChanges { [weak self] in
-            Task { await self?.refresh() }
+            self?.refreshSoon()
         }
+        // A task, not `refreshSoon`: `start` may run before `UIApplication` exists (from the app's init).
         Task { await refresh() }
     }
 
-    /// Reads Health again unless the last read is recent (or one is running).
+    /// A read is due: none succeeded in this run yet, the last one failed (a locked iPhone), a wake sign came
+    /// after it, or it is older than `foregroundRefreshAfter`.
+    func isRefreshDue(now: Date = Date()) -> Bool {
+        guard !readIsBehind, let lastRefresh else { return true }
+        return now.timeIntervalSince(lastRefresh) >= Self.foregroundRefreshAfter
+    }
+
+    /// Reads Health again when a read is due (`isRefreshDue`) and none is running – the one running is as
+    /// fresh as this one would be.
     func refreshIfDue(now: Date = Date()) {
-        guard healthConnected, !isRefreshing else { return }
-        if let lastRefresh, now.timeIntervalSince(lastRefresh) < Self.foregroundRefreshAfter { return }
-        Task { await refresh() }
+        guard healthConnected, !isRefreshing, isRefreshDue(now: now) else { return }
+        refreshSoon()
+    }
+
+    /// A wake sign was accepted (an alarm stopped, "Ich bin wach", the morning opening, a check-in): read
+    /// Health once now, so the night, the score and what follows them (Hera's file, the widgets, Serena's
+    /// message) catch up. While the iPhone is locked the read fails and the recompute runs on the diary and
+    /// the cache; that failure and `lastWakeAt` make the unlock, the next opening or the next delivery read
+    /// again. A read running now is followed by one more: it may have started before the wake-up.
+    func refreshForWake(at time: Date) {
+        let at = min(time, Date())
+        lastWakeAt = max(lastWakeAt ?? at, at)
+        guard healthConnected else { return }
+        refreshSoon()
     }
 
     /// Asks for Health access, then reads the last 90 days.
@@ -130,23 +174,43 @@ final class AnalysisStore {
         UserDefaults.standard.set(true, forKey: Self.healthAskedKey)
         AppLog.info("Health access requested (\(granted ? "sheet shown" : "not available"))", category: "health")
         health.observeChanges { [weak self] in
-            Task { await self?.refresh() }
+            self?.refreshSoon()
         }
         await refresh(days: Self.historyDays)
     }
 
     /// Reads the last `days` wake days from Health (default: a few, or the full history when the cache
     /// is empty or was built by an older `builderVersion`), saves them in the device-only cache and
-    /// recomputes.
+    /// recomputes. Called while a read runs, it returns at once and the running call reads once more
+    /// afterwards: a delivery that arrives during a read (sleep while heart rate is read) is never lost.
     func refresh(days: Int? = nil) async {
-        guard let health, health.isAvailable, healthAsked, !isDemo, !isRefreshing else { return }
+        guard let health, health.isAvailable, healthAsked, !isDemo else { return }
+        guard !isRefreshing else {
+            readAgain = true
+            readAgainDays = [readAgainDays, days].compactMap { $0 }.max()
+            return
+        }
         isRefreshing = true
         beginBackgroundTask()
         defer {
             isRefreshing = false
-            endBackgroundTask()
+            endBackgroundTaskIfIdle()
         }
-        let today = clock.day(Date())
+        var request = days
+        while true {
+            readAgain = false
+            readAgainDays = nil
+            await read(from: health, days: request)
+            guard readAgain else { break }
+            request = readAgainDays
+            AppLog.debug("Health read again (asked for during the read)", category: "health")
+        }
+    }
+
+    /// One read into the cache, then a recompute (see `refresh`).
+    private func read(from health: HealthSource, days: Int?) async {
+        let started = Date()
+        let today = clock.day(started)
         let rebuild = records.isEmpty || cacheIsOutdated
         let count = max(days ?? Self.refreshDays, rebuild ? Self.historyDays : 1)
         let from = clock.day(today, adding: -(count - 1))
@@ -158,16 +222,49 @@ final class AnalysisStore {
             store(fresh, from: from, to: through)
             lastRefresh = Date()
             lastRefreshError = nil
+            lastSuccessfulRead = started
+            UserDefaults.standard.set(started, forKey: Self.lastSuccessfulReadKey)
             if count >= Self.historyDays {
                 UserDefaults.standard.set(Self.builderVersion, forKey: Self.builderVersionKey)
             }
             AppLog.info("Health read: \(fresh.count) days from \(from)", category: "health")
         } catch {
-            // Health is locked while the iPhone is locked; the next foreground refresh catches up.
+            // Health is locked while the iPhone is locked; the unlock or the next foreground refresh catches up.
             lastRefreshError = Self.problemText(error)
             AppLog.notice("Health not read: \(error.localizedDescription)", category: "health")
         }
         recomputeNow()
+    }
+
+    /// The last read failed (or none succeeded in this run yet), or a wake sign came after it.
+    private var readIsBehind: Bool {
+        guard let lastRefresh, lastRefreshError == nil else { return true }
+        return lastWakeAt.map { $0 > lastRefresh } ?? false
+    }
+
+    /// The iPhone was unlocked while Serena runs. A read running now may have started while it was locked,
+    /// so it reads once more; otherwise a read follows only when the last one is behind – not on every
+    /// unlock, a 3 am check reads nothing new.
+    private func refreshAfterUnlock() {
+        guard healthConnected else { return }
+        if isRefreshing {
+            readAgain = true
+        } else if readIsBehind {
+            refreshSoon()
+        }
+    }
+
+    /// A read on the next turn of the main actor. In the background the task is taken right away, so iOS
+    /// can't suspend a background launch (HealthKit's observer, a wake sign, the unlock) before the read
+    /// holds it itself.
+    private func refreshSoon() {
+        queuedReads += 1
+        beginBackgroundTask()
+        Task {
+            queuedReads -= 1
+            await refresh()
+            endBackgroundTaskIfIdle()
+        }
     }
 
     /// In the background (a HealthKit launch or wake-up): keep running until the read is done.
@@ -176,6 +273,12 @@ final class AnalysisStore {
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Health") { [weak self] in
             MainActor.assumeIsolated { self?.endBackgroundTask() }
         }
+    }
+
+    /// Ends the background task once no read runs or waits to start.
+    private func endBackgroundTaskIfIdle() {
+        guard !isRefreshing, queuedReads == 0 else { return }
+        endBackgroundTask()
     }
 
     private func endBackgroundTask() {
@@ -209,13 +312,33 @@ final class AnalysisStore {
     /// The newest night with only time in bed when it is newer than every analysed night (no score; show
     /// `InBedOnlyNight.message`).
     var latestInBedOnly: InBedOnlyNight? { analysis?.latestInBedOnly }
-    /// The diary's open night (in bed, not up yet), the newest one.
+    /// The diary's open night (in bed, not up yet), the newest one. For the brief only: it has no 18 h limit
+    /// and comes from the merged nights, so the wake rules use `NightFlow.openNight` on the raw records.
     var openNight: NightLog? {
         logs.values.filter { $0.wokeAt == nil && $0.inBedAt != nil }
             .max { ($0.inBedAt ?? .distantPast) < ($1.inBedAt ?? .distantPast) }
     }
 
     func night(_ day: String) -> NightAnalysis? { analysis?.nights[day] }
+    /// Whether `day`'s analysed night comes from Apple Health (`NightAnalysis.night`), not the diary alone.
+    func hasHealthNight(_ day: String) -> Bool { analysis?.nights[day]?.night != nil }
+    /// The wake days whose analysed night comes from Apple Health – `WakeContext.healthNightDays` ("opened"
+    /// counts on a morning that has one).
+    var healthNightDays: Set<String> {
+        Set((analysis?.nights ?? [:]).compactMap { $0.value.night != nil ? $0.key : nil })
+    }
+
+    /// Whether Apple Health is the usual source of the nights: at least `minimum` of the `days` wake days
+    /// before `day` (default: today) have a Health night. The defaults are `NightMessagePlan.healthIsUsual`'s
+    /// 3 of 7, counted the same way. Then Serena's message waits for today's Health night rather than going
+    /// out first with diary figures that Health replaces later.
+    func usualSourceIsHealth(days: Int = NightMessagePlan.usualHealthWindow,
+                             minimum: Int = NightMessagePlan.usualHealthNights, before day: String? = nil) -> Bool {
+        guard days > 0 else { return minimum <= 0 }
+        let nights = analysis?.nights ?? [:]
+        let day = day ?? clock.day(Date())
+        return (1...days).filter { nights[clock.day(day, adding: -$0)]?.night != nil }.count >= minimum
+    }
     /// A wake day for which a source wrote only time in bed (never scored).
     func inBedOnly(_ day: String) -> InBedOnlyNight? { analysis?.inBedOnly[day] }
     func record(_ day: String) -> HealthDayRecord? { records[day] }

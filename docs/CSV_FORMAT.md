@@ -202,6 +202,7 @@ weekday you can write `weekdays`, `weekend` or `all` (`wake.weekdays`, `alarm.we
 | `wind_down_min` | Wind-down reminder this long before bedtime, 0–180 minutes. |
 | `bedtime_grace_min` | Bedtime still counts as on time this long after the target, 0–120 minutes. |
 | `morning_check_in` | `yes`/`no`. |
+| `night_message` | `yes`/`no`. Serena's own message about the night (iPhone only; only when Hera doesn't send one). |
 | `habits` | The built-in habits that are on, ids separated by `\|` (custom routines are `routine` rows); `none` turns all off. |
 | `workdays` | Workdays, e.g. `mon\|tue\|wed\|thu\|fri`; `none` for no workdays. |
 

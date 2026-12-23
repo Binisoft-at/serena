@@ -4,28 +4,74 @@ import BinisoftKit
 
 @main
 struct SerenaApp: App {
-    @State private var app: AppModel
+    @State private var holder: AppModelHolder
 
     init() {
         AppLog.bootstrap(appName: AppInfo.name)
         BinisoftTips.configure()
-        let opened = Persistence.open()
-        let model = AppModel(container: opened.container, mode: opened.mode)
-        _app = State(initialValue: model)
-        // Before launch finishes, so a tap on a notification that launched the app is routed too.
-        NotificationRouter.shared.attach(model)
+        _holder = State(initialValue: AppModelHolder())
     }
 
     var body: some Scene {
         WindowGroup(id: "main") {
             RootView()
-                .environment(app)
-                .modelContainer(app.container)
+                .environment(holder.model)
+                .modelContainer(holder.model.container)
                 .appearanceFromSettings()
+                // A new model is a new window tree: its `startServices` runs again.
+                .id(ObjectIdentifier(holder.model))
         }
         .commands {
-            SerenaCommands(app: app)
+            SerenaCommands(app: holder.model)
         }
+    }
+}
+
+/// Owns the app's model, so it can be replaced outside any view: a launch before the first unlock (the alarm's
+/// stop intent can launch Serena then) gets a model on an empty in-memory store that starts nothing. Once the
+/// iPhone has been unlocked (`AppModel.onUnlocked`: the first unlock, an activation, a later stop intent) the
+/// holder opens Serena's real store and settings in a fresh model, whose services start as in a normal launch –
+/// also in a background launch that never shows a window. The wake-up detection then drains the stop intent's
+/// inbox. The locked model held nothing but a notification tapped meanwhile.
+@MainActor
+@Observable
+final class AppModelHolder {
+    private(set) var model: AppModel
+
+    init() {
+        let model = AppModelHolder.makeModel(isLocked: !LaunchOptions.current.isDemo && !ProtectedData.isAvailable())
+        self.model = model
+        // Before launch finishes, so a tap on a notification that launched the app is routed too.
+        NotificationRouter.shared.attach(model)
+        watchUnlock(model)
+    }
+
+    private func watchUnlock(_ model: AppModel) {
+        guard model.isLockedLaunch else { return }
+        model.onUnlocked = { [weak self] in self?.reopen() }
+    }
+
+    private func reopen() {
+        let locked = model
+        let fresh = AppModelHolder.makeModel(isLocked: false)
+        fresh.takeOver(from: locked)
+        NotificationRouter.shared.attach(fresh)
+        model = fresh
+    }
+
+    /// The app's model on Serena's store. Before the first unlock after a restart the store can't open: the model
+    /// gets an empty in-memory one and starts nothing – trying the real store would only cost time before the stop
+    /// intent runs.
+    private static func makeModel(isLocked: Bool) -> AppModel {
+        guard isLocked else {
+            let opened = Persistence.open()
+            return AppModel(container: opened.container, mode: opened.mode)
+        }
+        let container = ModelStore.inMemory(name: "\(AppInfo.name)Locked",
+                                            models: Persistence.models + Persistence.deviceOnlyModels, seed: nil)
+        return AppModel(container: container,
+                        mode: .memory(reason: "Serena wurde vor dem ersten Entsperren gestartet."),
+                        isLockedLaunch: true)
     }
 }
 

@@ -100,23 +100,45 @@ final class WatchModel {
 
     // MARK: The night
 
-    /// "Ins Bett": starts the night on the watch (it syncs to the iPhone through iCloud).
+    /// "Ins Bett": starts the night on the watch, or continues the one you just got up from. The record syncs to the
+    /// iPhone through iCloud; the event tells it at once, because back in bed soon after getting up clears the
+    /// morning's wake-up there (the iPhone decides with its own diary).
     func goingToBed() {
-        store.goingToBed()
+        let moment = Date()
+        let record = store.goingToBed(at: moment)
         AppLog.info("Going to bed on the watch", category: "night")
         publishComplications()
+        guard !isDemo else { return }
+        link.send(WatchEvent(kind: .wentToBed, wakeDay: record.wakeDay, at: moment))
     }
 
-    /// "Ich bin wach": stops a ringing or snoozed alarm, else ends the open night; then the check-in.
+    /// "Ich bin wach": stops a ringing or snoozed alarm (that sends `alarmStopped`), else ends the open night and
+    /// tells the iPhone; then the check-in. With no night open nothing is sent: the button counts as a sign only
+    /// when it ended a night.
     func wakeUp() {
         if alarm.isAlarmActive {
             alarm.stop()
             return
         }
-        guard let night = store.wakeUp() else { return }
+        let moment = Date()
+        guard let night = store.wakeUp(at: moment) else { return }
         AppLog.info("Up on the watch", category: "night")
         publishComplications()
+        sendWokeUp(.button, wakeDay: night.wakeDay, at: moment)
         offerCheckIn(night.wakeDay)
+    }
+
+    /// A morning check-in was saved on the watch (`WatchCheckInView`).
+    func checkedIn(_ wakeDay: String) {
+        sendWokeUp(.checkIn, wakeDay: wakeDay, at: Date())
+    }
+
+    /// Tells the iPhone at once about a sign of being up on the watch – iCloud would bring the diary change only
+    /// later. The iPhone decides whether it counts as the morning's wake-up; `reason` is the sign's
+    /// `WakeSignalKind`, which `WatchEvent.wakeSign` reads back. Never in demo launches and previews.
+    private func sendWokeUp(_ sign: WakeSignalKind, wakeDay: String, at time: Date) {
+        guard !isDemo else { return }
+        link.send(WatchEvent(kind: .wokeUp, wakeDay: wakeDay, at: time, reason: sign.rawValue))
     }
 
     func offerCheckIn(_ wakeDay: String) {

@@ -114,6 +114,9 @@ struct CheckInView: View {
             return
         }
         saveFailed = false
+        // A check-in saved in the morning is a sign of being up (iPhone; the rules drop one for an older night
+        // or outside the morning). Only after the confirmed save, like the toast.
+        app.wake.record(WakeSign(kind: .checkIn, at: Date(), wakeDay: wakeDay))
         app.sheet = nil
         app.toasts.show("Check-in gespeichert", symbol: "sun.max.fill")
     }

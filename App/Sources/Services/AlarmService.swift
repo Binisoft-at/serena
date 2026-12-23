@@ -23,6 +23,14 @@ struct SerenaAlarmMetadata: AlarmMetadata {
 ///
 /// Demo launches, the tour and previews (`isEnabled == false`) never call AlarmKit or the notification
 /// center; `nextAlarm` still follows the settings.
+///
+/// Every iPhone ring carries `SerenaAlarmStopIntent` as its stop intent, so a stop on the lock screen reaches
+/// Serena's wake-up detection even when Serena isn't running. Rings armed by a build without it are armed again
+/// once in the foreground (`configVersion`).
+///
+/// Nothing is synced or saved while the saved state can't be read (`ensureState`): before the first unlock after
+/// a restart UserDefaults read empty, and a sync from that would cancel the person's alarms as orphans and save the
+/// empty state over the real one.
 @MainActor
 @Observable
 final class AlarmService {
@@ -36,6 +44,12 @@ final class AlarmService {
     /// Alarm tint: Serena's brand indigo (`Palette.brand`), as a fixed colour – AlarmKit stores it. The white
     /// "Stopp" label on it has a contrast of 7.7 : 1.
     static let tint = Color(hex: 0x4D46A6)
+    /// How the alarms are built: 2 = with `SerenaAlarmStopIntent`. Rings armed with an older configuration are
+    /// armed again once (`migrateConfiguration`).
+    static let configVersion = 2
+    /// Arming a ring again (cancel, then schedule) happens only this long before it rings at the earliest: a
+    /// failed schedule close to the ring time would lose the alarm until the next sync.
+    static let migrationLead: TimeInterval = 30 * 60
 
     let isEnabled: Bool
     /// AlarmKit may ring on this iPhone.
@@ -47,14 +61,20 @@ final class AlarmService {
     /// Set when the watch reported that it couldn't arm its alarm (German, for the alarm screen).
     private(set) var watchProblem: String?
 
-    /// Called with the wake day when an iPhone alarm that was ringing has been stopped. The app ends the
-    /// open night there (`store.wakeUp(origin: .alarm)`).
+    /// Called with the wake day when an iPhone alarm that was ringing has gone, for rings without the stop intent
+    /// (armed by an older build, or on the iPad, which records no wake signs). The app ends the open night there
+    /// (`store.wakeUp(origin: .alarm)`). A ring with the stop intent reports a real Stop through it; one that just
+    /// ends (unattended, dismissed otherwise) is no sign of being up.
     @ObservationIgnored var onAlarmStopped: ((String) -> Void)?
 
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private weak var analysis: AnalysisStore?
     @ObservationIgnored private weak var watch: WatchLink?
     @ObservationIgnored private var state = AlarmServiceState()
+    /// The saved state was read (or there was none). Until then nothing is synced or saved (`ensureState`).
+    @ObservationIgnored private var stateLoaded = false
+    /// Why the state isn't loaded was logged once.
+    @ObservationIgnored private var refusalLogged = false
     @ObservationIgnored private var started = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var updatesTask: Task<Void, Never>?
@@ -67,6 +87,10 @@ final class AlarmService {
     @ObservationIgnored private var alertingIDs = Set<UUID>()
     /// Alarms this service stopped or cancelled itself (not the person pressing Stop).
     @ObservationIgnored private var cancelledByService = Set<UUID>()
+    /// Rings armed with the stop intent in this run – scheduled by this build or armed again
+    /// (`migrateConfiguration`) – so a later foreground sync before the migration is done leaves them alone, and
+    /// their end isn't taken for a stop (`process`).
+    @ObservationIgnored private var rearmedIDs = Set<UUID>()
 
     init(settings: SettingsStore, isEnabled: Bool) {
         self.settings = settings
@@ -76,10 +100,7 @@ final class AlarmService {
             isAuthorized = true
             return
         }
-        state = Self.loadState()
-        watchProblem = state.watchProblem
-        let now = Date()
-        phoneRings = state.scheduled.filter { $0.at > now }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        _ = ensureState()
         applyAuthorization(AlarmManager.shared.authorizationState)
     }
 
@@ -99,6 +120,18 @@ final class AlarmService {
     var watchAppMissing: Bool {
         guard isEnabled, let watch else { return false }
         return settings.value.alarmDevices.usesWatch && !watch.isWatchAppInstalled
+    }
+
+    /// The end of the watch snooze of `wakeDay`, also once it has rung (nil without one). The wake-up detection
+    /// takes the alarm's ring time from it: "opened" before then doesn't close the diary.
+    func snoozeUntil(wakeDay: String) -> Date? {
+        state.snoozes[wakeDay]?.until
+    }
+
+    /// The end of the watch snooze that hasn't rung yet, the earliest if there are several; nil without one. While
+    /// it runs it is wake.json's `nextAlarm`: the plan's next alarm is already tomorrow's.
+    func runningSnoozeUntil(now: Date = Date()) -> Date? {
+        state.snoozes.values.map(\.until).filter { $0 > now }.min()
     }
 
     // MARK: Starting
@@ -132,7 +165,8 @@ final class AlarmService {
 
     // MARK: Actions
 
-    /// Asks for AlarmKit (and, with the wind-down reminder on, notification) permission, then syncs.
+    /// Asks for AlarmKit (and, with the wind-down reminder or the night message on, notification) permission,
+    /// then syncs.
     func requestAuthorization() async -> Bool {
         guard isEnabled else { return isAuthorized }
         do {
@@ -142,7 +176,7 @@ final class AlarmService {
             AppLog.warning("Alarm permission not requested: \(error.localizedDescription)", category: "alarms")
             applyAuthorization(AlarmManager.shared.authorizationState)
         }
-        if settings.value.windDownReminder {
+        if settings.value.windDownReminder || settings.value.nightMessage {
             let center = UNUserNotificationCenter.current()
             let status = await center.notificationSettings().authorizationStatus
             if status == .notDetermined || status == .provisional {
@@ -168,13 +202,19 @@ final class AlarmService {
     /// What the watch reported about its smart alarm.
     func handle(_ event: WatchEvent) {
         guard isEnabled else { return }
+        guard ensureState() else {
+            AppLog.notice("Watch event \(event.kind.rawValue) not handled: the alarm state can't be read yet", category: "alarms")
+            return
+        }
         let clock = DayClock.current
         let day = event.wakeDay
         let occurrence = AlarmPlanner.occurrence(day, settings: settings.value, clock: clock)
         let fallbackID = Self.fallbackRingID(wakeDay: day)
         switch event.kind {
         case .alarmStopped, .smartWake:
-            // Stopped on the watch: the iPhone stays silent that morning.
+            // Stopped on the watch: the iPhone stays silent that morning. The stop's time is kept, so a snooze
+            // that arrives after it (by `transferUserInfo`, the stop by `sendMessage`) re-arms nothing.
+            if event.kind == .alarmStopped { state.stoppedAt[day] = max(state.stoppedAt[day] ?? event.at, event.at) }
             var rings: [AlarmRing] = []
             if let occurrence {
                 rings = AlarmPlanner.ringsToCancel(occurrence, stoppedOn: .watch, snooze: state.snoozes[day])
@@ -188,6 +228,11 @@ final class AlarmService {
             clearWatchProblem(for: day)
             AppLog.info("Watch alarm \(event.kind.rawValue) (\(day)) – iPhone backup cancelled", category: "alarms")
         case .alarmSnoozed:
+            if let stopped = state.stoppedAt[day], event.at < stopped {
+                // Delivered after the later stop: the alarm is over, nothing rings again.
+                AppLog.info("Watch snooze (\(day)) ignored: it came after the later stop", category: "alarms")
+                return
+            }
             guard let occurrence else { break }
             let previous = state.snoozes[day]
             let snooze = AlarmPlanner.snooze(occurrence, at: event.at, count: (previous?.count ?? 0) + 1, clock: clock)
@@ -211,9 +256,16 @@ final class AlarmService {
             AppLog.info("Watch alarm armed (\(day))", category: "alarms")
         case .alarmFired:
             AppLog.info("Watch alarm ringing (\(day))", category: "alarms")
+        case .wokeUp, .wentToBed:
+            // Wake-up signs for the wake-up detection (AppModel); the alarms stay as they are.
+            return
         }
         saveState()
         scheduleSync(ask: false, delay: .zero)
+        if event.kind == .alarmSnoozed || event.kind == .alarmStopped {
+            // The snooze end is wake.json's `nextAlarm` while it runs.
+            NotificationCenter.default.post(name: .serenaWakeChanged, object: nil)
+        }
     }
 
     // MARK: Sync
@@ -249,6 +301,7 @@ final class AlarmService {
     }
 
     private func performSync(ask: Bool) async {
+        guard ensureState() else { return }
         let now = Date()
         let clock = DayClock.current
         prune(now: now, clock: clock)
@@ -331,22 +384,25 @@ final class AlarmService {
         for ring in diff.schedule {
             do {
                 _ = try await manager.schedule(id: ring.uuid, configuration: configuration(for: ring))
+                rearmedIDs.insert(ring.uuid)
             } catch {
                 failed.insert(ring.id)
                 AppLog.error("Alarm \(ring.id) not scheduled: \(error.localizedDescription)", category: "alarms")
             }
         }
+        let lost = await migrateConfiguration(scheduled, diff: diff, wanted: wantedByUUID, now: now)
         if !diff.isEmpty || !orphans.isEmpty {
             AppLog.info("iPhone alarms: \(diff.cancel.count + orphans.count) cancelled, "
                         + "\(diff.schedule.count - failed.count) scheduled", category: "alarms")
         }
-        let active = wanted.filter { !failed.contains($0.id) }
+        let active = wanted.filter { !failed.contains($0.id) && !lost.contains($0.id) }
         remember(active, now: now)
         phoneRings = active
     }
 
     /// An AlarmKit alarm for one ring: a German title and a Stop button. No snooze on the iPhone in 1.0
-    /// (that's the watch's), so no countdown and no Live Activity.
+    /// (that's the watch's), so no countdown and no Live Activity. The stop intent runs in Serena's process when
+    /// the person stops it, also when Serena isn't running, and records the wake-up.
     private func configuration(for ring: AlarmRing) -> AlarmManager.AlarmConfiguration<SerenaAlarmMetadata> {
         let title: LocalizedStringResource
         switch ring.role {
@@ -357,10 +413,57 @@ final class AlarmService {
         }
         let stop = AlarmButton(text: "Stopp", textColor: .white, systemImageName: "stop.fill")
         let alert = AlarmPresentation.Alert(title: title, stopButton: stop)
-        let metadata = SerenaAlarmMetadata(wakeDay: Self.wakeDay(ofRing: ring.id) ?? "", role: ring.role.rawValue)
+        let wakeDay = Self.wakeDay(ofRing: ring.id) ?? ""
+        let metadata = SerenaAlarmMetadata(wakeDay: wakeDay, role: ring.role.rawValue)
         let attributes = AlarmAttributes<SerenaAlarmMetadata>(presentation: AlarmPresentation(alert: alert),
                                                               metadata: metadata, tintColor: Self.tint)
-        return AlarmManager.AlarmConfiguration<SerenaAlarmMetadata>.alarm(schedule: .fixed(ring.at), attributes: attributes)
+        let stopIntent = SerenaAlarmStopIntent(alarmID: ring.uuid, wakeDay: wakeDay)
+        return AlarmManager.AlarmConfiguration<SerenaAlarmMetadata>.alarm(schedule: .fixed(ring.at), attributes: attributes,
+                                                                          stopIntent: stopIntent)
+    }
+
+    /// Rings armed by a build before `configVersion` have no stop intent, so a stop on the lock screen would go
+    /// unnoticed. They are armed again once with this build's configuration (same id, same time): only in the
+    /// foreground, where a failed schedule is noticed and retried at the next sync, and only for rings more than
+    /// `migrationLead` ahead. Closer ones ring as they are. Rings the diff just cancelled or scheduled already have
+    /// the new configuration. Done once nothing was left out and nothing failed; else again at the next
+    /// foreground sync. Returns the rings that were cancelled but couldn't be armed again.
+    private func migrateConfiguration(_ scheduled: [AlarmRing], diff: AlarmRingDiff, wanted: [UUID: AlarmRing],
+                                      now: Date) async -> Set<String> {
+        guard state.configVersion != Self.configVersion,
+              UIApplication.shared.applicationState == .active else { return [] }
+        let manager = AlarmManager.shared
+        let touched = Set((diff.cancel + diff.schedule).map(\.uuid)).union(rearmedIDs)
+        let old = scheduled.filter { !touched.contains($0.uuid) }
+        let due = old.filter { $0.at > now.addingTimeInterval(Self.migrationLead) }
+        var rearmed = 0
+        var problems = 0
+        var lost = Set<String>()
+        for ring in due {
+            let target = wanted[ring.uuid] ?? ring
+            do {
+                try manager.cancel(id: ring.uuid)
+            } catch {
+                // Still armed the old way: it rings, only without the stop intent.
+                problems += 1
+                AppLog.warning("Alarm \(ring.id) not re-armed: \(error.localizedDescription)", category: "alarms")
+                continue
+            }
+            do {
+                _ = try await manager.schedule(id: ring.uuid, configuration: configuration(for: target))
+                rearmedIDs.insert(ring.uuid)
+                rearmed += 1
+            } catch {
+                problems += 1
+                lost.insert(ring.id)
+                AppLog.error("Alarm \(ring.id) not scheduled again: \(error.localizedDescription)", category: "alarms")
+            }
+        }
+        let skipped = old.count - due.count
+        if skipped == 0, problems == 0 { state.configVersion = Self.configVersion }
+        AppLog.info("iPhone alarms with the stop intent: \(rearmed) armed again, \(skipped) left as they are "
+                    + "(ringing within 30 min), \(problems) failed", category: "alarms")
+        return lost
     }
 
     /// Stops (ringing) or cancels (waiting) the given rings and keeps them from coming back.
@@ -392,7 +495,10 @@ final class AlarmService {
 
     // MARK: AlarmKit updates
 
-    /// Notices a ring that was ringing and is gone: the person pressed Stop.
+    /// Notices a ring that was ringing and is gone. For a ring without the stop intent that is the only way to
+    /// hear of the person pressing Stop. A ring with it (`hasStopIntent`) reports a real Stop through the intent,
+    /// so its end here is ignored: an alarm that ends on its own or is dismissed otherwise must not record a
+    /// wake-up for someone who slept through it.
     private func process(_ alarms: [Alarm]) {
         let alerting = Set(alarms.filter { $0.state == .alerting }.map(\.id))
         let present = Set(alarms.map(\.id))
@@ -402,6 +508,10 @@ final class AlarmService {
             if cancelledByService.remove(id) != nil { continue }
             guard let ring = state.scheduled.first(where: { $0.uuid == id }),
                   let day = Self.wakeDay(ofRing: ring.id) else { continue }
+            if hasStopIntent(id) {
+                AppLog.info("iPhone alarm ended (\(day)); a stop comes through its stop intent", category: "alarms")
+                continue
+            }
             AppLog.info("iPhone alarm stopped (\(day))", category: "alarms")
             onAlarmStopped?(day)
         }
@@ -409,6 +519,15 @@ final class AlarmService {
         phoneRings = state.scheduled
             .filter { present.contains($0.uuid) && $0.at > now }
             .sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+    }
+
+    /// The ring was armed with `SerenaAlarmStopIntent` and the stop intent records the sign: on the iPhone with the
+    /// wake-up detection running (`WakeService.current`), once every ring was moved to `configVersion`, or for a
+    /// ring armed in this run. The iPad records no wake signs, and without a running service (an in-memory store)
+    /// the intent's sign reaches nobody, so their stops still come from here.
+    private func hasStopIntent(_ id: UUID) -> Bool {
+        guard UIDevice.current.userInterfaceIdiom == .phone, WakeService.current != nil else { return false }
+        return state.configVersion == Self.configVersion || rearmedIDs.contains(id)
     }
 
     private func applyAuthorization(_ authorization: AlarmManager.AuthorizationState) {
@@ -518,6 +637,7 @@ final class AlarmService {
         state.excluded = state.excluded.filter { $0.value >= yesterday }
         state.snoozes = state.snoozes.filter { $0.key >= yesterday }
         state.fallbackDays = state.fallbackDays.filter { $0 >= yesterday }
+        state.stoppedAt = state.stoppedAt.filter { $0.key >= yesterday }
         state.scheduled = state.scheduled.filter { $0.at > now.addingTimeInterval(-36 * 3600) }
         if let day = state.watchProblemDay, day < yesterday {
             state.watchProblem = nil
@@ -533,15 +653,55 @@ final class AlarmService {
         state.scheduled = recent + active
     }
 
+    /// Only once the saved state was read: never empty state over a real one.
     private func saveState() {
-        guard isEnabled, let data = try? JSONEncoder().encode(state) else { return }
+        guard isEnabled, stateLoaded, let data = try? JSONEncoder().encode(state) else { return }
         UserDefaults.standard.set(data, forKey: Self.stateKey)
     }
 
-    private static func loadState() -> AlarmServiceState {
-        guard let data = UserDefaults.standard.data(forKey: stateKey),
-              let state = try? JSONDecoder().decode(AlarmServiceState.self, from: data) else { return AlarmServiceState() }
-        return state
+    /// Reads the saved state once protected data can be read, and tells whether the service may sync and save.
+    /// Before the first unlock after a restart UserDefaults read empty, so an empty state then would be a wrong
+    /// one: wait. A state that is there but can't be read is never overwritten either; it is read again at every
+    /// try. Each field decodes on its own, so that only happens to data that isn't a JSON object at all.
+    private func ensureState() -> Bool {
+        guard isEnabled else { return false }
+        if stateLoaded { return true }
+        guard ProtectedData.isAvailable() else {
+            logRefusal("Alarm state not read: protected data isn't available yet (before the first unlock)")
+            return false
+        }
+        switch Self.loadState() {
+        case .missing:
+            state = AlarmServiceState()
+        case .loaded(let saved):
+            state = saved
+        case .unreadable:
+            logRefusal("Alarm state can't be read: nothing is synced or saved")
+            return false
+        }
+        stateLoaded = true
+        watchProblem = state.watchProblem
+        let now = Date()
+        phoneRings = state.scheduled.filter { $0.at > now }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        return true
+    }
+
+    private func logRefusal(_ message: String) {
+        guard !refusalLogged else { return }
+        refusalLogged = true
+        AppLog.warning(message, category: "alarms")
+    }
+
+    private enum LoadedState {
+        case missing
+        case loaded(AlarmServiceState)
+        case unreadable
+    }
+
+    private static func loadState() -> LoadedState {
+        guard let data = UserDefaults.standard.data(forKey: stateKey) else { return .missing }
+        guard let state = try? JSONDecoder().decode(AlarmServiceState.self, from: data) else { return .unreadable }
+        return .loaded(state)
     }
 
     /// The safety ring for a morning the watch couldn't arm (only when the plan has no iPhone ring).
@@ -573,4 +733,37 @@ private struct AlarmServiceState: Codable {
     var reminderSignature: [String] = []
     var watchProblem: String?
     var watchProblemDay: String?
+    /// The `AlarmService.configVersion` the armed rings were moved to; nil: armed by an older build. Optional, and
+    /// every field decodes on its own: a state saved by an older build always reads.
+    var configVersion: Int?
+    /// When the watch alarm was stopped, per wake day: a snooze from before it (delivered late) is ignored.
+    var stoppedAt: [String: Date] = [:]
+
+    enum CodingKeys: String, CodingKey {
+        case scheduled, excluded, snoozes, fallbackDays, reminderIDs, reminderSignature, watchProblem, watchProblemDay
+        case configVersion, stoppedAt
+    }
+}
+
+extension AlarmServiceState {
+    /// Lenient: a field that is missing or can't be read keeps its default, so no field of a newer or older build
+    /// throws the whole state away (that would cancel the alarms as orphans). Only data that isn't a JSON object
+    /// fails.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func field<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback
+        }
+        self.init()
+        scheduled = field(.scheduled, [])
+        excluded = field(.excluded, [:])
+        snoozes = field(.snoozes, [:])
+        fallbackDays = field(.fallbackDays, [])
+        reminderIDs = field(.reminderIDs, [])
+        reminderSignature = field(.reminderSignature, [])
+        watchProblem = field(.watchProblem, nil as String?)
+        watchProblemDay = field(.watchProblemDay, nil as String?)
+        configVersion = field(.configVersion, nil as Int?)
+        stoppedAt = field(.stoppedAt, [:])
+    }
 }

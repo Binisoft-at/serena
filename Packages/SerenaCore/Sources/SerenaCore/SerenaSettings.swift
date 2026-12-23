@@ -106,6 +106,10 @@ public struct SerenaSettings: Codable, Equatable, Sendable {
     /// Bedtime counts as "on time" up to this many minutes after the target.
     public var bedtimeGraceMinutes: Int = 0
     public var morningCheckIn: Bool = true
+    /// "Mitteilung zur Nacht" – Serena's own message about the night shortly after waking (iPhone only), sent
+    /// only when Hera doesn't send its morning message. On by default; a preference, so it syncs like
+    /// `heraDeliver` – the message and its record never leave the iPhone.
+    public var nightMessage: Bool = true
 
     // Habits
     /// Built-in habits that are on (`HabitCatalog`). Custom routines are records of their own.
@@ -152,8 +156,8 @@ public struct SerenaSettings: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case sleepGoalMinutes, schedule, overrides, alarmDevices, smartWake, smartWindowMinutes, smartMinimumSleepMinutes,
              phoneBackupDelayMinutes, snoozeMinutes, gentleRampSeconds, alarmSound, windDownReminder, windDownMinutes,
-             bedtimeGraceMinutes, morningCheckIn, enabledHabits, workdays, sourcePriority, ignoredSources, birthYear,
-             recordSnoring, keepClips, clipKeepDays, thaliaDeliver, heraDeliver, buddyPresence, modifiedAt
+             bedtimeGraceMinutes, morningCheckIn, nightMessage, enabledHabits, workdays, sourcePriority, ignoredSources,
+             birthYear, recordSnoring, keepClips, clipKeepDays, thaliaDeliver, heraDeliver, buddyPresence, modifiedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -177,6 +181,7 @@ public struct SerenaSettings: Codable, Equatable, Sendable {
         windDownMinutes = v(.windDownMinutes, d.windDownMinutes)
         bedtimeGraceMinutes = v(.bedtimeGraceMinutes, d.bedtimeGraceMinutes)
         morningCheckIn = v(.morningCheckIn, d.morningCheckIn)
+        nightMessage = v(.nightMessage, d.nightMessage)
         enabledHabits = v(.enabledHabits, d.enabledHabits)
         workdays = v(.workdays, d.workdays)
         sourcePriority = v(.sourcePriority, d.sourcePriority)

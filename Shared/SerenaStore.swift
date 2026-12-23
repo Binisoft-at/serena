@@ -123,12 +123,48 @@ struct SerenaStore {
     }
 
     /// "Ich bin wach" (I'm up) or the alarm was stopped: ends the open night. Returns nil when no night is open.
+    ///
+    /// `now` may lie in the past: a watch stop or tap that arrives late (by `transferUserInfo`, or from the stop
+    /// intent's inbox). It never ends a piece of the night that started after it – the watch's "Ins Bett" again
+    /// at 07:10 may have come in through iCloud before its "Ich bin wach" at 06:50 – and returns nil then: the
+    /// later state stays. The save is stamped with the save time, so iCloud keeps the close over the open copy.
     @discardableResult
     func wakeUp(at now: Date = Date(), origin: NightOrigin? = nil) -> Night? {
         guard let record = openNight(now: now) else { return nil }
-        record.apply(NightFlow.wakeUp(record.log, at: now, origin: origin, clock: clock), now: now)
+        let log = record.log
+        if let last = log.parts.last, now <= last.start { return nil }
+        record.apply(NightFlow.wakeUp(log, at: now, origin: origin, clock: clock), now: max(now, Date()))
         save("Woke up")
         return record
+    }
+
+    /// Ends the open record `id` at `time`: a night of the morning's wake day that is still open since before the
+    /// wake-up, such as the watch's "Ins Bett" that arrived through iCloud after the alarm was stopped
+    /// (`WakeService`, iPhone). Origin `.alarm` after an alarm stop, nil keeps the record's origin (as "Ich bin
+    /// wach"). Stamped with the save time, not the wake-up, so iCloud keeps the close over the older open copy.
+    /// False when the record is gone, in the trash or has ended already – then nothing is saved.
+    @discardableResult
+    func closeNight(id: UUID, at time: Date, origin: NightOrigin?) -> Bool {
+        guard let record = night(id: id), record.deletedAt == nil, record.wokeAt == nil else { return false }
+        record.apply(NightFlow.wakeUp(record.log, at: time, origin: origin, clock: clock), now: Date())
+        return save("Night closed at the wake-up")
+    }
+
+    /// Undo for a night Serena ended by herself (opened in the morning, `AppModel`): the night's times and origin
+    /// go back to `previous`, the record as it was before the close. Rating, energy, tags and note stay as they are
+    /// now, so a check-in saved in between isn't lost. Only while the record still ends at `closedAt`: a later edit
+    /// or another device's close wins. False when nothing was undone.
+    @discardableResult
+    func undoWakeUp(_ record: Night, to previous: NightLog, closedAt: Date) -> Bool {
+        guard record.deletedAt == nil, record.uuid == previous.id, record.wokeAt == closedAt else { return false }
+        let current = record.log
+        var reopened = previous
+        reopened.quality = current.quality
+        reopened.energy = current.energy
+        reopened.tags = current.tags
+        reopened.note = current.note
+        record.apply(reopened, now: Date())
+        return save("Wake-up undone")
     }
 
     /// Undo for "Ins Bett" tapped by mistake.

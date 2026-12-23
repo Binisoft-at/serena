@@ -250,7 +250,7 @@ public enum AIPrompts {
         "alarm_devices – watch, phone, watch_with_phone_backup or both",
         "wind_down_reminder – yes/no; wind_down_min – reminder this many minutes before bedtime (30–60)",
         "habits – the built-in habits that are on, ids separated by |",
-        "also: snooze_min, backup_delay_min, bedtime_grace_min, smart_min_sleep_min, morning_check_in (yes/no), workdays (mon|tue|…)",
+        "also: snooze_min, backup_delay_min, bedtime_grace_min, smart_min_sleep_min, morning_check_in (yes/no), night_message (yes/no), workdays (mon|tue|…)",
     ]
 
     /// The example of the program prompt as CSV (the tests import it, so it always matches the importer).

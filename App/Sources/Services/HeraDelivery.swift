@@ -12,6 +12,13 @@ import SerenaCore
 // tonight's need. SerenaCore builds the file (`HeraFeed`) and writes or removes it (`HeraWriter`); this class
 // only runs the passes, sets the file protection and the backup exclusion and tells Hera.
 //
+// On the iPhone a second file sits next to it, `<group>/Serena/hera/wake.json`: when Serena saw the person up
+// this morning and what told her (an alarm stop, "Ich bin wach", the check-in, Serena opened), plus the next
+// alarm. Only times of signs and the alarm plan, never a Health value. The WakeService builds it
+// (`WakeRules.file`), `HeraWakeWriter` writes it. Both files go through the same pass, behind the same gate,
+// into the same protected, backup-excluded folder, and are removed together: two writers in one folder could
+// race, and `hera/` is deleted only once it is empty.
+//
 // The values come partly from Apple Health, so the file stays on this device: never iCloud, CloudKit,
 // key-value storage or iCloud Drive, the folder is excluded from backup, the file is protected until the
 // first unlock. Deliberately outside `Serena/exchange/`: Thalia never sees it. Never on the watch (this
@@ -24,8 +31,9 @@ import SerenaCore
 ///
 /// Triggers: every recompute of the analysis (`.serenaAnalysisChanged` – Health, diary, settings, the day
 /// change, the CloudKit import), every settings change, the app coming to the foreground (all after 2 s of
-/// quiet), and 5 s after launch. A HealthKit background launch skips the launch delay and keeps a background
-/// task until the pass is done.
+/// quiet), and 5 s after launch. A wake-up sign or clear (`.serenaWakeChanged`) passes without the quiet time:
+/// Hera plans its morning message from wake.json. A background launch (HealthKit, the alarm's stop intent, a
+/// watch message) skips the launch delay and keeps a background task until the pass is done.
 ///
 /// The switch "An Hera liefern" (`SerenaSettings.heraDeliver`) syncs to every device; on by default. Off:
 /// the next pass deletes the file (and the empty `hera/` folder) and posts the notification; after that
@@ -68,6 +76,9 @@ final class HeraDelivery {
 
     @ObservationIgnored private let analysis: AnalysisStore
     @ObservationIgnored private let settings: SettingsStore
+    /// The wake-up detection (iPhone): wake.json comes from it. Nil, or one that writes none (iPad, demo): the
+    /// pass removes wake.json.
+    @ObservationIgnored private let wake: WakeService?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var pending: Task<Void, Never>?
@@ -81,12 +92,14 @@ final class HeraDelivery {
     @ObservationIgnored private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
     /// `isEnabled` false (demo, tour, previews): nothing is read from or written to the device.
-    init(analysis: AnalysisStore, settings: SettingsStore, container: ModelContainer, isEnabled: Bool) {
+    init(analysis: AnalysisStore, settings: SettingsStore, container: ModelContainer, wake: WakeService? = nil,
+         isEnabled: Bool) {
         let defaults = UserDefaults.standard
         let real = !settings.isEphemeral && !analysis.isDemo && !ThaliaDelivery.isPreviewOrTest
         let writes = isEnabled && real && !container.configurations.contains { $0.isStoredInMemoryOnly }
         self.analysis = analysis
         self.settings = settings
+        self.wake = wake
         self.defaults = defaults
         canWrite = writes
         mayRemove = real
@@ -115,6 +128,12 @@ final class HeraDelivery {
     /// usual quiet time). Call once – also from a background launch, which may never show a window.
     func start() {
         guard canWrite || mayRemove, !started else { return }
+        // Before the first unlock after a restart (an alarm stopped on the lock screen can launch Serena then) the
+        // settings read as defaults and the folder can't be written: no pass in such a launch, the next one starts.
+        guard ProtectedData.isAvailable() else {
+            AppLog.notice("Hera: protected data can't be read yet, not started", category: "hera")
+            return
+        }
         started = true
         let center = NotificationCenter.default
         let names: [Notification.Name] = [.serenaAnalysisChanged, .serenaSettingsChanged,
@@ -124,6 +143,9 @@ final class HeraDelivery {
                 MainActor.assumeIsolated { self?.passSoon() }
             })
         }
+        observers.append(center.addObserver(forName: .serenaWakeChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.passSoon(after: .zero) }
+        })
         // Once the run loop is up: `start` may run before `UIApplication` exists (from the app's init).
         pending = Task { @MainActor [weak self] in
             guard !Task.isCancelled else { return }
@@ -175,12 +197,14 @@ final class HeraDelivery {
         let nights = current.map { Array($0.nights.values) } ?? []
         let tonight = current?.tonight
         let appVersion = AppVersion.main.marketing
+        // wake.json: the iPhone's only (the contract with Hera); nil removes it.
+        let wakeFile = deliver && UIDevice.current.userInterfaceIdiom == .phone ? wake?.heraFile(now: now) : nil
         Task.detached(priority: .utility) { [weak self] in
             let file = deliver
                 ? HeraFeed.file(nights: nights, tonight: tonight, today: clock.day(now), now: now, clock: clock,
                                 appVersion: appVersion)
                 : nil
-            let result = HeraDelivery.write(file)
+            let result = HeraDelivery.write(file, wake: wakeFile)
             await self?.finish(result, deliver: deliver, now: now)
         }
     }
@@ -245,61 +269,103 @@ final class HeraDelivery {
     // MARK: File work (off the main thread)
 
     enum WriteResult: Equatable, Sendable {
-        /// `written`: the file changed (or the daily heartbeat). `removed`: switched off, the file is deleted.
+        /// `written`: a file changed (or the daily heartbeat). `removed`: switched off, the files are deleted.
         /// `unchanged`: nothing to do (same content today; off and no file). `noHera`: on, but Hera isn't set
-        /// up on this device – nothing written, an earlier file removed.
+        /// up on this device – nothing written, earlier files removed.
         case written, removed, unchanged, noFolder, noHera, failed
     }
 
-    /// One pass's file work. `file` nil: delivering is off – the file and the empty `hera/` folder go. On
-    /// while Hera isn't set up on this device (no `<group>/Hera/`): nothing is written, and an earlier file
-    /// (from a build without the gate, or a Hera set up before) goes the same way.
-    nonisolated static func write(_ file: HeraSleepFile?) -> WriteResult {
+    /// One pass's file work, for both files. `file` nil: delivering is off – both files and the empty `hera/`
+    /// folder go. On while Hera isn't set up on this device (no `<group>/Hera/`): nothing is written, and earlier
+    /// files (from a build without the gate, or a Hera set up before) go the same way. `wake` nil while on (an
+    /// iPad, a launch without the wake-up detection): wake.json goes, sleep.json is written. The Darwin
+    /// notification is posted once per pass, whatever changed.
+    nonisolated static func write(_ file: HeraSleepFile?, wake: HeraWakeFile? = nil) -> WriteResult {
         guard let groupFolder = groupFolder() else { return .noFolder }
         let appFolder = HeraSleep.appFolder(groupFolder: groupFolder)
-        do {
-            guard let file else {
-                guard try HeraWriter.remove(appFolder: appFolder) else { return .unchanged }
+        guard let file else {
+            // wake.json first: `HeraWriter.remove` then finds `hera/` empty and deletes it.
+            do {
+                let wakeRemoved = try HeraWakeWriter.remove(appFolder: appFolder)
+                let sleepRemoved = try HeraWriter.remove(appFolder: appFolder)
+                guard wakeRemoved || sleepRemoved else { return .unchanged }
                 postChanged()
-                AppLog.info("Hera: file removed (switched off)", category: "hera")
+                AppLog.info("Hera: files removed (switched off)", category: "hera")
                 return .removed
-            }
-            // The gate agreed with Hera: only while `<group>/Hera/` exists (Hera creates it at its first start).
-            // Always `.noHera` here, also when an earlier file can't be removed: the status says why nothing
-            // is written, and a `.failed` with the switch on means Hera is set up.
-            guard HeraSleep.isHeraSetUp(groupFolder: groupFolder) else {
-                do {
-                    if try HeraWriter.remove(appFolder: appFolder) {
-                        postChanged()
-                        AppLog.info("Hera: file removed (Hera isn't set up on this device)", category: "hera")
-                    }
-                } catch {
-                    AppLog.warning("Hera: earlier file not removed: \(ThaliaDelivery.logText(error))", category: "hera")
-                }
-                return .noHera
-            }
-            // The folder first, excluded from backup before any value lands in it. The flag sits on the
-            // folder: the atomic write replaces the file itself each time. Without a confirmed exclusion
-            // nothing is written, and a file already there goes: never a backup of Health-derived values.
-            let folder = HeraSleep.folder(appFolder: appFolder)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            guard excludeFromBackup(folder) else {
-                AppLog.warning("Hera: the folder isn't excluded from backup, nothing is written", category: "hera")
-                if (try? HeraWriter.remove(appFolder: appFolder)) == true { postChanged() }
+            } catch {
+                AppLog.warning("Hera: files not removed: \(ThaliaDelivery.logText(error))", category: "hera")
                 return .failed
             }
-            guard try HeraWriter.write(file, appFolder: appFolder, options: writeOptions) else { return .unchanged }
-            postChanged()
-            #if DEBUG
-            verify(file, appFolder: appFolder)
-            #endif
-            AppLog.debug("Hera: file written (\(file.nights.count) nights)", category: "hera")
-            return .written
+        }
+        // The gate agreed with Hera: only while `<group>/Hera/` exists (Hera creates it at its first start).
+        // Always `.noHera` here, also when an earlier file can't be removed: the status says why nothing is
+        // written, and a `.failed` with the switch on means Hera is set up.
+        guard HeraSleep.isHeraSetUp(groupFolder: groupFolder) else {
+            do {
+                let wakeRemoved = try HeraWakeWriter.remove(appFolder: appFolder)
+                let sleepRemoved = try HeraWriter.remove(appFolder: appFolder)
+                if wakeRemoved || sleepRemoved {
+                    postChanged()
+                    AppLog.info("Hera: files removed (Hera isn't set up on this device)", category: "hera")
+                }
+            } catch {
+                AppLog.warning("Hera: earlier files not removed: \(ThaliaDelivery.logText(error))", category: "hera")
+            }
+            return .noHera
+        }
+        // The folder first, excluded from backup before any value lands in it. The flag sits on the folder:
+        // the atomic write replaces the files themselves each time. Without a confirmed exclusion nothing is
+        // written, and files already there go: never a backup of Health-derived values.
+        let folder = HeraSleep.folder(appFolder: appFolder)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
-            let what = file == nil ? "removed" : "written"
-            AppLog.warning("Hera: file not \(what): \(ThaliaDelivery.logText(error))", category: "hera")
+            AppLog.warning("Hera: folder not created: \(ThaliaDelivery.logText(error))", category: "hera")
             return .failed
         }
+        guard excludeFromBackup(folder) else {
+            AppLog.warning("Hera: the folder isn't excluded from backup, nothing is written", category: "hera")
+            let wakeRemoved = (try? HeraWakeWriter.remove(appFolder: appFolder)) == true
+            let sleepRemoved = (try? HeraWriter.remove(appFolder: appFolder)) == true
+            if wakeRemoved || sleepRemoved { postChanged() }
+            return .failed
+        }
+        // Each file on its own: a problem with one never keeps the other back.
+        var changed = false
+        var failed = false
+        do {
+            if try HeraWriter.write(file, appFolder: appFolder, options: writeOptions) {
+                changed = true
+                #if DEBUG
+                verify(file, appFolder: appFolder)
+                #endif
+                AppLog.debug("Hera: sleep.json written (\(file.nights.count) nights)", category: "hera")
+            }
+        } catch {
+            failed = true
+            AppLog.warning("Hera: sleep.json not written: \(ThaliaDelivery.logText(error))", category: "hera")
+        }
+        do {
+            if let wake {
+                if try HeraWakeWriter.write(wake, appFolder: appFolder, options: writeOptions) {
+                    changed = true
+                    #if DEBUG
+                    verify(wake, appFolder: appFolder)
+                    #endif
+                    AppLog.debug("Hera: wake.json written", category: "hera")
+                }
+            } else if try HeraWakeWriter.remove(appFolder: appFolder) {
+                changed = true
+                AppLog.info("Hera: wake.json removed (no wake-up detection on this device)", category: "hera")
+            }
+        } catch {
+            failed = true
+            AppLog.warning("Hera: wake.json not \(wake == nil ? "removed" : "written"): \(ThaliaDelivery.logText(error))",
+                           category: "hera")
+        }
+        if changed { postChanged() }
+        if failed { return .failed }
+        return changed ? .written : .unchanged
     }
 
     /// The App Group's container (`SharedAppGroup` from Info.plist = `group.at.binisoft.shared`): Serena's
@@ -340,6 +406,17 @@ final class HeraDelivery {
     }
 
     #if DEBUG
+    /// Development builds read wake.json back as Hera would and log any difference.
+    nonisolated static func verify(_ file: HeraWakeFile, appFolder: URL) {
+        guard let data = try? Data(contentsOf: HeraWakeWriter.fileURL(appFolder: appFolder)) else {
+            AppLog.warning("Hera: wake.json can't be read back", category: "hera")
+            return
+        }
+        if HeraWakeWriter.read(data) != file {
+            AppLog.warning("Hera: wake.json reads back differently", category: "hera")
+        }
+    }
+
     /// Development builds read the file back as Hera would and log any difference.
     nonisolated static func verify(_ file: HeraSleepFile, appFolder: URL) {
         guard let data = try? Data(contentsOf: HeraWriter.fileURL(appFolder: appFolder)) else {

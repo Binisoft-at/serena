@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 import BinisoftKit
 import SerenaCore
 
@@ -83,6 +84,11 @@ struct TourRequest: Identifiable {
 
 /// App-wide state and services. The tour's practice page gets its own instance on its own in-memory store
 /// (`isSandbox`): no Health, no alarms, no Thalia, no Hera, nothing touches real data.
+///
+/// A launch before the first unlock after a restart (`isLockedLaunch`: the alarm's stop intent can launch Serena
+/// then) is treated the same way: nothing protected can be read yet, so the store, the settings and every service
+/// stay closed. The stop intent leaves its sign in `WakeInbox`. Once the iPhone has been unlocked, `onUnlocked`
+/// lets `SerenaApp`'s model holder open a fresh model – with or without a window.
 @MainActor
 @Observable
 final class AppModel {
@@ -92,6 +98,8 @@ final class AppModel {
     let toasts: ToastCenter
     let launch: LaunchOptions
     let isSandbox: Bool
+    /// Launched before the first unlock after a restart: Serena's data can't be read yet, so nothing starts.
+    let isLockedLaunch: Bool
     let settings: SettingsStore
     let analysis: AnalysisStore
     let alarms: AlarmService
@@ -100,6 +108,10 @@ final class AppModel {
     let thalia: ThaliaDelivery
     /// The device-only sleep file for Hera (App Group, never iCloud).
     let hera: HeraDelivery
+    /// The morning's wake-up (iPhone): wake.json for Hera and Serena's own night message follow it.
+    let wake: WakeService
+    /// Serena's own message about the night (iPhone, only when Hera doesn't send one).
+    let nightMessenger: NightMessenger
     let watch: WatchLink
 
     var tab: AppTab = .tonight
@@ -124,13 +136,40 @@ final class AppModel {
     @ObservationIgnored private var pendingSheet: AppSheet?
     /// The first window is up (`startServices` ran): sheets can be shown.
     @ObservationIgnored private var isWindowUp = false
+    /// The services that need no window run (`startWindowFreeServices`).
+    @ObservationIgnored private var servicesStarted = false
+    /// The window's observers (`startServices`) are in place.
+    @ObservationIgnored private var windowObserversAdded = false
+    /// A night message tapped before the window was up: its night opens once it is (`openNightDetail`).
+    @ObservationIgnored private var pendingNightDetail: String?
+    /// A launch before the first unlock: called once Serena's data can be read. `SerenaApp`'s model holder then
+    /// replaces this model with one on the real data, outside any view, so also in a launch without a window.
+    @ObservationIgnored var onUnlocked: (() -> Void)?
+    /// What a launch before the first unlock listens to until then (`watchForUnlock`).
+    @ObservationIgnored private var unlockObservers: [NSObjectProtocol] = []
+    /// `onUnlocked` was called.
+    @ObservationIgnored private var unlockHandled = false
 
-    init(container: ModelContainer, mode: StorageMode, launch: LaunchOptions = .current, isSandbox: Bool = false) {
+    /// The wake day the morning check-in was last offered for (device-only): it is offered once per morning, also
+    /// when the alarm was stopped while Serena wasn't in front.
+    static let checkInOfferedKey = "serena.checkIn.offeredDay"
+    /// How long the undo toast of a night Serena ended by herself stays (`ToastCenter`, 4.5 s with Undo), plus a
+    /// moment: the check-in sheet would cover it, so it waits that long.
+    nonisolated static let undoWindow: Duration = .seconds(5)
+
+    /// - Parameter isLockedLaunch: Serena was launched before the first unlock after a restart (`SerenaApp`
+    ///   checks `ProtectedData`). The store is an in-memory one then; settings stay in memory and nothing starts.
+    init(container: ModelContainer, mode: StorageMode, launch: LaunchOptions = .current, isSandbox: Bool = false,
+         isLockedLaunch: Bool = false) {
         self.container = container
         self.mode = mode
         self.launch = launch
         self.isSandbox = isSandbox
-        let ephemeral = isSandbox || launch.isDemo
+        self.isLockedLaunch = isLockedLaunch
+        // Before the first unlock UserDefaults and iCloud key-value storage read empty: the shared settings would
+        // keep those defaults for the whole run, and a save would write them over the real ones.
+        let ephemeral = isSandbox || launch.isDemo || isLockedLaunch
+        let real = !ephemeral && mode.allowsThalia
         // `-DemoScreen tonight-empty`: Heute without any night. Before the analysis reads the store.
         if !isSandbox, launch.isDemo, mode == .demo, launch.screen == "tonight-empty" {
             AppModel.clearDemoNights(container.mainContext)
@@ -143,17 +182,28 @@ final class AppModel {
         alarms = AlarmService(settings: settings, isEnabled: !ephemeral)
         recorder = NightRecorder(context: container.mainContext, settings: settings, isEnabled: !ephemeral)
         player = SoundPlayer()
-        thalia = ThaliaDelivery(container: container, settings: settings, isEnabled: !ephemeral && mode.allowsThalia)
-        hera = HeraDelivery(analysis: analysis, settings: settings, container: container,
-                            isEnabled: !ephemeral && mode.allowsThalia)
+        thalia = ThaliaDelivery(container: container, settings: settings, isEnabled: real)
+        let wakeService = WakeService(settings: settings, analysis: analysis, container: container, alarms: alarms,
+                                      isEnabled: real)
+        wake = wakeService
+        hera = HeraDelivery(analysis: analysis, settings: settings, container: container, wake: wakeService,
+                            isEnabled: real)
+        nightMessenger = NightMessenger(analysis: analysis, settings: settings, container: container, isEnabled: real,
+                                        wake: { [weak wakeService] in wakeService?.state })
         watch = WatchLink.shared
         guard !isSandbox else { return }
+        guard !isLockedLaunch else {
+            AppLog.notice("Launched before the first unlock: no service starts", category: "launch")
+            watchForUnlock()
+            return
+        }
         applyLaunchOptions()
-        if !launch.isDemo { store.purgeExpired() }
-        // Health observers right away: a background launch by HealthKit may never show a window. Hera's file
-        // follows the analysis, so it starts with it.
-        analysis.start()
-        hera.start()
+        // Cheap init: `SerenaApp.init` runs before the alarm's stop intent can stop the alert. Everything that
+        // needs no window starts on the next main-actor turn – also in a background launch (HealthKit, the stop
+        // intent, a watch message) that may never show one.
+        Task { @MainActor [weak self] in
+            self?.startWindowFreeServices()
+        }
     }
 
     /// Now, or the demo's pretend time (`demoNow`). Heute, the night button and „Ins Bett“ use it.
@@ -164,40 +214,136 @@ final class AppModel {
     /// Where menu commands act: the practice page during the tour, otherwise this model.
     var commandTarget: AppModel { tourModel ?? self }
 
-    /// Starts the services once the first window is up.
-    func startServices() {
-        guard !isSandbox else { return }
-        isWindowUp = true
+    /// Starts everything that needs no window, once: Health observers (a background launch by HealthKit may never
+    /// show a window), Hera's files, the night message, the wake-up detection (which drains the stop intent's
+    /// inbox), the watch link (a watch message can launch Serena in the background), the alarms and Thalia.
+    /// The callbacks are set before each service starts, so its first sign or event finds them.
+    private func startWindowFreeServices() {
+        guard !isSandbox, !isLockedLaunch, !servicesStarted else { return }
+        servicesStarted = true
+        if !launch.isDemo { store.purgeExpired() }
         analysis.start()
-        presentLaunchSheet()
+        // Hera's file follows the analysis, so it starts with it.
+        hera.start()
         guard !launch.isDemo else { return }
-        watch.activate()
-        alarms.start(analysis: analysis, watch: watch)
-        alarms.onAlarmStopped = { [weak self] _ in
-            self?.wokeByAlarm(at: Date())
+        nightMessenger.start()
+        wake.onAccepted = { [weak self] sign in
+            // One Health read, so the night, the score and what follows them catch up.
+            self?.analysis.refreshForWake(at: sign.at)
         }
-        thalia.start()
+        wake.onAlarmStop = { [weak self] sign in
+            self?.wokeByAlarm(at: sign.at, wakeDay: sign.wakeDay, kind: sign.kind)
+        }
+        wake.onOpened = { [weak self] sign, mayCloseDiary in
+            self?.wokeByOpening(sign, mayCloseDiary: mayCloseDiary)
+        }
+        wake.onInteracted = { [weak self] at in
+            self?.nightSeen(at: at)
+        }
+        wake.closeNight = { [weak self] id, time, origin in
+            self?.store.closeNight(id: id, at: time, origin: origin) ?? false
+        }
+        wake.start()
+        // Events that came in before this are kept by the link and handed over now.
         watch.onEvent = { [weak self] event in
             self?.handle(event)
         }
+        watch.activate()
+        alarms.start(analysis: analysis, watch: watch)
+        alarms.onAlarmStopped = { [weak self] day in
+            self?.wokeByAlarm(at: Date(), wakeDay: day, kind: .alarmPhone)
+        }
+        thalia.start()
         publishBrief()
         NotificationCenter.default.addObserver(forName: .serenaAnalysisChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.publishBrief() }
         }
     }
 
+    /// The first window is up: what needs it (the launch sheet, a tapped night message, the morning opening and
+    /// the check-in offer) follows; the window-free services start here too if their task hasn't run yet.
+    func startServices() {
+        guard !isSandbox else { return }
+        guard !isLockedLaunch else {
+            reopenOnceUnlocked()
+            return
+        }
+        isWindowUp = true
+        startWindowFreeServices()
+        presentLaunchSheet()
+        presentPendingNightDetail()
+        guard !launch.isDemo, !windowObserversAdded else { return }
+        windowObserversAdded = true
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.becameActive() }
+        }
+        // The first activation may have passed before the window came up.
+        if UIApplication.shared.applicationState == .active { becameActive() }
+    }
+
+    /// A launch before the first unlock listens, from its init and without a window, for what may run the process
+    /// once the iPhone is unlocked: the first unlock itself, an activation, a later stop intent
+    /// (`.serenaCheckUnlocked`). Each checks `ProtectedData` again (`reopenOnceUnlocked`).
+    private func watchForUnlock() {
+        let names: [Notification.Name] = [UIApplication.protectedDataDidBecomeAvailableNotification,
+                                          UIApplication.didBecomeActiveNotification,
+                                          UIApplication.willEnterForegroundNotification,
+                                          .serenaCheckUnlocked]
+        for name in names {
+            unlockObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil,
+                                                                          queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reopenOnceUnlocked() }
+            })
+        }
+    }
+
+    /// A launch before the first unlock: once Serena's data can be read, `onUnlocked` opens a model on the real
+    /// store (its services start, the wake-up detection drains the stop intent's inbox). Until then nothing.
+    func reopenOnceUnlocked() {
+        guard isLockedLaunch, !unlockHandled, let onUnlocked, ProtectedData.isAvailable() else { return }
+        unlockHandled = true
+        for observer in unlockObservers { NotificationCenter.default.removeObserver(observer) }
+        unlockObservers = []
+        AppLog.info("Unlocked after a launch before the first unlock: opening Serena's data", category: "launch")
+        onUnlocked()
+    }
+
+    /// What a model opened after a launch before the first unlock takes over from that one (`SerenaApp`): a
+    /// notification tapped while it was still the app's.
+    func takeOver(from locked: AppModel) {
+        if let day = locked.pendingNightDetail, pendingNightDetail == nil { pendingNightDetail = day }
+        if let screen = locked.pendingLaunchScreen, pendingLaunchScreen == nil { pendingLaunchScreen = screen }
+    }
+
     /// Sends the brief to the watch (the widgets get it from `AnalysisStore`).
     func publishBrief() {
-        guard !isSandbox, !launch.isDemo else { return }
+        guard !isSandbox, !launch.isDemo, !isLockedLaunch else { return }
         watch.send(brief: analysis.brief, settings: settings.value)
     }
 
-    /// The watch alarm rang, was stopped or woke you early.
+    /// What the watch told the iPhone: its alarm rang, was stopped, snoozed or woke you early; "Ich bin wach", a
+    /// check-in or "Ins Bett" there. The alarm service goes first (it cancels the iPhone's backup rings).
     func handle(_ event: WatchEvent) {
         alarms.handle(event)
         switch event.kind {
         case .alarmStopped:
-            wokeByAlarm(at: event.at)
+            wokeByAlarm(at: event.at, wakeDay: event.wakeDay, kind: .alarmWatch)
+        case .alarmSnoozed:
+            wake.clear(wakeDay: event.wakeDay, at: event.at)
+        case .wentToBed:
+            // The watch's diary changed first and reaches this iPhone later through iCloud: the rule looks at this
+            // iPhone's diary as it is, before the continued night arrives.
+            wake.wentToBed(at: event.at)
+        case .wokeUp:
+            guard let sign = event.wakeSign else { break }
+            if sign.kind == .button, store.wakeUp(at: event.at) != nil {
+                // The watch ended its own copy of the night; this iPhone's copy ends at the same tap.
+                Task { await recorder.stop() }
+            }
+            // The watch sends "button" only when its tap ended a night, so it counts even when this iPhone's copy
+            // was already closed by iCloud.
+            wake.record(sign)
         case .smartWake:
             store.updateExtras(wakeDay: event.wakeDay) { extras in
                 extras.smartWakeAt = event.at
@@ -213,7 +359,11 @@ final class AppModel {
 
     /// "Ins Bett" (going to bed): starts the night, offers Night sounds, sets the alarm.
     func goingToBed() {
-        let night = store.goingToBed(at: now)
+        let time = now
+        // Before the store saves: back in bed soon after the wake-up clears it, and the rule needs the diary as it
+        // was (a 10:30 nap leaves the wake-up as it is).
+        wake.wentToBed(at: time)
+        let night = store.goingToBed(at: time)
         alarms.reschedule()
         if settings.value.recordSnoring, recorder.canRecord {
             Task { await recorder.start(wakeDay: night.wakeDay) }
@@ -225,24 +375,110 @@ final class AppModel {
         }
     }
 
-    /// The alarm was stopped (iPhone or watch): ends the open night, stops Night sounds, offers the check-in.
-    func wokeByAlarm(at time: Date) {
+    /// The alarm was stopped (iPhone or watch): the morning's wake-up sign, then the open night ends at the stop,
+    /// Night sounds stop and the check-in is offered. Safe to call twice for one stop (the stop intent and
+    /// AlarmKit's updates both report it): the sign is taken once, and a night that has ended stays as it is.
+    func wokeByAlarm(at time: Date, wakeDay: String?, kind: WakeSignalKind) {
+        wake.record(WakeSign(kind: kind, at: time, wakeDay: wakeDay))
         guard let night = store.wakeUp(at: time, origin: .alarm) else { return }
         Task { await recorder.stop() }
-        if settings.value.morningCheckIn, sheet == nil {
-            sheet = .checkIn(night.wakeDay)
-        }
+        offerCheckIn(night.wakeDay)
     }
 
-    /// "Ich bin wach" (I'm up): ends the night and opens the morning check-in.
+    /// "Ich bin wach" (I'm up): ends the night and opens the morning check-in. The tap is the morning's wake-up
+    /// sign only when it ended a night.
     func wakeUp() {
-        guard let night = store.wakeUp(at: now) else { return }
+        let time = now
+        guard let night = store.wakeUp(at: time) else { return }
+        wake.record(WakeSign(kind: .button, at: time, wakeDay: night.wakeDay))
         Task { await recorder.stop() }
         if settings.value.morningCheckIn {
+            markCheckInOffered(night.wakeDay)
             sheet = .checkIn(night.wakeDay)
         } else {
             toasts.show("Guten Morgen", symbol: "sun.max.fill")
         }
+    }
+
+    /// Serena opened in the morning counted as the wake-up (`WakeService`, at the first touch). On a morning
+    /// with an alarm, not before it rang: then the diary waits for the alarm's stop (`mayCloseDiary` false).
+    /// Otherwise the night still open ends at the opening moment, with an undo toast – else Heute would stay in
+    /// "Gute Nacht" for up to 18 hours.
+    private func wokeByOpening(_ sign: WakeSign, mayCloseDiary: Bool) {
+        guard mayCloseDiary, let open = store.openNight(now: sign.at) else { return }
+        let previous = open.log
+        guard let night = store.wakeUp(at: sign.at) else { return }
+        Task { await recorder.stop() }
+        let day = night.wakeDay
+        let time = SerenaFormat.clock(sign.at, clock: analysis.clock)
+        toasts.show("Guten Morgen – Nacht um \(time) beendet", symbol: "sun.max.fill") { [weak self] in
+            self?.undoOpenedWakeUp(night, previous: previous, wakeDay: day, closedAt: sign.at)
+        }
+        // The check-in sheet would cover the undo toast: it comes once the toast is gone, if the night stayed
+        // closed.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: AppModel.undoWindow)
+            guard let self, night.wokeAt == sign.at else { return }
+            self.offerCheckIn(day)
+        }
+    }
+
+    /// "Widerrufen" on that toast: the wake-up goes first (comparing the diary in between would end the night
+    /// again), then the night is open as before. A check-in sheet for that night closes.
+    private func undoOpenedWakeUp(_ record: Night, previous: NightLog, wakeDay: String, closedAt: Date) {
+        wake.clear(wakeDay: wakeDay, at: Date())
+        guard store.undoWakeUp(record, to: previous, closedAt: closedAt) else { return }
+        AppLog.info("Morning opening undone (\(wakeDay))", category: "wake")
+        if case .checkIn(let day)? = sheet, day == wakeDay { sheet = nil }
+    }
+
+    /// The person touched Serena in front: they see the night in the app, so Serena's message about it is
+    /// withdrawn (or no longer replaced).
+    private func nightSeen(at time: Date) {
+        nightMessenger.markSeen(day: NightMessagePlan.day(now: time, clock: analysis.clock), at: time)
+    }
+
+    /// Serena came to the front with the window up: the morning opening waits for the first touch (the window's
+    /// `TouchObserver`), and the check-in if one is due.
+    private func becameActive() {
+        guard isWindowUp, !isLockedLaunch else { return }
+        TouchObserver.install()
+        wake.appBecameActive(at: Date())
+        offerCheckInIfDue()
+    }
+
+    // MARK: The morning check-in
+
+    /// Offers the check-in for the night that just ended: at once when Serena is in front with the window up and no
+    /// other sheet is open, else at the next morning opening (`offerCheckInIfDue`). Never while the tour is open.
+    private func offerCheckIn(_ wakeDay: String) {
+        guard settings.value.morningCheckIn, isWindowUp, tour == nil, sheet == nil,
+              UIApplication.shared.applicationState == .active else { return }
+        markCheckInOffered(wakeDay)
+        sheet = .checkIn(wakeDay)
+    }
+
+    /// At a morning opening: the check-in for today's night when it ended this morning (an alarm stopped while
+    /// Serena wasn't in front, the watch, another device), it isn't rated yet and wasn't offered before. iPhone
+    /// only, like the wake-up detection: an iPad opened later would ask again for a check-in skipped on the phone.
+    private func offerCheckInIfDue() {
+        guard settings.value.morningCheckIn, isWindowUp, tour == nil, sheet == nil,
+              UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let clock = analysis.clock
+        let at = Date()
+        let day = clock.day(at)
+        guard let end = WakeRules.morningEnd(wakeDay: day, clock: clock), at < end,
+              UserDefaults.standard.string(forKey: Self.checkInOfferedKey) != day,
+              let night = store.diaryNight(wakeDay: day), let woke = night.wokeAt,
+              woke <= at, clock.day(woke) == day,
+              night.qualityValue == nil, night.energy == nil, night.tags.isEmpty else { return }
+        markCheckInOffered(day)
+        sheet = .checkIn(day)
+    }
+
+    private func markCheckInOffered(_ wakeDay: String) {
+        guard !isSandbox, !launch.isDemo else { return }
+        UserDefaults.standard.set(wakeDay, forKey: Self.checkInOfferedKey)
     }
 
     // MARK: Navigation
@@ -271,6 +507,31 @@ final class AppModel {
             return
         }
         present(.eveningRoutine)
+    }
+
+    /// A tap on Serena's message about the night (`NotificationRouter`): that night's detail, for its own wake day
+    /// (nil: the latest night). Like the evening routine it waits for the window when the tap launched the app.
+    func openNightDetail(_ wakeDay: String?) {
+        guard tour == nil else {
+            AppLog.info("Night detail not opened: the tour is open", category: "navigation")
+            return
+        }
+        guard isSandbox || isWindowUp else {
+            pendingNightDetail = wakeDay ?? ""
+            return
+        }
+        guard let day = wakeDay.flatMap({ $0.isEmpty ? nil : $0 }) ?? analysis.latest?.wakeDay else { return }
+        present(.nightDetail(day))
+    }
+
+    /// The night message tapped before the window was up, shortly after it is (like `presentLaunchSheet`).
+    private func presentPendingNightDetail() {
+        guard let day = pendingNightDetail else { return }
+        pendingNightDetail = nil
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            self?.openNightDetail(day)
+        }
     }
 
     /// „Schlafnotiz hinzufügen“ for a night (nil: last night, `lastNightWakeDay`). Does nothing without a
@@ -328,7 +589,7 @@ final class AppModel {
 
     /// Opens the tour once after install, and the What's new steps after an update that added some.
     func offerTourIfNeeded() {
-        guard !isSandbox, !launch.isDemo, tour == nil else { return }
+        guard !isSandbox, !launch.isDemo, !isLockedLaunch, tour == nil else { return }
         let steps = TourSchedule().stepsToOffer(SerenaTour.catalog)
         guard !steps.isEmpty else { return }
         AppLog.info("Tour offered (\(steps.count) steps)", category: "tour")

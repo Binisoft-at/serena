@@ -6,16 +6,19 @@ The full description – targets, data, navigation, services and the contracts b
 ```
 Packages/SerenaCore    sleep science and logic without Apple frameworks: the sleep score and its coach,
                        need and debt, rhythm and today's energy, smart wake, stories, insights, Buddy
-                       messages, CSV import, Thalia exchange, the Hera file, tour catalog. Swift Testing,
-                       Linux CI.
+                       messages, CSV import, Thalia exchange, the Hera files (sleep, wake-up) and the reader
+                       of Hera's morning file, the wake-up signs, the night message, tour catalog. Swift
+                       Testing, Linux CI.
 Vendor/BinisoftKit     shared Binisoft building blocks (sync status, log, tour coach, import, toasts,
                        theme). Synced from the handbook; not edited here.
 Shared/                models, the store, settings and the theme, compiled into the iPhone app and the
                        watch app.
 App/Sources            iPhone/iPad app: the tabs Heute · Nächte · Routine · Wecker; sheets (Abendroutine,
                        Schlafnotiz, night detail, …); the Buddy tile; Thalia and Hera delivery; the
-                       notification router; tour.
-Watch/Sources          watch app: night button, smart alarm, check-in, habits. No Buddy.
+                       wake-up detection, the alarm's stop intent and Serena's message about the night
+                       (iPhone); the notification router; tour.
+Watch/Sources          watch app: night button, smart alarm, check-in, habits; tells the iPhone about
+                       "Ich bin wach", check-ins and "Ins Bett". No Buddy, no notifications.
 Widgets/Sources        Home and Lock Screen widgets.
 WatchWidgets/Sources   complications.
 ```
@@ -27,10 +30,15 @@ WatchWidgets/Sources   complications.
 | Apple Health cache, night recordings | device-only, never iCloud |
 | Thalia exchange | App Group `…/Serena/exchange/` – only Serena's own diary, habits and programs |
 | Hera sleep file | App Group `…/Serena/hera/sleep.json` – device-only, excluded from backup ([HERA.md](HERA.md)) |
+| Hera wake-up file | App Group `…/Serena/hera/wake.json` – iPhone only, times of signs and the alarm plan, no Health value |
+| Hera's morning file | App Group `…/Hera/morning.json` – Hera writes it, Serena only reads it |
+| Wake-up state, the stop intent's inbox, the night message's record | device-only (UserDefaults, Application Support), never iCloud |
 | Widget/watch brief | App Group `…/Serena/brief.json` |
 
 Tapping the wind-down reminder (thread `serena.winddown`) opens the evening routine through
-`NotificationRouter`. There is no URL scheme; opened files go to the CSV import.
+`NotificationRouter`. Tapping Serena's message about the night (thread `serena.night`, iPhone,
+[NIGHT-MESSAGE.md](NIGHT-MESSAGE.md)) opens that night's detail; while Serena is open it goes only into the
+list. There is no URL scheme; opened files go to the CSV import.
 
 ## Launch arguments (screenshots in CI)
 

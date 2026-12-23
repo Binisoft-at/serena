@@ -11,7 +11,8 @@ public extension SerenaSettings {
         + SettingsDays.names.map { "bedtime." + $0 }
         + SettingsDays.names.map { "alarm." + $0 }
         + ["smart_wake", "smart_window_min", "smart_min_sleep_min", "alarm_devices", "backup_delay_min", "snooze_min",
-           "wind_down_reminder", "wind_down_min", "bedtime_grace_min", "morning_check_in", "habits", "workdays"]
+           "wind_down_reminder", "wind_down_min", "bedtime_grace_min", "morning_check_in", "night_message", "habits",
+           "workdays"]
 
     /// The settings as `setting` rows (the export).
     var csvEntries: [SettingEntry] {
@@ -40,6 +41,7 @@ public extension SerenaSettings {
         case "wind_down_min": return "Abendroutine vor der Schlafenszeit"
         case "bedtime_grace_min": return "Spielraum beim Zubettgehen"
         case "morning_check_in": return "Morgen-Check-in"
+        case "night_message": return "Mitteilung zur Nacht"
         case "habits": return "Gewohnheiten"
         case "workdays": return "Arbeitstage"
         default: return key
@@ -57,7 +59,7 @@ public extension SerenaSettings {
             return split.field == "alarm" ? onOff() : value
         }
         switch key {
-        case "smart_wake", "wind_down_reminder", "morning_check_in":
+        case "smart_wake", "wind_down_reminder", "morning_check_in", "night_message":
             return onOff()
         case "sleep_goal_min", "smart_window_min", "smart_min_sleep_min", "backup_delay_min", "snooze_min",
              "wind_down_min", "bedtime_grace_min":
@@ -138,6 +140,7 @@ public extension SerenaSettings {
         case "wind_down_min": return minutes(0...180) { $0.windDownMinutes = $1 }
         case "bedtime_grace_min": return minutes(0...120) { $0.bedtimeGraceMinutes = $1 }
         case "morning_check_in": return flag { $0.morningCheckIn = $1 }
+        case "night_message": return flag { $0.nightMessage = $1 }
         case "alarm_devices":
             guard let devices = Self.devices(raw) else {
                 return "\(entry.key): erlaubt sind watch, phone, watch_with_phone_backup oder both"
@@ -218,6 +221,7 @@ public extension SerenaSettings {
         case "wind_down_min": return String(windDownMinutes)
         case "bedtime_grace_min": return String(bedtimeGraceMinutes)
         case "morning_check_in": return morningCheckIn ? "yes" : "no"
+        case "night_message": return nightMessage ? "yes" : "no"
         // An empty list is written as "none": an empty cell would mean "keep what is there".
         case "habits": return enabledHabits.isEmpty ? "none" : enabledHabits.joined(separator: "|")
         case "workdays":

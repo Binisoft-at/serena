@@ -103,8 +103,8 @@ struct WatchCheckInView: View {
         tags = Set(night.tags)
     }
 
-    /// Saves into the record that holds the night's times. The success haptic and closing only follow a confirmed
-    /// save; a failed one keeps the input and offers to save again.
+    /// Saves into the record that holds the night's times. The success haptic, the sign for the iPhone and closing
+    /// only follow a confirmed save; a failed one keeps the input and offers to save again.
     private func save() {
         // Tags that aren't offered here stay as they are.
         let existing = model.store.diaryNight(wakeDay: wakeDay)?.tags ?? []
@@ -118,6 +118,7 @@ struct WatchCheckInView: View {
         }
         saveFailed = false
         saves += 1
+        model.checkedIn(wakeDay)
         dismiss()
     }
 }

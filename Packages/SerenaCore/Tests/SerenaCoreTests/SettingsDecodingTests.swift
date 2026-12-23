@@ -15,9 +15,50 @@ struct SettingsDecodingTests {
         #expect(!settings.smartWake)
         #expect(settings.heraDeliver)
         #expect(settings.buddyPresence == .compact)
+        #expect(settings.nightMessage)
         #expect(SerenaSettings.decoded(Data("{}".utf8)) == SerenaSettings())
         #expect(SerenaSettings().heraDeliver)
         #expect(SerenaSettings().buddyPresence == .compact)
+        #expect(SerenaSettings().nightMessage)
+    }
+
+    /// "Mitteilung zur Nacht" syncs with the other settings; a build that doesn't know it reads it as on.
+    @Test func nightMessageRoundTripsAndFallsBack() throws {
+        var settings = SerenaSettings()
+        settings.nightMessage = false
+        let data = settings.encoded()
+        #expect(String(decoding: data, as: UTF8.self).contains(#""nightMessage":false"#))
+        let copy = try #require(SerenaSettings.decoded(data))
+        #expect(!copy.nightMessage)
+        #expect(copy == settings)
+        let odd = try #require(SerenaSettings.decoded(Data(#"{"nightMessage":"off","morningCheckIn":false}"#.utf8)))
+        #expect(odd.nightMessage)
+        #expect(!odd.morningCheckIn)
+        #expect(SerenaSettings.decoded(Data(#"{"nightMessage":0}"#.utf8))?.nightMessage == true)
+    }
+
+    /// Like the morning check-in, the night message is a CSV setting (`night_message`, yes/no).
+    @Test func nightMessageInTheCSV() {
+        var settings = SerenaSettings()
+        #expect(settings.csvEntries.first { $0.key == "night_message" }?.value == "yes")
+        settings.nightMessage = false
+        let entries = settings.csvEntries
+        let keys = entries.map(\.key)
+        #expect(entries.first { $0.key == "night_message" }?.value == "no")
+        #expect(keys.firstIndex(of: "night_message") == keys.firstIndex(of: "morning_check_in").map { $0 + 1 })
+        let back = SerenaSettings().applying(entries)
+        #expect(back.problems.isEmpty)
+        #expect(back.settings == settings)
+        #expect(back.changes == [SettingChange(key: "night_message", title: "Mitteilung zur Nacht", old: "yes", new: "no")])
+        #expect(SerenaSettings.settingTitle("night_message") == "Mitteilung zur Nacht")
+        #expect(SerenaSettings.settingValueText("night_message", "no") == "Aus")
+        #expect(SerenaSettings.settingValueText("night_message", "yes") == "An")
+        var other = SerenaSettings()
+        #expect(other.apply(SettingEntry(key: "Night_Message", value: "off")) == nil)
+        #expect(!other.nightMessage)
+        #expect(other.apply(SettingEntry(key: "night_message", value: "vielleicht")) == "night_message: erlaubt sind yes oder no")
+        #expect(!other.nightMessage)
+        #expect(AIPrompts.settingKeyHelp.joined().contains("night_message (yes/no)"))
     }
 
     @Test func newFieldsRoundTrip() throws {

@@ -1,5 +1,6 @@
 import Foundation
 import HealthKit
+import UIKit
 import BinisoftKit
 import SerenaCore
 
@@ -19,6 +20,10 @@ final class HealthKitSource: HealthSource {
     private var onChange: (@MainActor () -> Void)?
     private var isObserving = false
     private var pendingChange: Task<Void, Never>?
+    /// Held from a background delivery's first callback until `onChange` has run: the second of quiet in
+    /// `healthChanged` would otherwise let iOS suspend a HealthKit background launch before AnalysisStore
+    /// takes its own task for the read (it does so inside `onChange`).
+    private var observerTask: UIBackgroundTaskIdentifier = .invalid
 
     init() {}
 
@@ -199,14 +204,31 @@ final class HealthKitSource: HealthSource {
         }
     }
 
-    /// Observer callbacks come in bursts (three types, background delivery): one refresh for a burst.
+    /// Observer callbacks come in bursts (three types, background delivery): one refresh for a burst. A
+    /// cancelled wait leaves the task to the newer one, which ends it.
     private func healthChanged() {
+        beginObserverTask()
         pendingChange?.cancel()
         pendingChange = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             self?.onChange?()
+            self?.endObserverTask()
         }
+    }
+
+    /// Only in the background (a HealthKit launch or wake-up); in the foreground nothing can suspend Serena.
+    private func beginObserverTask() {
+        guard observerTask == .invalid, UIApplication.shared.applicationState == .background else { return }
+        observerTask = UIApplication.shared.beginBackgroundTask(withName: "Health observer") { [weak self] in
+            MainActor.assumeIsolated { self?.endObserverTask() }
+        }
+    }
+
+    private func endObserverTask() {
+        guard observerTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(observerTask)
+        observerTask = .invalid
     }
 
     // MARK: Queries
@@ -457,7 +479,11 @@ enum HealthKitTypes {
         AppLog.notice("Health \(what) not read: \(error.localizedDescription)", category: "health")
     }
 
-    /// An observer query that always calls HealthKit's completion handler.
+    /// An observer query that always calls HealthKit's completion handler – right away, before the read.
+    /// HealthKit retries an unanswered callback with growing delays and stops background deliveries for the
+    /// type after three of them; answering only after the read would tie that to a read that fails whenever
+    /// the iPhone is locked. So HealthKit doesn't retry a failed read: the unlock, the next opening and the
+    /// hourly heart-rate delivery catch up (`AnalysisStore`).
     static func observer(for type: HKSampleType, onUpdate: @escaping @Sendable () -> Void) -> HKObserverQuery {
         let identifier = type.identifier
         return HKObserverQuery(sampleType: type, predicate: nil) { _, completionHandler, error in
