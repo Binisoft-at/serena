@@ -359,8 +359,18 @@ struct ScoreRing: View {
     var lineWidth: CGFloat = 14
     /// Fills once on appear. False: shows the value at once (views that stay still, e.g. at night).
     var animated = true
-    @State private var shown: Double = 0
+    @State private var shown: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(progress: Double, color: Color = Palette.accent, lineWidth: CGFloat = 14, animated: Bool = true) {
+        self.progress = progress
+        self.color = color
+        self.lineWidth = lineWidth
+        self.animated = animated
+        // A still ring has its value in the very first frame (the watch's score on a wrist raise), not an empty
+        // track that fills a moment later.
+        _shown = State(initialValue: animated ? 0 : progress)
+    }
 
     var body: some View {
         ZStack {

@@ -208,6 +208,9 @@ final class WatchLink: NSObject {
     private func receive(brief incoming: SerenaBrief) {
         keep(incoming.scoreBasis)
         if let current = brief, incoming.generatedAt < current.generatedAt { return }
+        // The same brief again (WatchConnectivity re-applies the last context at every launch): nothing to publish
+        // or recompute.
+        if let current = brief, incoming.generatedAt == current.generatedAt, incoming == current { return }
         let now = Date()
         brief = incoming
         briefReceivedAt = now

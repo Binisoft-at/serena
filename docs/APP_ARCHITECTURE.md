@@ -151,7 +151,8 @@ every return to the front.
   then the score engine (its cached night is loaded synchronously, so the first frame shows it), the link, and
   starts the engine last; nothing there waits for Apple Health – the read runs in a task of its own. In the
   background watchOS wakes the app for the scheduled score refresh (`WKApplicationRefreshBackgroundTask`), for
-  WatchConnectivity content and for HealthKit's sleep delivery (at most hourly). Scheduled refreshes and
+  WatchConnectivity content and for HealthKit's sleep delivery (at most hourly: watchOS caps sleep there, whatever
+  frequency the app asks for). Scheduled refreshes and
   deliveries only come with a Serena complication on the active face; opening the app always reads.
 
 ## Navigation
@@ -260,7 +261,8 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
 ### Diary (Shared/SerenaStore.swift, App/Sources/Night)
 - `SerenaStore`:
   - reading: `logs()` (the aligned diary nights), `diaryNight(wakeDay:) -> NightLog?`,
-    `diaryRecord(wakeDay:) -> Night?`;
+    `diaryRecord(wakeDay:) -> Night?` and `nights(wakeDay:)` (these fetch only that wake day's records),
+    `openNight(now:)` (fetches only records without a wake-up);
   - saving: `saveNote(wakeDay:note:tags:) -> Bool`, `@discardableResult save(_ what: String) -> Bool`,
     `@discardableResult save(_ log: NightLog, importKey: String? = nil) -> Night?` (nil on failure),
     `@discardableResult checkIn(wakeDay:quality:energy:tags:note:) -> Bool`;
@@ -557,7 +559,8 @@ The watch shows last night's Schlafwert without the iPhone. The number:
   `requestAuthorization() async -> Bool` (`toShare: []`, reads `sleepAnalysis` only),
   `records(from:to:settings:clock:) async throws -> [HealthDayRecord]` (the wake days yesterday and today, built
   with `NightBuilder` as on the iPhone),
-  `observe(_:)` (an observer query on sleep with `.hourly` background delivery, set up once the permission form
+  `observe(_:)` (an observer query on sleep; it asks for `.immediate` background delivery as the iPhone does, but
+  watchOS caps sleep at hourly, so the morning's quick reads are `WatchScoreSchedule`'s; set up once the permission form
   was shown; it answers HealthKit once the refresh is done, at the latest after 10 s), `isLocked(_:)` (a locked
   watch: the engine keeps its cache).
 - `@MainActor @Observable final class WatchScoreEngine` (`shared`):
@@ -570,7 +573,8 @@ The watch shows last night's Schlafwert without the iPhone. The number:
     minute). Runs are serial; a request during a run is folded into one more run. A read asked for within
     10 s of the running one's start is not repeated, except `delivery` and `access` once that read has queried
     Health (new samples may be missing from it).
-  - After each run: `WatchScore.lastNight` for today with the cached bases and the diary. A diary-only value
+  - After each run: `WatchScore.lastNight` for today with the cached bases and today's diary night (fetched by
+    wake day, as are the anchors' today and tomorrow – never the whole diary). A diary-only value
     never replaces a cached Health night of the same day, and an older day never replaces a newer one
     (`replaces(_:with:)`). A new value is cached, logged (the day, the basis kind and whether the basis was
     exact – never minutes or scores) and published (`onChange`). `waitsForBasis` is true while the last read has
@@ -578,7 +582,7 @@ The watch shows last night's Schlafwert without the iPhone. The number:
     background refresh (`WatchScoreSchedule`; watchOS keeps one at a time).
   - `handleBackgroundRefresh(_:)` schedules the next refresh first, then reads, and completes the task once
     (`WatchTaskCompletion`, also from the expiration handler) – with a new snapshot only when the face now
-    differs from the one the home last drew (`homeFace`, a change of the clock alone included).
+    differs from the one the snapshot shows or was asked for (`homeFace`, a change of the clock alone included).
     `settle(within:)` waits for the runs asked so far; `requestHealthAccess() async`; `merged(now:)`.
   - State: `ownBrief`, `needsHealthAccess`, `waitsForBasis`, `isReading`, `lastRead`.
 - `WatchModel` (`Watch/Sources/WatchModel.swift`): `engine`, `brief` (what the watch shows: the merged and
@@ -598,7 +602,13 @@ The watch shows last night's Schlafwert without the iPhone. The number:
   background (`startNewMorning`), pages left open give way to the home; only this morning's check-in stays.
   `prepareSnapshot(returnToHome:)` brings the home to this moment before the system takes its snapshot, and after
   watchOS's return to the default state also returns to the home (this morning's check-in stays); it returns
-  whether the app is at its home and the face's next change as the snapshot's expiry. `WatchModel.running` is the
+  whether the app is at its home and the face's next change as the snapshot's expiry; it remembers the face the
+  snapshot shows. News that can come while the app isn't in front (the engine's new night, the iPhone's brief, a
+  synced change) is published through `publishInBackground()`: when the app is in the background (not merely
+  inactive) and the home's face now differs from the snapshot's, it asks for a snapshot at once
+  (`scheduleSnapshotRefresh`, once per new face, again after a failed request), so a wrist raise doesn't first
+  show „Wird ausgewertet …“ while the score is in. A background refresh decides its own snapshot after the work,
+  against the face asked for or taken, so one change asks once. `WatchModel.running` is the
   model the app delegate reaches it through.
 - **The Buddy on the watch** (`Watch/Sources/WatchModel+Questions.swift`, `WatchBuddyViews.swift`): `buddy`
   (the merged brief's `BuddyBrief`; nil in demo launches and previews), `homePrompt: WatchHomePrompt?`

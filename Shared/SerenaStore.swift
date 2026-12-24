@@ -31,19 +31,29 @@ struct SerenaStore {
     /// The newest record of a wake day as it is stored (one of maybe several: a nap, a second device's copy).
     /// The diary's night of that day: `diaryNight(wakeDay:)`; where an edit goes: `diaryRecord(wakeDay:)`.
     func night(wakeDay: String) -> Night? {
-        nights().first { $0.wakeDay == wakeDay }
+        nights(wakeDay: wakeDay).first
+    }
+
+    /// The records of one wake day not in the trash, newest first – fetched by day, so a long synced diary costs
+    /// nothing here (the watch asks for this morning's night on every home render).
+    func nights(wakeDay: String) -> [Night] {
+        let descriptor = FetchDescriptor<Night>(
+            predicate: #Predicate { $0.deletedAt == nil && $0.wakeDay == wakeDay },
+            sortBy: [SortDescriptor(\.modifiedAt, order: .reverse)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
     }
 
     /// The diary night of a wake day: all its records by the one rule (`NightFlow.night(of:)`). It carries the
     /// id of the record that holds the night's times. nil when the day has no record.
     func diaryNight(wakeDay: String) -> NightLog? {
-        NightFlow.night(of: nights().filter { $0.wakeDay == wakeDay }.map(\.log), clock: clock)
+        NightFlow.night(of: nights(wakeDay: wakeDay).map(\.log), clock: clock)
     }
 
     /// The record an edit of that night goes into: the one that holds its times (not a nap or a rating-only
     /// record of the same day), else the newest record of the day. nil when the day has no record.
     func diaryRecord(wakeDay: String) -> Night? {
-        let records = nights().filter { $0.wakeDay == wakeDay }
+        let records = nights(wakeDay: wakeDay)
         guard let diary = NightFlow.night(of: records.map(\.log), clock: clock) else { return records.first }
         return records.first { $0.uuid == diary.id } ?? records.first
     }
@@ -53,10 +63,16 @@ struct SerenaStore {
         return try? context.fetch(descriptor).first
     }
 
-    /// The night in progress ("Ins Bett" tapped, not up yet).
+    /// The night in progress ("Ins Bett" tapped, not up yet). Fetches only the records without a wake-up (the
+    /// only ones `NightFlow.openNight` considers), in the order `nights()` gives them.
     func openNight(now: Date = Date()) -> Night? {
-        guard let log = NightFlow.openNight(at: now, nights: nights().map(\.log)) else { return nil }
-        return night(id: log.id)
+        let descriptor = FetchDescriptor<Night>(
+            predicate: #Predicate { $0.deletedAt == nil && $0.wokeAt == nil },
+            sortBy: [SortDescriptor(\.wakeDay, order: .reverse), SortDescriptor(\.modifiedAt, order: .reverse)]
+        )
+        let open = (try? context.fetch(descriptor)) ?? []
+        guard let log = NightFlow.openNight(at: now, nights: open.map(\.log)) else { return nil }
+        return open.first { $0.uuid == log.id }
     }
 
     func routines() -> [Routine] {

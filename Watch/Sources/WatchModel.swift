@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftData
+import WatchKit
 import WidgetKit
 import BinisoftKit
 import SerenaCore
@@ -56,6 +57,10 @@ final class WatchModel {
     /// The morning (`checkInDay`) the app last went to the background on: a page left open then gives way to the
     /// home on a new morning (`startNewMorning`).
     @ObservationIgnored private var backgroundDay: String?
+    /// The home's face in the system's last snapshot of the app (`prepareSnapshot`), nil until one is taken in
+    /// this process; and the face a snapshot was last asked for (`refreshSnapshot(over:)`).
+    @ObservationIgnored private var snapshotFace: BriefFace?
+    @ObservationIgnored private var requestedSnapshotFace: BriefFace?
 
     /// The running app's model, for the app delegate's snapshot tasks (set in `start()`; never in previews).
     static weak var running: WatchModel?
@@ -94,13 +99,15 @@ final class WatchModel {
             self?.engine.refresh(.wokeUp)
         }
         guard !isDemo else { return }
-        engine.onChange = { [weak self] in self?.publishComplications() }
+        engine.onChange = { [weak self] in self?.publishInBackground() }
         engine.homeFace = { [weak self] date in
             guard let self else { return nil }
-            return date.map { self.face(at: $0) } ?? self.scoreFace
+            // nil: the face the system's picture of the app shows or is about to show (the snapshot asked for, else
+            // the last one taken), else the one last published.
+            return date.map { self.face(at: $0) } ?? self.requestedSnapshotFace ?? self.snapshotFace ?? self.scoreFace
         }
         link.onBrief = { [weak self] _ in
-            self?.publishComplications()
+            self?.publishInBackground()
             // A new brief may carry the basis this morning's night still waited for.
             self?.engine.refresh(.brief)
         }
@@ -108,7 +115,7 @@ final class WatchModel {
         for name in [Notification.Name.serenaDataChanged, .serenaSettingsChanged] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.publishComplications()
+                    self?.publishInBackground()
                     self?.engine.refresh(.dataChanged)
                 }
             })
@@ -153,7 +160,38 @@ final class WatchModel {
         } else {
             startNewMorning()
         }
+        snapshotFace = scoreFace
+        requestedSnapshotFace = nil
         return (path.isEmpty, displayBrief?.faceChanges(after: now, clock: clock).first)
+    }
+
+    /// `publishComplications` for news that can come while the app isn't in front (the score engine's new night,
+    /// HealthKit's delivery, the iPhone's brief, a synced change), plus a fresh snapshot when the home's face
+    /// changed: the system's picture of the app is what a wrist raise shows first, and it would keep the old face
+    /// – „Wird ausgewertet …“ until noon – while the score is already in.
+    private func publishInBackground() {
+        let before = scoreFace
+        publishComplications()
+        refreshSnapshot(over: before)
+    }
+
+    /// Asks watchOS for a snapshot now when the app is in the background and its home's face differs from the one
+    /// the last snapshot shows (`before`, the face published until now, when none was taken in this process). Once
+    /// per new face (`prepareSnapshot` takes it); a request that fails may be asked again. Not while the app is
+    /// in front or only inactive (wrist down, Always On): the live app shows then, and leaving it takes a
+    /// snapshot anyway.
+    private func refreshSnapshot(over before: BriefFace) {
+        guard !isDemo, WKApplication.shared().applicationState == .background else { return }
+        let face = scoreFace
+        guard face != (snapshotFace ?? before), face != requestedSnapshotFace else { return }
+        requestedSnapshotFace = face
+        WKApplication.shared().scheduleSnapshotRefresh(withPreferredDate: Date(), userInfo: nil) { [weak self] error in
+            guard let error else { return }
+            AppLog.notice("Watch snapshot not scheduled: \(error.localizedDescription)", category: "watch")
+            Task { @MainActor in
+                if self?.requestedSnapshotFace == face { self?.requestedSnapshotFace = nil }
+            }
+        }
     }
 
     /// A new morning since the app went to the background: habits, the night detail, the alarm page or an earlier

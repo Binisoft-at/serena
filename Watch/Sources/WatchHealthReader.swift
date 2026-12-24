@@ -131,8 +131,11 @@ final class WatchHealthReader {
     // MARK: Observing
 
     /// Watches the sleep type: `onUpdate` runs for every change (at once while the app is in front; in the
-    /// background through HealthKit's delivery, at most hourly on watchOS and only with a Serena complication on
-    /// the active face). Set up once per launch, before HealthKit can deliver in the background.
+    /// background through HealthKit's delivery, only with a Serena complication on the active face). It asks for
+    /// `.immediate` like the iPhone (`HealthKitSource`), but watchOS caps sleep at hourly whatever is asked
+    /// (only a few types, not sleep, are delivered at once): the morning's quick background reads are
+    /// `WatchScoreSchedule`'s (+10, 25, 45 min after the wake sign) and the iPhone's complication push. Set up
+    /// once per launch, before HealthKit can deliver in the background.
     ///
     /// Unlike the iPhone (which answers HealthKit at once and holds a background task instead), the watch answers
     /// once `onUpdate` has finished: HealthKit gives the app its background time until then. `onUpdate` always
@@ -144,7 +147,7 @@ final class WatchHealthReader {
         observer = query
         store.execute(query)
         let identifier = Self.sleepType.identifier
-        store.enableBackgroundDelivery(for: Self.sleepType, frequency: .hourly) { _, error in
+        store.enableBackgroundDelivery(for: Self.sleepType, frequency: .immediate) { _, error in
             if let error {
                 AppLog.notice("Watch Health background delivery \(identifier) not enabled: "
                               + error.localizedDescription, category: "health")

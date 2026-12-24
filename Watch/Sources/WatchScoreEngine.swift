@@ -18,9 +18,11 @@ import SerenaCore
 /// - When it reads Health: at launch, when the app comes to the front (unless this morning's Health night is
 ///   there and the last read is recent), right after the alarm was stopped or "Ich bin wach", in the background
 ///   refresh scheduled by `WatchScoreSchedule` (shortly after the morning's wake time, then a chain until the
-///   night is in) and on HealthKit's sleep observer (at once in the front, at most hourly in the background).
+///   night is in) and on HealthKit's sleep observer (at once in the front, at most hourly in the background:
+///   watchOS caps sleep deliveries there).
 ///   A new brief from the iPhone (a new basis), a diary or a settings change only recompute.
-/// - After a new value `onChange` publishes the complications at once (`WatchModel.publishComplications`).
+/// - After a new value `onChange` publishes the complications at once and, with the app in the background, asks
+///   for a fresh snapshot when the home's face changed (`WatchModel.publishInBackground`).
 /// - Never in demo launches and previews (`isEnabled: false`), and never awaited at launch: the system's
 ///   hand-over of an alarm session (`SerenaWatchDelegate`) must not wait for Health.
 @MainActor
@@ -49,9 +51,10 @@ final class WatchScoreEngine {
 
     /// Called on the main actor after `ownBrief` changed.
     @ObservationIgnored var onChange: (() -> Void)?
-    /// The home's face with its alarm and open night (`WatchModel.face(at:)`); nil = for the moment the home last
-    /// drew (`WatchModel.scoreFace`). A background refresh asks for a new snapshot when the face now differs from
-    /// the one drawn, a change of the clock alone included.
+    /// The home's face with its alarm and open night (`WatchModel.face(at:)`); nil = the face the system's picture
+    /// of the app shows or is about to show (the snapshot asked for, else the last one taken, else the face last
+    /// published). A background refresh asks for a new snapshot when the face now differs from it, a change of
+    /// the clock alone included.
     @ObservationIgnored var homeFace: ((Date?) -> BriefFace?)?
 
     @ObservationIgnored private var isEnabled = false
@@ -226,7 +229,8 @@ final class WatchScoreEngine {
         let clock = DayClock.current
         let today = clock.day(now)
         let bases = link.scoreBases
-        let logs = SerenaStore(context: container.mainContext).logs()
+        // Only this morning's diary night: `WatchScore.lastNight` reads no other day (no whole-diary fetch here).
+        let logs = SerenaStore(context: container.mainContext).diaryNight(wakeDay: today).map { [$0] } ?? []
         let night = WatchScore.lastNight(wakeDay: today, records: records ?? [], logs: logs, bases: bases,
                                          settings: settings.value, clock: clock, now: now)
         let hasHealthNight = records?.contains { $0.wakeDay == today && $0.night != nil } ?? false
@@ -270,13 +274,15 @@ final class WatchScoreEngine {
         let now = Date()
         let clock = DayClock.current
         let today = clock.day(now)
-        let logs = SerenaStore(context: container.mainContext).logs()
+        let tomorrow = clock.day(today, adding: 1)
+        // The anchors read only today's and tomorrow's diary nights.
+        let store = SerenaStore(context: container.mainContext)
+        let logs = [today, tomorrow].compactMap { store.diaryNight(wakeDay: $0) }
         let value = settings.value
         let next = WatchScoreSchedule.nextRefresh(
             now: now, todayHasScore: merged(now: now)?.hasSettledNight(on: today) ?? false,
             anchor: WatchScoreSchedule.anchor(wakeDay: today, logs: logs, settings: value, clock: clock),
-            tomorrowAnchor: WatchScoreSchedule.anchor(wakeDay: clock.day(today, adding: 1), logs: logs, settings: value,
-                                                      clock: clock),
+            tomorrowAnchor: WatchScoreSchedule.anchor(wakeDay: tomorrow, logs: logs, settings: value, clock: clock),
             clock: clock)
         if let scheduledFor, scheduledFor == next, scheduledFor > now { return }
         scheduledFor = next
@@ -292,7 +298,8 @@ final class WatchScoreEngine {
     }
 
     /// The scheduled background refresh: schedules the next one first (so the chain survives a task that runs
-    /// out of time), reads, and completes with a new snapshot when the face now differs from the one drawn.
+    /// out of time), reads, and completes with a new snapshot when the face now differs from the picture's – read
+    /// after the work, so a new night that already asked for its snapshot (`onChange`) doesn't ask twice.
     func handleBackgroundRefresh(_ task: WKApplicationRefreshBackgroundTask) {
         let completion = WatchTaskCompletion(task)
         task.expirationHandler = { completion.complete(snapshot: false) }
@@ -301,14 +308,15 @@ final class WatchScoreEngine {
             return
         }
         let started = Date()
-        let before = homeFace?(nil) ?? merged(now: started)?.face(at: started, clock: .current)
+        let launchFace = merged(now: started)?.face(at: started, clock: .current)
         scheduleNext()
         let work = refresh(.background)
         Task { @MainActor [weak self] in
             await work.value
             let now = Date()
+            let drawn = self?.homeFace?(nil) ?? launchFace
             let after = self?.homeFace?(now) ?? self?.merged(now: now)?.face(at: now, clock: .current)
-            completion.complete(snapshot: before != after)
+            completion.complete(snapshot: drawn != after)
         }
     }
 
