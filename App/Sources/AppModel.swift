@@ -42,6 +42,11 @@ enum AppSheet: Identifiable {
     case routineEditor(UUID?)
     /// Explains Health access, then asks for it.
     case connectHealth
+    /// One morning's alarm in the Wecker tab, by wake day: the switch and the wheel change a draft that only
+    /// „Fertig“ saves (`AlarmsMorningEditor`).
+    case alarmMorning(String)
+    /// The Buddy's „Bericht“ for 7, 30 or 90 days (`ReportView`, `AppModel.openReport`).
+    case report(ScorePeriodKind)
 
     var id: String {
         switch self {
@@ -59,6 +64,8 @@ enum AppSheet: Identifiable {
         case .aiPrompt: "ai-prompt"
         case .routineEditor(let id): "routine-" + (id?.uuidString ?? "new")
         case .connectHealth: "connect-health"
+        case .alarmMorning(let day): "alarm-morning-" + day
+        case .report(let range): "report-" + range.rawValue
         }
     }
 
@@ -66,8 +73,9 @@ enum AppSheet: Identifiable {
     /// a tab changes behind it, another sheet waits until it is closed (`AppModel.present`).
     var holdsInput: Bool {
         switch self {
-        case .sleepNote, .checkIn, .editNight, .routineEditor, .importData, .aiPrompt: true
-        case .create, .settings, .eveningRoutine, .nightDetail, .trend, .insights, .sleepNeed, .connectHealth: false
+        case .sleepNote, .checkIn, .editNight, .routineEditor, .importData, .aiPrompt, .alarmMorning: true
+        case .create, .settings, .eveningRoutine, .nightDetail, .trend, .insights, .sleepNeed, .connectHealth,
+             .report: false
         }
     }
 }
@@ -113,6 +121,11 @@ final class AppModel {
     /// Serena's own message about the night (iPhone, only when Hera doesn't send one).
     let nightMessenger: NightMessenger
     let watch: WatchLink
+    /// The Buddy's short questions (at most one a day, never at night, never a notification); their history is
+    /// device-only (`QuestionLogStore`).
+    let buddyQuestions: BuddyQuestionService
+    /// The Buddy's reports: the Bericht, the day's line on Heute.
+    let reports: BuddyReports
 
     var tab: AppTab = .tonight
     var sheet: AppSheet?
@@ -191,6 +204,11 @@ final class AppModel {
         nightMessenger = NightMessenger(analysis: analysis, settings: settings, container: container, isEnabled: real,
                                         wake: { [weak wakeService] in wakeService?.state })
         watch = WatchLink.shared
+        // Demo, the tour and a launch before the first unlock work on in-memory copies: nothing reaches the real
+        // question log or the Buddy's memory.
+        buddyQuestions = BuddyQuestionService(analysis: analysis, settings: settings,
+                                              log: QuestionLogStore.store(ephemeral: ephemeral), isPractice: ephemeral)
+        reports = BuddyReports(analysis: analysis, settings: settings, memory: ephemeral ? .practice : .shared)
         guard !isSandbox else { return }
         guard !isLockedLaunch else {
             AppLog.notice("Launched before the first unlock: no service starts", category: "launch")
@@ -226,6 +244,9 @@ final class AppModel {
         // Hera's file follows the analysis, so it starts with it.
         hera.start()
         guard !launch.isDemo else { return }
+        // After the analysis: the questions follow its recomputes, the settings and the day. Demo launches need
+        // no call – the cards bring the practice log up to date at the demo's pretend time.
+        buddyQuestions.start()
         nightMessenger.start()
         wake.onAccepted = { [weak self] sign in
             // One Health read, so the night, the score and what follows them catch up.
@@ -323,7 +344,8 @@ final class AppModel {
     }
 
     /// What the watch told the iPhone: its alarm rang, was stopped, snoozed or woke you early; "Ich bin wach", a
-    /// check-in or "Ins Bett" there. The alarm service goes first (it cancels the iPhone's backup rings).
+    /// check-in, "Ins Bett" or a Buddy answer there. The alarm service goes first (it cancels the iPhone's backup
+    /// rings).
     func handle(_ event: WatchEvent) {
         alarms.handle(event)
         switch event.kind {
@@ -350,6 +372,10 @@ final class AppModel {
                 extras.smartWakeReason = event.reason
                 extras.smartWakeMinutesEarly = event.minutesEarly
             }
+        case .answered:
+            // Only the question log learns of it (and a mute goes into the settings): the watch wrote its "Ja" tag
+            // into its own diary, which arrives through iCloud. Never a wake-up sign.
+            buddyQuestions.receive(event)
         default:
             break
         }
@@ -461,17 +487,22 @@ final class AppModel {
     /// At a morning opening: the check-in for today's night when it ended this morning (an alarm stopped while
     /// Serena wasn't in front, the watch, another device), it isn't rated yet and wasn't offered before. iPhone
     /// only, like the wake-up detection: an iPad opened later would ask again for a check-in skipped on the phone.
+    /// A tag that a "Ja" to the Buddy's question for this night put there (in the evening sheet) doesn't count as
+    /// a check-in.
     private func offerCheckInIfDue() {
         guard settings.value.morningCheckIn, isWindowUp, tour == nil, sheet == nil,
               UIDevice.current.userInterfaceIdiom == .phone else { return }
         let clock = analysis.clock
         let at = Date()
         let day = clock.day(at)
+        let question = buddyQuestions.log.pinned(for: day)
+        let answeredTag: String? = question?.answer == .yes ? question?.questionID : nil
         guard let end = WakeRules.morningEnd(wakeDay: day, clock: clock), at < end,
               UserDefaults.standard.string(forKey: Self.checkInOfferedKey) != day,
               let night = store.diaryNight(wakeDay: day), let woke = night.wokeAt,
               woke <= at, clock.day(woke) == day,
-              night.qualityValue == nil, night.energy == nil, night.tags.isEmpty else { return }
+              night.qualityValue == nil, night.energy == nil,
+              night.tags.allSatisfy({ $0 == answeredTag }) else { return }
         markCheckInOffered(day)
         sheet = .checkIn(day)
     }
@@ -490,7 +521,8 @@ final class AppModel {
         self.tab = tab
     }
 
-    /// The Wecker tab, from anywhere (the night button, the plan rows, ⌥⌘A).
+    /// The Wecker tab, from anywhere (the night button, Heute's plan rows, the Wecker link in Settings, ⌥⌘A) –
+    /// the only place where alarms change. It closes Settings and other sheets without input (`show`).
     func showAlarms() {
         show(.alarms)
     }
@@ -628,17 +660,19 @@ final class AppModel {
     /// The tab is set right away; a sheet waits for the window (`presentLaunchSheet`).
     ///
     /// Names: tonight (alias today, recovery), tonight-evening, tonight-morning, tonight-night, tonight-empty,
-    /// sleep, night, night-vitals, trends, insights, routine (alias library), alarms, evening-routine,
-    /// sleep-note, check-in, create, import, settings.
+    /// tonight-trend (Heute at the morning time; `TonightView` scrolls to „Verlauf“), sleep, night, night-vitals,
+    /// trends, insights, routine (alias library), alarms, alarm-edit (the Wecker tab with the morning editor for
+    /// the coming wake day), evening-routine, sleep-note, check-in, create, import, settings, report (the Bericht
+    /// for 7 days, over the Nächte tab).
     private func applyLaunchOptions() {
         if launch.resetTour { TourSchedule().reset() }
         switch launch.screen {
         case "tonight", "today", "recovery", "tonight-evening", "tonight-morning", "tonight-night", "tonight-empty",
-             "evening-routine", "sleep-note":
+             "tonight-trend", "evening-routine", "sleep-note":
             tab = .tonight
-        case "sleep", "night", "night-vitals", "trends", "insights": tab = .sleep
+        case "sleep", "night", "night-vitals", "trends", "insights", "report": tab = .sleep
         case "routine", "library": tab = .library
-        case "alarms": tab = .alarms
+        case "alarms", "alarm-edit": tab = .alarms
         default: break
         }
         if launch.screen == "night-vitals" { nightDetailAnchor = .vitals }
@@ -648,8 +682,8 @@ final class AppModel {
     }
 
     /// The pretend time for the Heute phases, on the demo's latest day (the demo nights end today):
-    /// morning after the last wake-up, evening shortly before the wind-down, night after „Ins Bett“ (with a
-    /// demo night in progress).
+    /// morning after the last wake-up (also for tonight-trend, Heute's score and „Verlauf“), evening shortly
+    /// before the wind-down, night after „Ins Bett“ (with a demo night in progress).
     private func applyDemoTime(_ screen: String) {
         let clock = analysis.clock
         let day = analysis.latest?.wakeDay ?? clock.day(Date())
@@ -659,7 +693,7 @@ final class AppModel {
             bedtime = planned
         }
         switch screen {
-        case "tonight-morning":
+        case "tonight-morning", "tonight-trend":
             if let woke = analysis.latest?.metrics?.finalWake, clock.day(woke) == day,
                clock.minutesAfterMidnight(woke) < 11 * 60 {
                 demoNow = woke.addingTimeInterval(25 * 60)
@@ -708,6 +742,9 @@ final class AppModel {
         case "create": return .create
         case "import": return .importData
         case "settings": return .settings
+        case "alarm-edit":
+            return .alarmMorning(AlarmPlanner.comingWakeDay(settings: settings.value, now: Date(), clock: .current))
+        case "report": return .report(.days)
         default: return nil
         }
     }

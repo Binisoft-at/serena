@@ -36,20 +36,43 @@ struct TonightNow {
     /// The night whose saved note the card confirms.
     let shownNoteDay: String?
     let tonight: TonightOutlook?
+    /// How much of the score Heute shows (Core's `HomeScoreStyle`): everything in the morning and the daytime,
+    /// nothing from the evening start, at night or while a night is open (the decision of 22 Dec 2026).
+    let style: HomeScoreStyle
+    /// The night the score cards are about, in `.full` style only: this morning's in `.morning`; the newest
+    /// scored night of the last week (`HomeScore.maximumAgeDays`) in `.day` and `.incomplete`. nil otherwise,
+    /// so an old night never stands on Heute as if it were last night.
+    let scoreDay: String?
+    /// The coach of the recent nights (`ScoreCoach.coach`), in the evening (its calm step) and in `.full`
+    /// style (the tip „Für heute Nacht“): one value for both, so whatever shapes the coach shapes both.
+    let coaching: ScoreCoaching?
 
-    /// The card offers „Abendroutine öffnen“ itself (otherwise the plan card does).
+    /// The card is the score hero: the dial with last night's score in `.morning`, and in `.day` while a
+    /// scored night of the last week is there.
+    var heroDay: String? {
+        switch mode {
+        case .morning, .day: scoreDay
+        case .goodNight, .night, .evening, .incomplete, .empty: nil
+        }
+    }
+
+    /// The card offers „Abendroutine öffnen“ itself (otherwise the plan card does). The score hero doesn't:
+    /// in the daytime the routine moves to the plan card's row.
     var offersRoutine: Bool {
         switch mode {
-        case .night, .evening, .day, .empty: true
+        case .night, .evening, .empty: true
+        case .day: heroDay == nil
         case .goodNight, .morning, .incomplete: false
         }
     }
 
-    /// In the morning, last night comes before tonight's plan.
-    var showsLastNightFirst: Bool {
+    /// The score cards below the Heute card („Warum“, „Deine Nacht“, „Verlauf“): `.full` style, with nights,
+    /// in the morning and the daytime modes only.
+    var showsScoreCards: Bool {
+        guard style.showsScore else { return false }
         switch mode {
-        case .morning, .incomplete: true
-        default: false
+        case .morning, .day, .incomplete: return true
+        case .goodNight, .night, .evening, .empty: return false
         }
     }
 
@@ -113,10 +136,17 @@ struct TonightNow {
                                    lightsOutAt: bedtime?.lightsOut, wokeAt: wokeAt, windDownDone: windDownDone,
                                    daysSinceLastOpen: memory.daysSinceLastOpen(today: today))
         let phase = context.phase
-        if phase == .evening, let analysis = store.analysis {
+        let style = HomeScoreStyle.style(phase: phase, isOpenNight: openSince != nil)
+        // The coach once per minute, only where it speaks: the evening line and the daytime tip.
+        let coaching: ScoreCoaching? = phase == .evening || style.showsScore
+            ? store.analysis.flatMap { ScoreCoach.coach($0, clock: clock) } : nil
+        if phase == .evening {
             // One evening voice: the top lever's step, without points or debt (Core checks it is calm).
-            context.eveningAction = ScoreCoach.coach(analysis, clock: clock)?.eveningText
+            context.eveningAction = coaching?.eveningText
         }
+        // The Buddy's report line (the report day's "Dein Wochenbericht ist da." or the day's trend sentence),
+        // before the message is picked. Daytime only: nil in every other phase, and Core checks it again.
+        context.reportLine = app.reports.buddyLine(phase: phase, now: now)
         let presence = settings.buddyPresence
         let message = BuddyMessage.message(for: context, presence: presence)
 
@@ -159,8 +189,24 @@ struct TonightNow {
             shownNoteDay = nil
         }
 
+        // The night of the score cards: this morning's, else the newest scored night of the last week.
+        var scoreDay: String?
+        if style.showsScore {
+            switch mode {
+            case .morning(let day):
+                scoreDay = day
+            case .day, .incomplete:
+                scoreDay = store.days.first { day in
+                    store.night(day)?.score != nil && HomeScore.eyebrow(wakeDay: day, today: today, clock: clock) != nil
+                }
+            case .goodNight, .night, .evening, .empty:
+                scoreDay = nil
+            }
+        }
+
         return TonightNow(now: now, clock: clock, phase: phase, mode: mode, context: context, presence: presence,
-                          message: message, noteDay: noteDay, shownNoteDay: shownNoteDay, tonight: tonight)
+                          message: message, noteDay: noteDay, shownNoteDay: shownNoteDay, tonight: tonight,
+                          style: style, scoreDay: scoreDay, coaching: coaching)
     }
 }
 
@@ -185,6 +231,10 @@ struct TonightAction: Identifiable {
 /// The top of Heute: what matters now, in a plain card. The work layer – title, times in tabular numerals and
 /// the actions – is always there; the Buddy's row joins it unless the Buddy is „Leise“. Nothing here waits for
 /// a Buddy interaction: „Abendroutine öffnen“ and „Schlafnotiz hinzufügen“ are plain buttons.
+///
+/// In the morning and the daytime (`TonightNow.heroDay`) the card is the score hero: „Letzte Nacht“ (or the
+/// night's day), the Schlafwert dial, the night's headline and one line with sleep, times and source. From the
+/// evening on it never names a score.
 struct TonightNowCard: View {
     let state: TonightNow
 
@@ -231,7 +281,68 @@ struct TonightNowCard: View {
 
     // MARK: Work layer
 
+    @ViewBuilder
     private var header: some View {
+        if let day = state.heroDay, let night = app.analysis.night(day), let score = night.score {
+            hero(day: day, night: night, score: score)
+        } else {
+            plainHeader
+        }
+    }
+
+    /// The score hero: eyebrow, the dial (a tap opens the night), the night's headline and its line. The ring
+    /// fills once in the daytime (never under Reduce Motion, which `ScoreRing` checks itself).
+    private func hero(day: String, night: NightAnalysis, score: SleepScore) -> some View {
+        let clock = state.clock
+        let story = app.analysis.story(day)
+        return VStack(spacing: Spacing.tight) {
+            if let eyebrow = HomeScore.eyebrow(wakeDay: day, today: state.context.today, clock: clock) {
+                Text(eyebrow)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Palette.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Button {
+                app.present(.nightDetail(day))
+            } label: {
+                ScoreDial(score: score.score, caption: score.label.title, size: 168, animated: state.isDaytime)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(HomeScore.accessibilityLabel(score))
+            .accessibilityHint("Öffnet die Details der Nacht.")
+            .padding(.vertical, 4)
+            VStack(spacing: 4) {
+                if let story {
+                    Label {
+                        Text(story.headline)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(Palette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: story.mood.symbol)
+                            .foregroundStyle(story.mood.color)
+                    }
+                } else {
+                    Text("Guten Morgen")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Palette.textPrimary)
+                }
+                if let line = HomeScore.heroLine(night, clock: clock) {
+                    Text(line)
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.textSecondary)
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var plainHeader: some View {
         HStack(alignment: .top, spacing: Spacing.item) {
             if state.isOpenNight {
                 // Still at night: no pulse, no glow.
@@ -312,12 +423,8 @@ struct TonightNowCard: View {
         case .evening(let done):
             return lightsOutAndWake(withWake: !done)
         case .morning(let day):
-            guard let night = app.analysis.night(day), let metrics = night.metrics else { return nil }
-            // The morning card stands for last night on Heute: score, time span and source in one line.
-            let score = night.score.map { "Schlafwert \($0.score) · " } ?? ""
-            return score
-                + "\(SerenaFormat.clock(metrics.sleepOnset, clock: clock))–\(SerenaFormat.clock(metrics.finalWake, clock: clock))"
-                + " · \(night.sourceName)"
+            // Only when the hero can't show (no night to read): the sleep, its time span and the source.
+            return app.analysis.night(day).flatMap { HomeScore.heroLine($0, clock: clock) }
         case .incomplete:
             return nil
         case .day, .empty:
@@ -424,10 +531,7 @@ struct TonightNowCard: View {
             main.kind = done ? .secondary : .primary
             list += [main, note]
         case .morning(let day):
-            list.append(TonightAction(id: "details", title: "Details ansehen", symbol: "chart.bar.xaxis", kind: .primary,
-                                      hint: "Öffnet die Details der Nacht.") {
-                app.sheet = .nightDetail(day)
-            })
+            list.append(details(day, kind: .primary))
             list.append(note)
         case .incomplete(let day, _):
             list.append(TonightAction(id: "complete", title: "Angaben ergänzen", symbol: "square.and.pencil",
@@ -436,7 +540,12 @@ struct TonightNowCard: View {
             })
             list.append(note)
         case .day:
-            list += [routine, note]
+            if let day = state.heroDay {
+                // The daytime hero: the night first, the routine waits in the plan card.
+                list += [details(day, kind: .secondary), note]
+            } else {
+                list += [routine, note]
+            }
         case .empty:
             var main = routine
             main.kind = .primary
@@ -454,6 +563,14 @@ struct TonightNowCard: View {
             })
         }
         return list
+    }
+
+    /// „Details ansehen“: the night's detail.
+    private func details(_ day: String, kind: TonightAction.Kind) -> TonightAction {
+        TonightAction(id: "details", title: "Details ansehen", symbol: "chart.bar.xaxis", kind: kind,
+                      hint: "Öffnet die Details der Nacht.") {
+            app.present(.nightDetail(day))
+        }
     }
 
     /// „Angaben ergänzen“: the check-in when the diary has the night's times, else the night editor for that
@@ -475,6 +592,7 @@ struct TonightNowCard: View {
         case .completeNight: "complete"
         case .showDataStatus, .openSettings: "settings"
         case .addNight: "addNight"
+        case .showReport: "report"
         }
     }
 
@@ -492,6 +610,9 @@ struct TonightNowCard: View {
             app.sheet = .settings
         case .addNight:
             app.sheet = .editNight(nil)
+        case .showReport:
+            // The 7-day Bericht; opening it marks the report as seen, so the report day's line goes.
+            app.openReport(.days)
         }
     }
 

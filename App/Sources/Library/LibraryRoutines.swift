@@ -108,10 +108,10 @@ struct LibraryRoutinesEmptyState: View {
 }
 
 enum LibraryRoutines {
-    /// "Abends · 3 Schritte".
+    /// "Abends · 3 Schritte": the steps to tick (blank ones don't count).
     static func subtitle(_ routine: Routine) -> String {
         let timing = timingTitle(routine.timing)
-        let steps = routine.steps.count
+        let steps = routine.value.checklist.count
         guard steps > 0 else { return timing }
         return "\(timing) · \(SerenaFormat.plural(steps, "Schritt", "Schritte"))"
     }
@@ -270,7 +270,7 @@ struct RoutineEditorView: View {
                         }
                     }
                 } footer: {
-                    Text("Optional. Die Schritte siehst du, wenn du die Routine abhakst.")
+                    Text("Optional. Du hakst jeden Schritt einzeln ab.")
                 }
 
                 Section {

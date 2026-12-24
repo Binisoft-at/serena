@@ -158,11 +158,14 @@ public struct BuddyContext: Sendable {
     /// The evening action of the top score lever (`ScoreCoach`), passed in by the app. The evening message
     /// uses it instead of the default sentence – unless it speaks of debt, a bank or points.
     public var eveningAction: String?
+    /// The report line for the day (`TrendReports.buddyLine`): "Dein Wochenbericht ist da." on the report
+    /// day, else at most one trend sentence (`TrendNotice`); nil = nothing to report.
+    public var reportLine: String?
 
     public init(now: Date, clock: DayClock, openNightSince: Date? = nil, hasNights: Bool = true,
                 healthConnected: Bool = false, lastRefresh: Date? = nil, lastNight: LastNight? = nil,
                 windDownAt: Date? = nil, lightsOutAt: Date? = nil, wokeAt: Date? = nil, windDownDone: Bool = false,
-                daysSinceLastOpen: Int? = nil, eveningAction: String? = nil) {
+                daysSinceLastOpen: Int? = nil, eveningAction: String? = nil, reportLine: String? = nil) {
         self.now = now
         self.clock = clock
         self.openNightSince = openNightSince
@@ -176,6 +179,7 @@ public struct BuddyContext: Sendable {
         self.windDownDone = windDownDone
         self.daysSinceLastOpen = daysSinceLastOpen
         self.eveningAction = eveningAction
+        self.reportLine = reportLine
     }
 
     public var phase: BuddyPhase {
@@ -210,6 +214,8 @@ public enum BuddyAction: Hashable, Sendable {
     case openSettings
     /// Enter a night by hand.
     case addNight
+    /// The Bericht sheet (7 days).
+    case showReport
 
     public var title: String {
         switch self {
@@ -220,6 +226,7 @@ public enum BuddyAction: Hashable, Sendable {
         case .showDataStatus: "Datenstand ansehen"
         case .openSettings: "Einstellungen"
         case .addNight: "Nacht eintragen"
+        case .showReport: "Bericht ansehen"
         }
     }
 }
@@ -254,6 +261,8 @@ public enum BuddyCopy {
     public static let evening = "Deine Abendroutine ist bereit, wann immer du magst."
     /// Settings footer for "Buddy-Hinweise".
     public static let presenceFooter = "Leise blendet den Buddy aus. Alle Funktionen bleiben gleich."
+    /// The day line on the report day (action: `BuddyAction.showReport`).
+    public static let reportReady = "Dein Wochenbericht ist da."
 
     /// Never said (handoff, "Nicht verwenden"), compared without case.
     public static let bannedPhrases = [
@@ -281,6 +290,7 @@ public struct BuddyMessage: Equatable, Sendable, Identifiable {
         case offer
         case reentry
         case evening
+        case report
         case preview
         case empty
     }
@@ -322,8 +332,9 @@ public struct BuddyMessage: Equatable, Sendable, Identifiable {
     ///   4. three or more days away: the re-entry sentence;
     ///   5. evening: nothing once the routine is ticked off; else the app's lever text when it is calm, or
     ///      the default sentence – never debt or points;
-    ///   6. day: the empty state without nights; with "Ausführlich" a one-line preview of the evening;
-    ///      with "Kompakt" nothing.
+    ///   6. day: the empty state without nights; then the report line when the app has one (the report
+    ///      day's "Dein Wochenbericht ist da." or one trend sentence, with "Bericht ansehen"); else with
+    ///      "Ausführlich" a one-line preview of the evening; with "Kompakt" nothing.
     public static func message(for context: BuddyContext, presence: BuddyPresence) -> BuddyMessage? {
         guard presence != .quiet else { return nil }
         let phase = context.phase
@@ -349,6 +360,9 @@ public struct BuddyMessage: Equatable, Sendable, Identifiable {
             return BuddyMessage(kind: .evening, pose: .resting, text: eveningText(context.eveningAction), action: .openRoutine)
         }
         guard context.hasNights else { return empty }
+        if let line = reportText(context.reportLine) {
+            return BuddyMessage(kind: .report, pose: .neutral, text: line, action: .showReport)
+        }
         guard presence == .full, let preview = previewText(context) else { return nil }
         return BuddyMessage(kind: .preview, pose: .neutral, text: preview)
     }
@@ -357,6 +371,14 @@ public struct BuddyMessage: Equatable, Sendable, Identifiable {
     static func eveningText(_ action: String?) -> String {
         let text = action?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !text.isEmpty, BuddyCopy.isCalmForEvening(text) else { return BuddyCopy.evening }
+        return text
+    }
+
+    /// The app's report line, trimmed; nil when blank or when it holds a banned phrase.
+    static func reportText(_ line: String?) -> String? {
+        let text = line?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let lower = text.lowercased()
+        guard !text.isEmpty, !BuddyCopy.bannedPhrases.contains(where: { lower.contains($0.lowercased()) }) else { return nil }
         return text
     }
 

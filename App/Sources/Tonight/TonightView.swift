@@ -4,11 +4,18 @@ import UIKit
 import BinisoftKit
 import SerenaCore
 
-/// The Heute tab (home): what matters now in a plain card (`TonightNowCard`: the evening routine, the night,
-/// last night or the evening ahead, with the Buddy's row), then tonight's plan with its 24-hour dial, last night
-/// at a glance (morning and daytime only: the evening has fewer charts and no rating before sleep), tonight's
-/// habits and the program of the day. The phase comes from Core (`BuddyPhase`) at `AppModel.now`, so demo
-/// launches can show any part of the day.
+/// The Heute tab (home). The phase comes from Core (`BuddyPhase`) at `AppModel.now`, so demo launches can show any
+/// part of the day; `TonightNow` turns it into the card's mode and the score style (`HomeScoreStyle`).
+/// - Morning and daytime: the Heute card is the score hero (Schlafwert, headline, one line, with the Buddy's
+///   row), then „Warum 82?“ (the parts of the score), „Deine Nacht“ (times, wake-ups, stages, sleep debt, how
+///   you felt – with the Buddy's short question once the check-in is saved –, one calm tip) and „Verlauf“
+///   (7 days, 30 days by week, 90 days by month).
+/// - While this morning's night is incomplete: the card says so; the newest scored night of the last week as a
+///   compact card, and „Verlauf“.
+/// - Evening and night (and while a night is open): no score, no rating word, no points (decided 22 Dec 2026).
+///   The card leads with the evening routine („Ins Bett“ is the bottom accessory, on iPad also on the card).
+/// Always below: tonight's plan, read-only – its alarm row only opens the Wecker tab, the one place where the
+/// alarm changes – then tonight's habits and the program of the day. Nothing on Heute changes a setting.
 struct TonightView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
@@ -17,6 +24,8 @@ struct TonightView: View {
     @Query(filter: #Predicate<Night> { $0.wokeAt == nil }, sort: \Night.modifiedAt, order: .reverse)
     private var openNights: [Night]
     @Query(filter: #Predicate<HabitLog> { $0.deletedAt == nil }) private var checks: [HabitLog]
+    /// `-DemoScreen tonight-trend` scrolled to „Verlauf“ once.
+    @State private var scrolledToTrend = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -55,31 +64,72 @@ struct TonightView: View {
                                         checks.contains { $0.habit == HabitCatalog.windDown && $0.wakeDay == day }
                                     },
                                     memory: BuddyMemory.of(app))
-        // Last night with its score ring and rating word in the daytime only. In the morning the Heute card
-        // itself stands for last night (score, time span, source); in the evening and at night it waits on Nächte.
-        let showsLastNight = app.analysis.latest != nil && !state.isOpenNight && state.phase == .day
-        return ScrollView {
-            VStack(spacing: Spacing.section) {
-                TonightNowCard(state: state)
-                if !app.analysis.healthAsked {
-                    TonightHealthCard()
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: Spacing.section) {
+                    TonightNowCard(state: state)
+                    if !app.analysis.healthAsked {
+                        TonightHealthCard()
+                    }
+                    if state.showsScoreCards {
+                        scoreCards(state, now: now)
+                    }
+                    TonightPlanCard(now: now, showsRoutineRow: !state.offersRoutine)
+                    TonightHabitsCard(now: now, isNight: state.isNight)
+                    TonightProgramCard(now: now)
                 }
-                if state.showsLastNightFirst, showsLastNight {
-                    TonightLastNightCard(now: now, isStill: state.isNight)
-                }
-                TonightPlanCard(now: now, phase: state.phase, showsRoutineRow: !state.offersRoutine)
-                if !state.showsLastNightFirst, showsLastNight {
-                    TonightLastNightCard(now: now, isStill: state.isNight)
-                }
-                TonightHabitsCard(now: now)
-                TonightProgramCard(now: now)
+                .padding(.horizontal, Spacing.page)
+                .padding(.top, Spacing.tight)
+                .padding(.bottom, Spacing.section)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, Spacing.page)
-            .padding(.top, Spacing.tight)
-            .padding(.bottom, Spacing.section)
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
+            .task {
+                await scrollToTrendIfAsked(proxy, showsTrend: state.showsScoreCards)
+            }
         }
+    }
+
+    /// Morning and daytime: „Warum“ and „Deine Nacht“ for the hero's night, or the compact card for the newest
+    /// scored night while this morning's is incomplete; then „Verlauf“.
+    @ViewBuilder
+    private func scoreCards(_ state: TonightNow, now: Date) -> some View {
+        if let day = state.heroDay {
+            TonightScoreWhyCard(day: day)
+            TonightNightTopicsCard(day: day, today: state.context.today, style: state.style,
+                                   tip: tip(state, day: day), question: question(state, day: day, now: now))
+        } else if case .incomplete = state.mode, let day = state.scoreDay, day != state.context.today {
+            TonightLastNightCard(now: now, wakeDay: day)
+        }
+        TonightTrendCard(now: now)
+            .id(TonightTrendCard.anchor)
+    }
+
+    /// The Buddy's morning question inside „Dein Gefühl“ (the card shows it only once the check-in is saved, so
+    /// Heute never asks twice at once): only when the card is about today's night – the question asks about that
+    /// one – and while there is a question or its "Danke, ist notiert.". nil otherwise, so „Dein Gefühl“ never
+    /// stands empty.
+    private func question(_ state: TonightNow, day: String, now: Date) -> AnyView? {
+        guard day == state.context.today else { return nil }
+        // The card's own rule for the part of the day, so it never gets a slot it leaves empty.
+        let phase = app.sleepPhase(at: now)
+        let service = app.buddyQuestions
+        guard service.answered(.morning, phase: phase, now: now) != nil
+                || service.offer(.morning, phase: phase, now: now) != nil else { return nil }
+        return AnyView(BuddyQuestionCard(moment: .morning, now: now))
+    }
+
+    /// „Für heute Nacht“: the same coaching as the Heute card's evening line (`TonightNow.coaching`).
+    private func tip(_ state: TonightNow, day: String) -> HomeScore.Tip? {
+        HomeScore.tip(coaching: state.coaching, score: app.analysis.night(day)?.score, style: state.style)
+    }
+
+    /// `-DemoScreen tonight-trend`: once, shortly after the screen is up, „Verlauf“ moves to the top.
+    private func scrollToTrendIfAsked(_ proxy: ScrollViewProxy, showsTrend: Bool) async {
+        guard app.launch.isDemo, app.launch.screen == "tonight-trend", showsTrend, !scrolledToTrend else { return }
+        scrolledToTrend = true
+        try? await Task.sleep(for: .milliseconds(600))
+        proxy.scrollTo(TonightTrendCard.anchor, anchor: .top)
     }
 
     /// The night in progress (started in the last 18 hours, not after `now`).

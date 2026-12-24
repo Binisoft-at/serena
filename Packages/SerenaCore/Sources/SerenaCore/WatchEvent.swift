@@ -1,9 +1,9 @@
 import Foundation
 
 /// What the watch tells the iPhone (WatchConnectivity): the alarm rang, was stopped or snoozed, or the
-/// smart alarm woke you early; "Ich bin wach", a check-in or "Ins Bett" on the watch. The iPhone cancels its
-/// backup alarm when the watch alarm was stopped, and takes the morning's wake-up signs from these events
-/// (`wakeSign`).
+/// smart alarm woke you early; "Ich bin wach", a check-in, "Ins Bett" or a Buddy answer on the watch. The
+/// iPhone cancels its backup alarm when the watch alarm was stopped, and takes the morning's wake-up signs from
+/// these events (`wakeSign`).
 public struct WatchEvent: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         /// The watch scheduled its smart-alarm session for `at`.
@@ -22,13 +22,19 @@ public struct WatchEvent: Codable, Equatable, Sendable {
         case wokeUp
         /// "Ins Bett" on the watch; `at` is the tap. The iPhone may clear the morning's wake-up with it.
         case wentToBed
+        /// A Buddy question answered on the watch (`BuddyQuestions`): `reason` = the question id (a `NightTag` id),
+        /// `detail` = the `QuestionAnswer` raw value ("yes", "no", "unsure", "mute"), `wakeDay` = the question's
+        /// wake day, `at` = the tap. The watch has already written a "Ja" tag into its own diary (the single
+        /// writer); the iPhone only notes the answer in its `QuestionLog`. Never a wake-up sign.
+        case answered
     }
 
     public var kind: Kind
     public var wakeDay: String
     public var at: Date
     /// Why: for `smartWake` a `SmartWakeReason` ("movement", "heartRate", "alreadyAwake", "latest"); for
-    /// `wokeUp` a `WakeSignalKind` ("button", "checkIn", "watchAnswer"); the error for `alarmFailed`.
+    /// `wokeUp` a `WakeSignalKind` ("button", "checkIn", "watchAnswer"); the error for `alarmFailed`; the
+    /// question id for `answered`.
     public var reason: String?
     public var minutesEarly: Double?
     public var detail: String?
@@ -54,9 +60,22 @@ public struct WatchEvent: Codable, Equatable, Sendable {
                 return nil
             }
             return WakeSign(kind: sign, at: at, wakeDay: wakeDay)
-        case .alarmScheduled, .alarmFailed, .alarmFired, .alarmSnoozed, .smartWake, .wentToBed:
+        case .alarmScheduled, .alarmFailed, .alarmFired, .alarmSnoozed, .smartWake, .wentToBed, .answered:
             return nil
         }
+    }
+
+    /// A Buddy answer from the watch for the question `questionID` of `wakeDay`.
+    public static func answered(_ answer: QuestionAnswer, questionID: String, wakeDay: String, at: Date) -> WatchEvent {
+        WatchEvent(kind: .answered, wakeDay: wakeDay, at: at, reason: questionID, detail: answer.rawValue)
+    }
+
+    /// The question id and answer of an `answered` event; nil for other kinds, a blank id or an answer this
+    /// build doesn't know.
+    public var answer: (questionID: String, answer: QuestionAnswer)? {
+        guard kind == .answered, let id = reason?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
+              let raw = detail, let answer = QuestionAnswer(rawValue: raw) else { return nil }
+        return (id, answer)
     }
 
     /// As a WatchConnectivity message (`["event": Data]`).

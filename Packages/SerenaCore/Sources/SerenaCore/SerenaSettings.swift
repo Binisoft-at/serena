@@ -143,6 +143,15 @@ public struct SerenaSettings: Codable, Equatable, Sendable {
     /// comments, every function stays).
     public var buddyPresence: BuddyPresence = .compact
 
+    // Buddy questions and reports (one block)
+    /// "Kurze Fragen": at most one short question a day (`BuddyQuestions`), on by default. The answers become
+    /// diary tags; the score never changes with them. "Leise" doesn't turn them off – this switch does.
+    public var buddyQuestions: Bool = true
+    /// Questions muted with "Nicht mehr fragen" (`BuddyQuestion.id`, a `NightTag` id). Ids only, no Health value.
+    public var mutedQuestions: [String] = []
+    /// The day of the weekly report ("Dein Wochenbericht ist da."), ISO weekday 1 = Monday … 7 = Sunday.
+    public var reportWeekday: Int = 7
+
     public var modifiedAt: Date = Date(timeIntervalSince1970: 0)
 
     public init() {}
@@ -157,7 +166,8 @@ public struct SerenaSettings: Codable, Equatable, Sendable {
         case sleepGoalMinutes, schedule, overrides, alarmDevices, smartWake, smartWindowMinutes, smartMinimumSleepMinutes,
              phoneBackupDelayMinutes, snoozeMinutes, gentleRampSeconds, alarmSound, windDownReminder, windDownMinutes,
              bedtimeGraceMinutes, morningCheckIn, nightMessage, enabledHabits, workdays, sourcePriority, ignoredSources,
-             birthYear, recordSnoring, keepClips, clipKeepDays, thaliaDeliver, heraDeliver, buddyPresence, modifiedAt
+             birthYear, recordSnoring, keepClips, clipKeepDays, thaliaDeliver, heraDeliver, buddyPresence,
+             buddyQuestions, mutedQuestions, reportWeekday, modifiedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -193,8 +203,31 @@ public struct SerenaSettings: Codable, Equatable, Sendable {
         thaliaDeliver = v(.thaliaDeliver, d.thaliaDeliver)
         heraDeliver = v(.heraDeliver, d.heraDeliver)
         buddyPresence = v(.buddyPresence, d.buddyPresence)
+        buddyQuestions = v(.buddyQuestions, d.buddyQuestions)
+        mutedQuestions = SerenaSettings.questionIDs(v(.mutedQuestions, d.mutedQuestions))
+        let weekday = v(.reportWeekday, d.reportWeekday)
+        reportWeekday = (1...7).contains(weekday) ? weekday : d.reportWeekday
         modifiedAt = v(.modifiedAt, d.modifiedAt)
     }
+
+    /// Muted question ids as stored: trimmed, without blanks and repeats, in their order.
+    static func questionIDs(_ ids: [String]) -> [String] {
+        var seen = Set<String>()
+        return ids.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// The question was muted with "Nicht mehr fragen".
+    public func isQuestionMuted(_ id: String) -> Bool {
+        mutedQuestions.contains(id.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// "Nicht mehr fragen": the question stays away until the mutes are reset.
+    public mutating func muteQuestion(_ id: String) {
+        mutedQuestions = Self.questionIDs(mutedQuestions + [id])
+    }
+
+    /// "Stummgeschaltete Fragen wieder erlauben".
+    public mutating func unmuteQuestions() { mutedQuestions = [] }
 
     /// Seven days, one per weekday, in order (missing days from the default).
     static func completed(_ days: [ScheduleDay]) -> [ScheduleDay] {

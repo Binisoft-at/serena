@@ -45,6 +45,13 @@ enum DemoData {
         routine.timing = .evening
         routine.steps = ["Handy außerhalb des Schlafzimmers laden", "Die Apple Watch als Wecker nutzen"]
         context.insert(routine)
+        // Its first step is ticked for the coming night (the demo evening lies before the wind-down of the
+        // latest day), so the „Abendroutine“ sheet shows „1 von 2“.
+        if let step = routine.value.checklist.first {
+            let tonight = clock.day(today, adding: 1)
+            let doneAt = clock.date(day: tonight, minutes: -(3 * 60 + 30)) ?? Date()
+            context.insert(HabitLog(habit: step.id, wakeDay: tonight, doneAt: doneAt))
+        }
         let reading = Routine(title: "Zehn Seiten auf Papier lesen")
         reading.symbol = "book"
         reading.timing = .evening

@@ -5,14 +5,12 @@ import SerenaCore
 
 // MARK: - Bedtime planner
 
-/// "Dein Plan für heute Nacht": wind-down and lights-out tiles, the 24-hour dial, the wake-up (opens the Wecker
-/// tab), tonight's sleep need and – in the daytime only – the 14-night sleep debt.
+/// "Dein Plan für heute Nacht", read-only: wind-down and lights-out tiles, the wake-up as a summary row that
+/// opens the Wecker tab (the only place where the alarm is changed, on purpose), tonight's sleep need and – when
+/// the Heute card doesn't offer it – „Abendroutine öffnen“. Nothing here changes a setting.
 struct TonightPlanCard: View {
     var now: Date = Date()
-    /// The part of the day (Core's `BuddyPhase`): the sleep debt shows in the morning and the daytime only,
-    /// never in the evening or at night.
-    var phase: BuddyPhase = .day
-    /// „Abendroutine öffnen“ as a row, when the Heute card doesn't offer it itself (in the morning).
+    /// „Abendroutine öffnen“ as a row, when the Heute card doesn't offer it itself (morning and daytime).
     var showsRoutineRow = false
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -38,17 +36,6 @@ struct TonightPlanCard: View {
                                 value: bedtime.map { SerenaFormat.clock($0.lightsOut, clock: clock) }
                                     ?? SerenaFormat.clock(plan.bedtime))
             }
-            TonightDial(wakeMinutes: plan.wake,
-                        plannedWakeMinutes: tonight?.plan.wake ?? plan.wake,
-                        lightsOutMinutes: bedtime.map { clock.minutesAfterMidnight($0.lightsOut) } ?? plan.bedtime,
-                        windDownMinutes: bedtime.map { clock.minutesAfterMidnight($0.windDownAt) },
-                        smartWindowMinutes: plan.smartWindow,
-                        alarmOn: plan.alarmOn,
-                        clock: clock,
-                        now: now) { minutes in
-                setWake(minutes, wakeDay: wakeDay)
-            }
-            .padding(.vertical, 4)
             rows(plan: plan, tonight: tonight)
             if plan.alarmOn, app.alarms.needsPermission {
                 TonightPermissionHint()
@@ -66,11 +53,12 @@ struct TonightPlanCard: View {
 
     private func rows(plan: NightPlan, tonight: TonightOutlook?) -> some View {
         VStack(spacing: 0) {
+            // A summary only: the alarm is changed in the Wecker tab, never here.
             TonightLinkRow(symbol: plan.alarmOn ? "alarm" : "sun.horizon",
                            title: plan.alarmOn ? "Wecker um \(SerenaFormat.clock(plan.wake))"
                                                : "Aufwachen um \(SerenaFormat.clock(plan.wake))",
                            value: plan.alarmOn ? smartWindow(plan) : "Wecker aus",
-                           hint: "Öffnet den Wecker.") {
+                           hint: "Öffnet den Wecker. Dort änderst du die Weckzeit.") {
                 app.showAlarms()
             }
             Divider().overlay(Palette.divider)
@@ -79,16 +67,6 @@ struct TonightPlanCard: View {
                            value: tonight.map { SerenaFormat.duration(Double($0.need.totalMinutes)) },
                            hint: "Zeigt, wie sich dein Schlafbedarf zusammensetzt.") {
                 app.sheet = .sleepNeed(nil)
-            }
-            if phase.showsSleepDebt, let debt = tonight?.debt, debt.hasData, debt.minutes >= 15 {
-                Divider().overlay(Palette.divider)
-                // Neutral, never alarming: a calendar, not an hourglass, in the secondary text colour.
-                TonightLinkRow(symbol: "calendar", tint: Palette.textSecondary,
-                               title: "Schlafschuld (\(SleepDebt.windowNights) Nächte)",
-                               value: SerenaFormat.duration(debt.minutes),
-                               hint: "Zeigt, wie sich dein Schlafbedarf zusammensetzt.") {
-                    app.sheet = .sleepNeed(nil)
-                }
             }
             if showsRoutineRow {
                 Divider().overlay(Palette.divider)
@@ -104,14 +82,6 @@ struct TonightPlanCard: View {
     private func smartWindow(_ plan: NightPlan) -> String? {
         guard plan.smartWindow > 0 else { return nil }
         return "Weckfenster \(SerenaFormat.clock(plan.wake - plan.smartWindow))–\(SerenaFormat.clock(plan.wake))"
-    }
-
-    /// The dial moved the wake time: a one-off change for that morning (also turns its alarm on).
-    private func setWake(_ minutes: Int, wakeDay: String) {
-        let clock = app.analysis.clock
-        app.settings.update { settings in
-            settings = AlarmPlanner.setWake(minutes, for: wakeDay, in: settings, now: now, clock: clock)
-        }
     }
 }
 
@@ -145,64 +115,80 @@ struct TonightLinkRow: View {
     var value: String?
     var hint: String?
     let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Spacing.item) {
-                Image(systemName: symbol)
-                    .foregroundStyle(tint)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
-                let titleText = Text(title)
-                    .foregroundStyle(Palette.textPrimary)
-                let valueText = value.map { text in
-                    Text(text)
-                        .foregroundStyle(Palette.textSecondary)
-                        .monospacedDigit()
-                }
-                if dynamicTypeSize.isAccessibilitySize {
-                    // The value under the title, which stays on one line: beside the value, words would
-                    // break apart.
-                    VStack(alignment: .leading, spacing: 2) {
-                        titleText
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.4)
-                        valueText
-                    }
-                    Spacer(minLength: Spacing.tight)
-                } else {
-                    titleText
-                    Spacer(minLength: Spacing.tight)
-                    valueText
-                }
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Palette.textSecondary)
-                    .accessibilityHidden(true)
-            }
-            .font(.subheadline)
-            .padding(.vertical, 10)
-            .frame(minHeight: Spacing.touch)
-            .contentShape(.rect)
+            TonightLinkLabel(symbol: symbol, tint: tint, title: title, value: value)
         }
         .buttonStyle(.plain)
         .accessibilityHint(hint ?? "")
     }
 }
 
+/// The look of a `TonightLinkRow` (also the label of a NavigationLink): symbol, title, value and a chevron.
+struct TonightLinkLabel: View {
+    let symbol: String
+    var tint: Color = Palette.accent
+    let title: String
+    var value: String?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        HStack(spacing: Spacing.item) {
+            Image(systemName: symbol)
+                .foregroundStyle(tint)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            let titleText = Text(title)
+                .foregroundStyle(Palette.textPrimary)
+            let valueText = value.map { text in
+                Text(text)
+                    .foregroundStyle(Palette.textSecondary)
+                    .monospacedDigit()
+            }
+            if dynamicTypeSize.isAccessibilitySize {
+                // The value under the title, which stays on one line: beside the value, words would
+                // break apart.
+                VStack(alignment: .leading, spacing: 2) {
+                    titleText
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.4)
+                    valueText
+                }
+                Spacer(minLength: Spacing.tight)
+            } else {
+                titleText
+                Spacer(minLength: Spacing.tight)
+                valueText
+            }
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+        }
+        .font(.subheadline)
+        .padding(.vertical, 10)
+        .frame(minHeight: Spacing.touch)
+        .contentShape(.rect)
+    }
+}
+
 // MARK: - Last night
 
-/// "Letzte Nacht": score ring, time asleep and the story's headline; opens the night detail.
+/// "Letzte Nacht": score ring, time asleep and the story's headline; opens the night detail. Heute shows it
+/// while this morning's night is incomplete, for the newest scored night of the last week (`HomeScore.eyebrow`:
+/// „Gestern“, „So., 20. Dez.“ – never an old night as „Letzte Nacht“).
 struct TonightLastNightCard: View {
     var now: Date = Date()
+    /// The night to show; nil: the latest one.
+    var wakeDay: String?
     /// At night the ring shows its value at once (night views stay still).
     var isStill = false
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        if let latest = app.analysis.latest {
+        if let latest = wakeDay.flatMap({ app.analysis.night($0) }) ?? app.analysis.latest {
             Button {
                 app.sheet = .nightDetail(latest.wakeDay)
             } label: {
@@ -238,11 +224,11 @@ struct TonightLastNightCard: View {
         let summary = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.item))
             : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.item + 4))
+        let caption = HomeScore.eyebrow(wakeDay: night.wakeDay, today: today, clock: clock)
+            ?? SerenaFormat.relativeDay(night.wakeDay, today: today, clock: clock)
         return VStack(alignment: .leading, spacing: Spacing.item) {
             HStack {
-                CaptionLabel(title: night.wakeDay == today ? "Letzte Nacht"
-                                 : SerenaFormat.relativeDay(night.wakeDay, today: today, clock: clock),
-                             symbol: "moon.zzz")
+                CaptionLabel(title: caption, symbol: "moon.zzz")
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 Spacer()
@@ -321,9 +307,14 @@ struct TonightDurationText: View {
 
 // MARK: - Habits
 
-/// Tonight's habits (and this morning's before noon): tap to tick off; automatic ones Serena ticks itself.
+/// Tonight's habits (and this morning's before noon): tap to tick off; automatic ones Serena ticks itself. An
+/// own routine with steps is never ticked as a whole here: it shows as a progress row („1 von 2“, Core's
+/// `RoutineChecklist`, the same rule as everywhere: done exactly when all its steps are), and the evening's opens
+/// the „Abendroutine“ sheet, where each step is ticked on its own.
 struct TonightHabitsCard: View {
     var now: Date = Date()
+    /// After lights-out or during an open night: no haptic.
+    var isNight = false
     @Environment(AppModel.self) private var app
     @Query(filter: #Predicate<HabitLog> { $0.deletedAt == nil }) private var checks: [HabitLog]
     @Query(filter: #Predicate<Routine> { $0.deletedAt == nil }, sort: \Routine.sortOrder) private var routines: [Routine]
@@ -332,10 +323,13 @@ struct TonightHabitsCard: View {
     var body: some View {
         let clock = app.analysis.clock
         let now = self.now
-        let habits = HabitCatalog.active(settings: app.settings.value, routines: routines.map(\.value))
+        let custom = routines.map(\.value)
+        let habits = HabitCatalog.active(settings: app.settings.value, routines: custom)
         let evening = habits.filter { $0.timing == .evening }
         let morning = clock.hour(now) < DayClock.nightEndHour
             ? habits.filter { $0.timing == .morning && !$0.isAutomatic } : []
+        // The ticked HabitLog ids by wake day, once per body.
+        let ticked = Dictionary(grouping: checks, by: \.wakeDay).mapValues { Set($0.map(\.habit)) }
         VStack(alignment: .leading, spacing: Spacing.item) {
             SectionTitle("Gewohnheiten", subtitle: "Hake ab, was du heute Abend erledigt hast")
             if evening.isEmpty && morning.isEmpty {
@@ -353,7 +347,7 @@ struct TonightHabitsCard: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.textSecondary)
                 ForEach(morning) { habit in
-                    row(habit, now: now, clock: clock)
+                    row(habit, now: now, clock: clock, ticked: ticked, routines: custom)
                 }
             }
             if !evening.isEmpty {
@@ -363,7 +357,7 @@ struct TonightHabitsCard: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
                 ForEach(evening) { habit in
-                    row(habit, now: now, clock: clock)
+                    row(habit, now: now, clock: clock, ticked: ticked, routines: custom)
                 }
             }
         }
@@ -373,9 +367,10 @@ struct TonightHabitsCard: View {
     }
 
     @ViewBuilder
-    private func row(_ habit: HabitDefinition, now: Date, clock: DayClock) -> some View {
+    private func row(_ habit: HabitDefinition, now: Date, clock: DayClock, ticked: [String: Set<String>],
+                     routines: [CustomRoutine]) -> some View {
         let wakeDay = HabitCatalog.wakeDay(for: habit, doneAt: now, clock: clock)
-        let done = checks.contains { $0.habit == habit.id && $0.wakeDay == wakeDay }
+        let dayTicks = ticked[wakeDay] ?? []
         if habit.isAutomatic {
             HStack(spacing: Spacing.item) {
                 Image(systemName: habit.symbol)
@@ -398,10 +393,14 @@ struct TonightHabitsCard: View {
             .padding(.vertical, 4)
             .frame(minHeight: Spacing.touch)
             .accessibilityElement(children: .combine)
+        } else if let routine = RoutineChecklist.routineWithSteps(habit.id, in: routines) {
+            stepsRow(habit, progress: RoutineChecklist.progress(routine, ticked: dayTicks),
+                     opensSheet: habit.timing == .evening)
         } else {
+            let done = dayTicks.contains(habit.id)
             Button {
                 app.store.toggle(habit: habit.id, wakeDay: wakeDay, at: now)
-                if !done { ticks += 1 }
+                if !done, !isNight { ticks += 1 }
             } label: {
                 HStack(spacing: Spacing.item) {
                     Image(systemName: habit.symbol)
@@ -414,10 +413,10 @@ struct TonightHabitsCard: View {
                         .strikethrough(done, color: Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: Spacing.tight)
+                    // No symbol transition: nothing animates on Heute at night.
                     Image(systemName: done ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
                         .foregroundStyle(done ? Palette.successText : Palette.controlBorder)
-                        .contentTransition(.symbolEffect(.replace))
                         .accessibilityHidden(true)
                 }
                 .padding(.vertical, 4)
@@ -427,6 +426,55 @@ struct TonightHabitsCard: View {
             .buttonStyle(.plain)
             .accessibilityValue(done ? "Erledigt" : "Offen")
             .accessibilityAddTraits(done ? .isSelected : [])
+        }
+    }
+
+    /// A routine with steps: "Handy raus aus dem Schlafzimmer · 1 von 2 ›". An evening routine opens the
+    /// „Abendroutine“ sheet with its steps; a morning one only shows how far it is (no sheet lists morning
+    /// steps yet), and neither is ever ticked as a whole.
+    @ViewBuilder
+    private func stepsRow(_ habit: HabitDefinition, progress: ChecklistProgress, opensSheet: Bool) -> some View {
+        let content = HStack(spacing: Spacing.item) {
+            Image(systemName: progress.isComplete ? "checkmark.circle.fill" : habit.symbol)
+                .foregroundStyle(progress.isComplete ? Palette.successText : Palette.accent)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            Text(habit.title)
+                .font(.subheadline)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Spacing.tight)
+            Text(progress.shortText)
+                .font(.subheadline)
+                .foregroundStyle(progress.isComplete ? Palette.successText : Palette.textSecondary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .layoutPriority(1)
+            if opensSheet {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.textSecondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 4)
+        .frame(minHeight: Spacing.touch)
+        .contentShape(.rect)
+        if opensSheet {
+            Button {
+                app.openEveningRoutine()
+            } label: {
+                content
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(habit.title)
+            .accessibilityValue(progress.spokenText)
+            .accessibilityHint("Öffnet die Abendroutine. Dort hakst du die Schritte einzeln ab.")
+        } else {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(habit.title)
+                .accessibilityValue(progress.spokenText)
         }
     }
 }

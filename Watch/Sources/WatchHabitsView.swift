@@ -3,7 +3,8 @@ import SwiftData
 import WatchKit
 import SerenaCore
 
-/// Tonight's habits to tick off (the ones you tick yourself; Serena ticks the automatic ones from the night).
+/// Tonight's habits to tick off (the ones you tick yourself; Serena ticks the automatic ones from the night). A
+/// routine with steps opens its steps (`WatchRoutineStepsView`) instead of being ticked as a whole.
 struct WatchHabitsView: View {
     @Environment(WatchModel.self) private var model
     @Query(filter: #Predicate<HabitLog> { $0.deletedAt == nil }, sort: \HabitLog.doneAt, order: .reverse)
@@ -14,6 +15,7 @@ struct WatchHabitsView: View {
 
     var body: some View {
         let habits = model.manualHabits
+        let values = routines.map(\.value)
         let evening = habits.filter { $0.timing == .evening }
         let morning = habits.filter { $0.timing == .morning }
         List {
@@ -26,14 +28,14 @@ struct WatchHabitsView: View {
             if !evening.isEmpty {
                 Section("Heute Abend") {
                     ForEach(evening) { habit in
-                        WatchHabitRow(habit: habit, isDone: isDone(habit)) { model.toggle(habit) }
+                        row(habit, routines: values)
                     }
                 }
             }
             if !morning.isEmpty {
                 Section("Am Morgen") {
                     ForEach(morning) { habit in
-                        WatchHabitRow(habit: habit, isDone: isDone(habit)) { model.toggle(habit) }
+                        row(habit, routines: values)
                     }
                 }
             }
@@ -42,9 +44,51 @@ struct WatchHabitsView: View {
         // No container background: the system black stays (calm at night, OLED).
     }
 
-    private func isDone(_ habit: HabitDefinition) -> Bool {
+    @ViewBuilder
+    private func row(_ habit: HabitDefinition, routines: [CustomRoutine]) -> some View {
         let day = model.habitDay(habit)
-        return logs.contains { $0.habit == habit.id && $0.wakeDay == day }
+        let ticked = HabitLog.ticked(logs, wakeDay: day)
+        if let routine = RoutineChecklist.routineWithSteps(habit.id, in: routines) {
+            WatchRoutineRow(routine: routine, wakeDay: day, progress: RoutineChecklist.progress(routine, ticked: ticked))
+        } else {
+            WatchHabitRow(habit: habit, isDone: ticked.contains(habit.id)) { model.toggleChecked(habit) }
+        }
+    }
+}
+
+/// A routine with steps: a drill-in to its steps, with the circle filled once all are ticked and „1 von 2“.
+private struct WatchRoutineRow: View {
+    let routine: CustomRoutine
+    let wakeDay: String
+    let progress: ChecklistProgress
+
+    var body: some View {
+        NavigationLink {
+            WatchRoutineStepsView(routine: routine, wakeDay: wakeDay)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: progress.isComplete ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(progress.isComplete ? Palette.successText : Palette.controlBorder)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(routine.title)
+                        .font(.body)
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(progress.shortText)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.textSecondary)
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: Spacing.touch)
+            .contentShape(.rect)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(routine.title), \(progress.spokenText)")
+        .accessibilityHint("Öffnet die Schritte.")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

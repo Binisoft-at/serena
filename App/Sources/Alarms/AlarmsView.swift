@@ -4,7 +4,10 @@ import BinisoftKit
 import SerenaCore
 
 /// The Wecker tab: the next alarm, the coming seven mornings with one-off changes, where it rings, smart
-/// wake, how it rings, the weekly schedule and the iPhone's AlarmKit permission. Its NavigationStack comes
+/// wake, how it rings, the weekly schedule and the iPhone's AlarmKit permission. It is the only place where
+/// alarms and wake times change (Heute, Settings and the watch home only show them). A morning's wake time is
+/// edited in a sheet on a draft (`AlarmsMorningEditor`: „Abbrechen“ / „Fertig“); the skip button and the swipes
+/// save at once and show a toast with „Widerrufen“ (`AppModel.changeAlarmMorning`). Its NavigationStack comes
 /// from the tab (`MainTabs`); the settings gear sits on the leading side as on every tab.
 struct AlarmsView: View {
     @Environment(AppModel.self) private var app
@@ -36,7 +39,7 @@ struct AlarmsView: View {
 
 // MARK: - Next alarm
 
-/// The next alarm, big, with "Nächsten Wecker auslassen".
+/// The next alarm, big, with the one-tap "Morgen auslassen" (undo in the toast).
 private struct AlarmsNextSection: View {
     @Environment(AppModel.self) private var app
 
@@ -72,7 +75,7 @@ private struct AlarmsNextSection: View {
             .accessibilityElement(children: .combine)
             if let next = app.alarms.nextAlarm {
                 Button {
-                    app.settings.alarmsApply { AlarmPlanner.skip(next.wakeDay, in: $0, now: Date(), clock: clock) }
+                    app.changeAlarmMorning(next.wakeDay) { AlarmPlanner.skip(next.wakeDay, in: $0, now: Date(), clock: clock) }
                 } label: {
                     Label("\(AlarmsText.skipTitle(next.wakeDay, now: now, clock: clock))", systemImage: "forward.end")
                 }
@@ -145,7 +148,8 @@ private struct AlarmsStatusSection: View {
 
 // MARK: - The coming mornings
 
-/// The coming seven mornings: wake time, on/off and one-off changes; tap to change, swipe to skip.
+/// The coming seven mornings: wake time, on/off and one-off changes. A tap opens the morning editor (a sheet that
+/// saves only with „Fertig“); a swipe skips a morning or brings it back to the schedule, each with an undo toast.
 private struct AlarmsWeekSection: View {
     @Environment(AppModel.self) private var app
 
@@ -155,15 +159,18 @@ private struct AlarmsWeekSection: View {
         let week = AlarmPlanner.week(settings: app.settings.value, now: now, clock: clock)
         Section {
             ForEach(week) { day in
-                NavigationLink {
-                    AlarmsDayView(wakeDay: day.wakeDay)
+                Button {
+                    app.present(.alarmMorning(day.wakeDay))
                 } label: {
                     AlarmsDayRow(day: day, now: now, clock: clock)
+                        .foregroundStyle(Palette.textPrimary)
+                        .contentShape(.rect)
                 }
+                .accessibilityHint("Öffnet die Weckzeit für diesen Morgen.")
                 .swipeActions(edge: .trailing) {
                     if day.plan.alarmOn {
                         Button("Auslassen") {
-                            app.settings.alarmsApply { AlarmPlanner.skip(day.wakeDay, in: $0, now: Date(), clock: clock) }
+                            app.changeAlarmMorning(day.wakeDay) { AlarmPlanner.skip(day.wakeDay, in: $0, now: Date(), clock: clock) }
                         }
                         .tint(Palette.brand)
                     }
@@ -171,7 +178,9 @@ private struct AlarmsWeekSection: View {
                 .swipeActions(edge: .leading) {
                     if day.isOverride {
                         Button("Wieder normal") {
-                            app.settings.alarmsApply { AlarmPlanner.clearOverride(day.wakeDay, in: $0, now: Date(), clock: clock) }
+                            app.changeAlarmMorning(day.wakeDay) {
+                                AlarmPlanner.clearOverride(day.wakeDay, in: $0, now: Date(), clock: clock)
+                            }
                         }
                         .tint(Palette.brand)
                     }
@@ -185,7 +194,6 @@ private struct AlarmsWeekSection: View {
                 .foregroundStyle(Palette.textSecondary)
         }
         .listRowBackground(Palette.surface)
-        .sensoryFeedback(.selection, trigger: app.settings.value.overrides.count)
     }
 }
 

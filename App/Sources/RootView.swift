@@ -5,7 +5,8 @@ import BinisoftKit
 import SerenaCore
 
 /// Tab bar (a sidebar on iPad) with the night button as the bottom accessory.
-/// Wecker is a tab; Abendroutine and Schlafnotiz are sheets (`AppSheet`).
+/// Wecker is a tab (the only place where alarms change; a morning's editor is a sheet there); Abendroutine and
+/// Schlafnotiz are sheets (`AppSheet`).
 struct RootView: View {
     @Environment(AppModel.self) private var app
 
@@ -197,6 +198,10 @@ private struct SheetContent: View {
             RoutineEditorView(routineID: id)
         case .connectHealth:
             ConnectHealthView()
+        case .alarmMorning(let day):
+            AlarmsMorningEditor(wakeDay: day)
+        case .report(let range):
+            ReportView(range: range)
         }
     }
 }

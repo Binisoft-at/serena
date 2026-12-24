@@ -4,7 +4,8 @@ import BinisoftKit
 import SerenaCore
 
 /// The Nächte tab: one night at a time (pick a day or swipe) with its score, story and stages, today's
-/// energy, tonight's plan, in the daytime what lifts the score, and the trends of the last two weeks.
+/// energy, tonight's plan, in the daytime what lifts the score, the way to the Buddy's Bericht and the trends of
+/// the last two weeks.
 struct SleepView: View {
     @Environment(AppModel.self) private var app
     @State private var showsHistory = false
@@ -218,6 +219,15 @@ private struct SleepNightSections: View {
                 SleepCoachCard(coaching: coaching)
             }
 
+            // The Buddy's report for 7, 30 or 90 days – in the evening and at night without bank and points.
+            Button {
+                app.openReport(.days)
+            } label: {
+                SleepReportRow()
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Öffnet den Bericht.")
+
             SleepTrendsSection(day: day)
 
             NavigationLink {
@@ -227,6 +237,37 @@ private struct SleepNightSections: View {
             }
             .buttonStyle(.plain)
         }
+    }
+}
+
+/// „Bericht – 7, 30 oder 90 Tage im Überblick“ with a chevron; opens the Bericht.
+private struct SleepReportRow: View {
+    var body: some View {
+        HStack(spacing: Spacing.item) {
+            Image(systemName: "chart.bar.doc.horizontal")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Palette.accent)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ReportCopy.title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Palette.textPrimary)
+                Text(ReportCopy.nightsRowSubtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+        }
+        .contentShape(.rect)
+        .serenaCard(padding: 16)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -256,8 +256,9 @@ final class AlarmService {
             AppLog.info("Watch alarm armed (\(day))", category: "alarms")
         case .alarmFired:
             AppLog.info("Watch alarm ringing (\(day))", category: "alarms")
-        case .wokeUp, .wentToBed:
-            // Wake-up signs for the wake-up detection (AppModel); the alarms stay as they are.
+        case .wokeUp, .wentToBed, .answered:
+            // Wake-up signs for the wake-up detection and the Buddy's answers (AppModel); the alarms stay as they
+            // are.
             return
         }
         saveState()

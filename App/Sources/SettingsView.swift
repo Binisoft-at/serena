@@ -4,9 +4,14 @@ import UIKit
 import BinisoftKit
 import SerenaCore
 
-/// Settings (a sheet, opened from the gear on every tab): sleep goal and schedule, waking, evening and
-/// morning, habits, night sounds, Apple Health, voice guides, Thalia and Hera, appearance and the Buddy,
+/// Settings (a sheet, opened from the gear on every tab): sleep goal and workdays, the way to the Wecker tab,
+/// evening and morning, habits, night sounds, Apple Health, voice guides, Thalia and Hera, appearance and the
+/// Buddy (its hints, the short questions and the report day: `SettingsBuddySection`, Settings/SettingsBuddy.swift),
 /// iCloud and data, help, about.
+///
+/// Wake times, the weekly schedule, smart wake and the alarm sound change only in the Wecker tab
+/// (`AlarmsView`): Settings shows the next alarm read-only and a button there, so nothing here can move an
+/// alarm by accident.
 ///
 /// Serena's own settings are `SerenaSettings` (synced through iCloud key-value storage) and change only
 /// through `SettingsStore.update`. The ElevenLabs key lives in the Keychain (`SecureStore`), never here.
@@ -18,8 +23,7 @@ struct SettingsView: View {
             Form {
                 Group {
                     SettingsSleepSection()
-                    SettingsScheduleSection()
-                    SettingsWakingSection()
+                    SettingsAlarmsLinkSection()
                     SettingsEveningSection()
                     SettingsMorningSection()
                     SettingsHabitsSection()
@@ -161,54 +165,39 @@ private struct SettingsWorkdaysRow: View {
     }
 }
 
-// MARK: - Waking
+// MARK: - Alarms
 
-private struct SettingsWakingSection: View {
+/// „Wecker und Zeitplan“: the next alarm, read-only, and a button that closes Settings and opens the Wecker tab
+/// (`AppModel.showAlarms`; Settings holds no input, so it closes).
+private struct SettingsAlarmsLinkSection: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let settings = app.settings
-        let value = settings.value
         Section {
-            Picker("Wo der Wecker klingelt", selection: settings.settingsFormBinding(\.alarmDevices)) {
-                ForEach(AlarmDevices.allCases, id: \.self) { devices in
-                    Text(devices.title).tag(devices)
-                }
+            SettingsValueRow(title: "Nächster Wecker", value: nextAlarm)
+            Button {
+                app.showAlarms()
+            } label: {
+                Label("Im Tab „Wecker“ ändern", systemImage: "alarm")
             }
-            Toggle("Smartes Wecken", isOn: settings.settingsFormBinding(\.smartWake))
-            if value.smartWake {
-                Stepper(value: settings.settingsFormBinding(\.smartWindowMinutes), in: 10...45, step: 5) {
-                    SettingsValueRow(title: "Weckfenster", value: SettingsText.minutes(value.smartWindowMinutes))
-                }
-                Stepper(value: settings.settingsFormBinding(\.smartMinimumSleepMinutes), in: 180...420, step: 30) {
-                    SettingsValueRow(title: "Mindestens geschlafen",
-                                     value: SerenaFormat.duration(Double(value.smartMinimumSleepMinutes)))
-                }
-            }
-            if value.alarmDevices == .watchWithPhoneBackup {
-                Stepper(value: settings.settingsFormBinding(\.phoneBackupDelayMinutes), in: 1...15) {
-                    SettingsValueRow(title: "iPhone als Reserve nach",
-                                     value: SettingsText.minutes(value.phoneBackupDelayMinutes))
-                }
-            }
-            Stepper(value: settings.settingsFormBinding(\.snoozeMinutes), in: 1...20) {
-                SettingsValueRow(title: "Schlummern", value: SettingsText.minutes(value.snoozeMinutes))
-            }
-            Stepper(value: settings.settingsFormBinding(\.gentleRampSeconds), in: 0...300, step: 15) {
-                SettingsValueRow(title: "Sanft stärker werden", value: SettingsText.seconds(value.gentleRampSeconds))
-            }
-            Picker("Weckton", selection: settings.settingsFormBinding(\.alarmSound)) {
-                ForEach(SettingsAlarmSound.choices(current: value.alarmSound)) { sound in
-                    Text(sound.title).tag(sound.id)
-                }
-            }
+            .accessibilityHint("Schließt die Einstellungen und öffnet den Wecker.")
         } header: {
-            Text("Wecken")
+            Text("Wecker und Zeitplan")
                 .foregroundStyle(Palette.textSecondary)
         } footer: {
-            Text("Beim smarten Wecken weckt dich Serena im Weckfenster vor deiner Weckzeit, sobald deine Uhr Bewegung oder einen steigenden Puls bemerkt – spätestens zur Weckzeit. Hast du weniger als die Mindestzeit geschlafen, weckt Serena erst zur Weckzeit.")
+            Text("Weckzeiten, Wochenplan, smartes Wecken und Weckton änderst du im Tab „Wecker“ – so verstellt sich nichts aus Versehen.")
                 .foregroundStyle(Palette.textSecondary)
         }
+    }
+
+    /// "Morgen, 06:45", "Samstag, 09:30", "Mo., 4. Jän., 06:45", or "Keiner geplant" within the coming week.
+    private var nextAlarm: String {
+        let clock = DayClock.current
+        let now = Date()
+        guard let next = app.alarms.nextAlarm,
+              clock.daysBetween(clock.day(now), next.wakeDay) <= AlarmPlanner.horizonDays else { return "Keiner geplant" }
+        return AlarmPlanner.relativeDay(next.wakeDay, now: now, clock: clock) + ", "
+            + SerenaFormat.clock(next.wakeAt, clock: clock)
     }
 }
 
@@ -407,30 +396,6 @@ private struct SettingsThaliaSection: View {
     }
 }
 #endif
-
-// MARK: - Buddy
-
-/// "Buddy-Hinweise": Ausführlich, Kompakt (default) or Leise (`SerenaSettings.buddyPresence`, synced). Leise
-/// hides the figure and its proactive hints; every function and the screens' own texts stay.
-private struct SettingsBuddySection: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        Section {
-            Picker("Buddy-Hinweise", selection: app.settings.settingsFormBinding(\.buddyPresence)) {
-                ForEach(BuddyPresence.allCases, id: \.self) { presence in
-                    Text(presence.title).tag(presence)
-                }
-            }
-        } header: {
-            Text("Buddy")
-                .foregroundStyle(Palette.textSecondary)
-        } footer: {
-            Text(BuddyCopy.presenceFooter)
-                .foregroundStyle(Palette.textSecondary)
-        }
-    }
-}
 
 // MARK: - Help and about
 

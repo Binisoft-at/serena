@@ -3,62 +3,94 @@ import SwiftData
 import BinisoftKit
 import SerenaCore
 
-/// „Abendroutine“ (sheet): tonight's times, the evening steps to tick off (the evening habits that are on and
-/// your own evening routines with their steps), a calm guide and a sound to wind down with, and „Abendroutine
-/// erledigt“, which ticks the habit „Abendroutine“ (when it is on) and closes quietly. Opened from Heute, the
-/// Routine tab, the + sheet, ⇧⌘R and the wind-down reminder (`AppModel.openEveningRoutine()`). No Buddy here:
-/// sheets stay plain.
+/// „Abendroutine“ (sheet): tonight's times, the evening's checklist (the evening habits that are on and your own
+/// evening routines; each step of a routine is ticked on its own), a calm guide and a sound to wind down with, and
+/// „Abendroutine erledigt“, which ticks the habit „Abendroutine“ (when it is on) and closes quietly. Opened from
+/// Heute, the Routine tab, the + sheet, ⇧⌘R and the wind-down reminder (`AppModel.openEveningRoutine()`). No Buddy
+/// figure here: sheets stay plain. The Buddy's evening question, when there is one, is a plain card after the
+/// steps (`BuddyQuestionSection`).
 struct EveningRoutineView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
-    @Query(filter: #Predicate<HabitLog> { $0.deletedAt == nil }) private var checks: [HabitLog]
-    @Query(filter: #Predicate<Routine> { $0.deletedAt == nil }, sort: \Routine.sortOrder) private var routines: [Routine]
-    @Query(filter: #Predicate<Guide> { $0.deletedAt == nil }) private var guides: [Guide]
-    /// The sleep timer the Routine tab's sounds use.
-    @AppStorage("serena.library.soundTimer") private var soundTimer = 30
     @State private var showPlayer = false
-    @State private var ticks = 0
 
     init() {}
 
     var body: some View {
-        let now = app.now
-        let clock = app.analysis.clock
-        let routineDay = clock.nightDay(for: now)
+        // From 12:00 the list belongs to the coming night and stays through it, so it starts fresh each evening.
+        let routineDay = app.analysis.clock.nightDay(for: app.now)
         NavigationStack {
-            List {
-                timesSection(now: now, clock: clock)
-                stepsSection(now: now, clock: clock)
-                calmSection
-            }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Palette.background)
-            .foregroundStyle(Palette.textPrimary)
-            .navigationTitle("Abendroutine")
-            .inlineNavigationTitle()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Fertig") {
-                        dismiss()
-                    }
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                footer(routineDay: routineDay)
-            }
+            EveningRoutineList(routineDay: routineDay, showPlayer: $showPlayer)
+                .id(routineDay)
         }
-        .sensoryFeedback(.selection, trigger: ticks)
         .fullScreenCover(isPresented: $showPlayer) {
             LibraryPlayerView()
                 .environment(app)
                 .appearanceFromSettings()
         }
     }
+}
+
+/// The sheet's content for one evening. Its ticks come from a query of that wake day only.
+private struct EveningRoutineList: View {
+    let routineDay: String
+    @Binding var showPlayer: Bool
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @Query private var checks: [HabitLog]
+    @Query(filter: #Predicate<Routine> { $0.deletedAt == nil }, sort: \Routine.sortOrder) private var routines: [Routine]
+    @Query(filter: #Predicate<Guide> { $0.deletedAt == nil }) private var guides: [Guide]
+    /// The sleep timer the Routine tab's sounds use.
+    @AppStorage("serena.library.soundTimer") private var soundTimer = 30
+    /// Counts ticks made before the night, for the one quiet haptic (never on an untick, never after lights-out).
+    @State private var ticks = 0
+
+    init(routineDay: String, showPlayer: Binding<Bool>) {
+        self.routineDay = routineDay
+        _showPlayer = showPlayer
+        let day = routineDay
+        _checks = Query(filter: #Predicate<HabitLog> { $0.deletedAt == nil && $0.wakeDay == day })
+    }
+
+    var body: some View {
+        let now = app.now
+        let values = routines.map(\.value)
+        let groups = EveningChecklist.groups(settings: app.settings.value, routines: values)
+        let ticked = Set(checks.map(\.habit))
+        let overall = EveningChecklist.progress(groups, ticked: ticked)
+        List {
+            timesSection(now: now)
+            habitsSection(groups.first { $0.kind == .habits }, overall: overall, ticked: ticked, routines: values)
+            ForEach(groups.filter { $0.kind == .routine }) { group in
+                routineSection(group, ticked: ticked, routines: values)
+            }
+            // The Buddy's short question for the coming night, after the steps (a section only while there is
+            // one or its "Danke"; never at night).
+            BuddyQuestionSection(moment: .evening, now: now)
+            calmSection
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Palette.background)
+        .foregroundStyle(Palette.textPrimary)
+        .navigationTitle("Abendroutine")
+        .inlineNavigationTitle()
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Fertig") {
+                    dismiss()
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            footer(overall: overall)
+        }
+        .sensoryFeedback(.selection, trigger: ticks)
+    }
 
     // MARK: Heute Abend
 
-    private func timesSection(now: Date, clock: DayClock) -> some View {
+    private func timesSection(now: Date) -> some View {
         let times = EveningRoutineTimes(app: app, now: now)
         return Section {
             EveningRoutineTimeRow(title: "Abendroutine ab", symbol: "moon.haze", value: times.windDown)
@@ -77,17 +109,25 @@ struct EveningRoutineView: View {
 
     // MARK: Deine Schritte
 
-    private func stepsSection(now: Date, clock: DayClock) -> some View {
-        let steps = EveningRoutineSteps.habits(settings: app.settings.value, routines: routines)
+    /// „Deine Schritte“ with the whole evening's progress („3 von 5“, „Alles erledigt“): the habits and the
+    /// routines without steps, „Eigene Routine anlegen“, and with nothing for the evening yet a suggestion.
+    private func habitsSection(_ group: ChecklistGroup?, overall: ChecklistProgress, ticked: Set<String>,
+                               routines: [CustomRoutine]) -> some View {
+        let items = group?.items ?? []
         return Section {
-            if steps.isEmpty {
+            if overall.isEmpty {
                 Text("Noch keine Schritte für den Abend. Wenn du magst, leg eine eigene Routine an – zum Beispiel „Licht dimmen“ oder „Tee statt Handy“.")
                     .font(.subheadline)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if !routines.contains(where: { $0.timing == .evening }) {
+                    suggestionRow
+                }
             }
-            ForEach(steps) { habit in
-                stepRow(habit, now: now, clock: clock)
+            ForEach(items) { item in
+                ChecklistRow(title: item.title, symbol: item.symbol, isDone: ticked.contains(item.id)) {
+                    toggle(item, routines: routines)
+                }
             }
             Button {
                 app.sheet = .routineEditor(nil)
@@ -97,52 +137,52 @@ struct EveningRoutineView: View {
                     .frame(minHeight: Spacing.touch, alignment: .leading)
             }
         } header: {
-            Text("Deine Schritte")
-                .foregroundStyle(Palette.textSecondary)
+            ChecklistHeader(title: "Deine Schritte", progress: overall, isOverall: true)
+        } footer: {
+            if !overall.isEmpty {
+                Text("Jeden Abend beginnt die Liste neu.")
+                    .foregroundStyle(Palette.textSecondary)
+            }
         }
         .listRowBackground(Palette.surface)
     }
 
-    private func stepRow(_ habit: HabitDefinition, now: Date, clock: DayClock) -> some View {
-        let wakeDay = HabitCatalog.wakeDay(for: habit, doneAt: now, clock: clock)
-        let done = checks.contains { $0.habit == habit.id && $0.wakeDay == wakeDay }
-        let details = routines.first { $0.ref == habit.id }?.steps ?? []
-        return Button {
-            app.store.toggle(habit: habit.id, wakeDay: wakeDay, at: now)
-            if !done { ticks += 1 }
-        } label: {
-            HStack(alignment: .top, spacing: Spacing.item) {
-                Image(systemName: habit.symbol)
-                    .foregroundStyle(done ? Palette.successText : Palette.accent)
-                    .frame(width: 28)
-                    .padding(.top, 2)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(habit.title)
-                        .font(.body)
-                        .foregroundStyle(Palette.textPrimary)
-                        .strikethrough(done, color: Palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    ForEach(Array(details.enumerated()), id: \.offset) { _, step in
-                        Text("· \(step)")
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+    /// One routine with its steps, each ticked on its own; the header shows „1 von 2“, „Erledigt“ when complete.
+    private func routineSection(_ group: ChecklistGroup, ticked: Set<String>, routines: [CustomRoutine]) -> some View {
+        Section {
+            ForEach(group.items) { item in
+                ChecklistRow(title: item.title, isDone: ticked.contains(item.id)) {
+                    toggle(item, routines: routines)
                 }
-                Spacer(minLength: Spacing.tight)
-                Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(done ? Palette.successText : Palette.controlBorder)
-                    .contentTransition(.symbolEffect(.replace))
-                    .accessibilityHidden(true)
             }
-            .frame(minHeight: Spacing.touch)
-            .contentShape(.rect)
+        } header: {
+            ChecklistHeader(title: group.title, symbol: group.symbol, progress: group.progress(ticked: ticked))
+        }
+        .listRowBackground(Palette.surface)
+    }
+
+    /// Nothing for the evening at all: one tap makes a normal own routine with four calm steps (only on a tap,
+    /// so nothing is seeded and no device makes a copy by itself).
+    private var suggestionRow: some View {
+        Button {
+            app.store.addRoutine(title: EveningRoutineSuggestion.title, symbol: EveningRoutineSuggestion.symbol,
+                                 timing: .evening, steps: EveningRoutineSuggestion.steps)
+            app.toasts.show("Routine angelegt", symbol: "checklist")
+        } label: {
+            EveningRoutineLinkLabel(title: "Vorschlag: „\(EveningRoutineSuggestion.title)“",
+                                    subtitle: "Licht dimmen, Liste für morgen, Handy raus, lesen – du kannst alles ändern.",
+                                    symbol: EveningRoutineSuggestion.symbol)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(done ? "Erledigt" : "Offen")
-        .accessibilityAddTraits(done ? .isSelected : [])
+        .accessibilityHint("Legt die Routine „\(EveningRoutineSuggestion.title)“ mit vier Schritten an.")
+    }
+
+    /// A tap on a habit or a step: saved at once, the routine's own tick follows its steps. Ticking the last step
+    /// changes only the words of the header – no toast, no animation, no success haptic.
+    private func toggle(_ item: ChecklistItem, routines: [CustomRoutine]) {
+        let now = app.now
+        let change = app.store.toggleChecklist(item.id, wakeDay: routineDay, routines: routines, at: now)
+        if change.add.contains(item.id), app.sleepPhase(at: now) != .night { ticks += 1 }
     }
 
     // MARK: Zur Ruhe kommen
@@ -196,12 +236,22 @@ struct EveningRoutineView: View {
 
     // MARK: Erledigt
 
-    private func footer(routineDay: String) -> some View {
+    private func footer(overall: ChecklistProgress) -> some View {
         VStack(spacing: 0) {
             Divider()
                 .overlay(Palette.divider)
+            if overall.open > 0 {
+                Text("Was noch offen ist, darf heute offen bleiben.")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, Spacing.page)
+                    .padding(.top, Spacing.item)
+            }
             Button {
-                finish(routineDay: routineDay)
+                finish()
             } label: {
                 Text("Abendroutine erledigt")
                     .font(.body.weight(.semibold))
@@ -216,17 +266,29 @@ struct EveningRoutineView: View {
     }
 
     /// Ticks „Abendroutine“ when that habit is on and not yet ticked (never unticks it), remembers the evening
-    /// for Heute and closes with a quiet toast.
-    private func finish(routineDay: String) {
+    /// for Heute and closes with a quiet toast. Open steps stay open, so the data stays honest.
+    private func finish() {
         let settings = app.settings.value
         if settings.enabledHabits.contains(HabitCatalog.windDown),
-           !app.store.isDone(habit: HabitCatalog.windDown, wakeDay: routineDay) {
-            app.store.toggle(habit: HabitCatalog.windDown, wakeDay: routineDay, at: app.now)
+           !app.store.ticked(wakeDay: routineDay).contains(HabitCatalog.windDown) {
+            app.store.toggleChecklist(HabitCatalog.windDown, wakeDay: routineDay, at: app.now)
         }
         BuddyMemory.of(app).markEveningRoutineDone(wakeDay: routineDay)
         dismiss()
         app.toasts.show("Abendroutine erledigt", symbol: "moon.stars")
     }
+}
+
+/// The routine „Vorschlag“ offers when nothing is there for the evening: a normal own routine, changed freely.
+private enum EveningRoutineSuggestion {
+    static let title = "Ruhiger Abend"
+    static let symbol = "moon.stars.fill"
+    static let steps = [
+        "Licht dimmen",
+        "Die To-do-Liste für morgen schreiben",
+        "Handy außerhalb des Schlafzimmers laden",
+        "Auf Papier lesen",
+    ]
 }
 
 /// Tonight's times as text, from the analysis' bedtime when there is one, else from the settings.
@@ -252,16 +314,6 @@ struct EveningRoutineTimes {
         }
         wake = SerenaFormat.clock(plan.wake)
         alarmOn = plan.alarmOn
-    }
-}
-
-/// The evening steps: the evening habits you tick yourself (built-in ones that are on and your own evening
-/// routines), without „Abendroutine“ itself – that is the sheet's „Abendroutine erledigt“.
-enum EveningRoutineSteps {
-    @MainActor
-    static func habits(settings: SerenaSettings, routines: [Routine]) -> [HabitDefinition] {
-        HabitCatalog.active(settings: settings, routines: routines.map(\.value))
-            .filter { $0.timing == .evening && !$0.isAutomatic && $0.id != HabitCatalog.windDown }
     }
 }
 
@@ -324,28 +376,42 @@ private struct EveningRoutineLinkLabel: View {
     }
 }
 
-/// The evening routine on top of the Routine tab: tonight's times, how many steps are ticked and „Abendroutine
-/// öffnen“. Plain card, no Buddy.
+/// The evening routine on top of the Routine tab: tonight's times, how many of the evening's steps are ticked
+/// (each step of a routine counts) and „Abendroutine öffnen“. Plain card, no Buddy.
 struct EveningRoutineSummaryCard: View {
     @Environment(AppModel.self) private var app
-    @Query(filter: #Predicate<HabitLog> { $0.deletedAt == nil }) private var checks: [HabitLog]
-    @Query(filter: #Predicate<Routine> { $0.deletedAt == nil }, sort: \Routine.sortOrder) private var routines: [Routine]
 
     init() {}
 
     var body: some View {
-        let now = app.now
-        let clock = app.analysis.clock
+        let routineDay = app.analysis.clock.nightDay(for: app.now)
+        EveningRoutineSummaryContent(routineDay: routineDay)
+            .id(routineDay)
+    }
+}
+
+/// The card for one evening. Its ticks come from a query of that wake day only.
+private struct EveningRoutineSummaryContent: View {
+    let routineDay: String
+
+    @Environment(AppModel.self) private var app
+    @Query private var checks: [HabitLog]
+    @Query(filter: #Predicate<Routine> { $0.deletedAt == nil }, sort: \Routine.sortOrder) private var routines: [Routine]
+
+    init(routineDay: String) {
+        self.routineDay = routineDay
+        let day = routineDay
+        _checks = Query(filter: #Predicate<HabitLog> { $0.deletedAt == nil && $0.wakeDay == day })
+    }
+
+    var body: some View {
         let settings = app.settings.value
-        let routineDay = clock.nightDay(for: now)
-        let times = EveningRoutineTimes(app: app, now: now)
-        let steps = EveningRoutineSteps.habits(settings: settings, routines: routines)
-        let doneSteps = steps.filter { habit in
-            let day = HabitCatalog.wakeDay(for: habit, doneAt: now, clock: clock)
-            return checks.contains { $0.habit == habit.id && $0.wakeDay == day }
-        }.count
+        let times = EveningRoutineTimes(app: app, now: app.now)
+        let ticked = Set(checks.map(\.habit))
+        let groups = EveningChecklist.groups(settings: settings, routines: routines.map(\.value))
+        let progress = EveningChecklist.progress(groups, ticked: ticked)
         let done = settings.enabledHabits.contains(HabitCatalog.windDown)
-            ? checks.contains { $0.habit == HabitCatalog.windDown && $0.wakeDay == routineDay }
+            ? ticked.contains(HabitCatalog.windDown)
             : BuddyMemory.of(app).isEveningRoutineDone(wakeDay: routineDay)
         VStack(alignment: .leading, spacing: Spacing.item) {
             CaptionLabel(title: "Abendroutine", symbol: "moon.haze", color: Palette.accent)
@@ -355,7 +421,7 @@ struct EveningRoutineSummaryCard: View {
                 .monospacedDigit()
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(detail(times: times, steps: steps.count, done: doneSteps))
+            Text(detail(times: times, progress: progress))
                 .font(.subheadline)
                 .foregroundStyle(Palette.textSecondary)
                 .monospacedDigit()
@@ -382,13 +448,10 @@ struct EveningRoutineSummaryCard: View {
         .accessibilityHint("Zeiten, Schritte, eine ruhige Anleitung und Klänge für deinen Abend.")
     }
 
-    /// "Licht aus 22:30 · 1 von 3 Schritten erledigt".
-    private func detail(times: EveningRoutineTimes, steps: Int, done: Int) -> String {
+    /// "Licht aus 22:30 · 5 Schritte", "… · 3 von 5 Schritten erledigt", "… · Alle 5 Schritte erledigt".
+    private func detail(times: EveningRoutineTimes, progress: ChecklistProgress) -> String {
         var parts = ["Licht aus \(times.lightsOut)"]
-        if steps > 0 {
-            parts.append(done > 0 ? "\(done) von \(steps) \(steps == 1 ? "Schritt" : "Schritten") erledigt"
-                                  : "\(steps) \(steps == 1 ? "Schritt" : "Schritte")")
-        }
+        if !progress.isEmpty { parts.append(progress.text) }
         return parts.joined(separator: " · ")
     }
 }

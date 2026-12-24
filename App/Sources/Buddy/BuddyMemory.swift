@@ -4,7 +4,9 @@ import SerenaCore
 
 /// What the Heute card remembers on this device (UserDefaults, never synced, no file dates): which Buddy hints
 /// were closed, the hint about quieter hints, when the figure last moved, the previous app opening (for the
-/// re-entry sentence) and that tonight's evening routine was finished while the habit „Abendroutine“ is off.
+/// re-entry sentence), that tonight's evening routine was finished while the habit „Abendroutine“ is off, the
+/// day the Bericht was opened, and the day's trend line (`TrendNotice`) as its kind and day only – the sentence
+/// is rebuilt from the analysis, so no Health-derived number is stored.
 ///
 /// Demo launches and the tour's practice page use an in-memory copy (`practice`), so nothing done there reaches
 /// the real app.
@@ -45,6 +47,9 @@ final class BuddyMemory {
         static let gapDay = "serena.buddy.gapDay"
         static let gap = "serena.buddy.gap"
         static let routineDone = "serena.eveningRoutine.doneDay"
+        static let reportSeen = "serena.buddy.reportSeen"
+        /// "<day>|<TrendNotice.Kind>".
+        static let notice = "serena.buddy.notice"
     }
 
     private let defaults: UserDefaults?
@@ -53,6 +58,12 @@ final class BuddyMemory {
     private(set) var reduceHint: ReduceHint
     /// The wake day whose evening routine was finished ("Abendroutine erledigt").
     private(set) var eveningRoutineDoneDay: String?
+    /// The calendar day the Bericht was last opened (the report day's line "Dein Wochenbericht ist da." goes
+    /// then).
+    private(set) var reportSeenDay: String?
+    /// The day's trend line, pinned so it doesn't change during the day. Read while a view is drawn, so not
+    /// observed.
+    @ObservationIgnored private var notice: (day: String, kind: TrendNotice.Kind)?
     /// The day the gap was measured, and the whole days since the opening before it.
     private var gapDay: String?
     private var gap: Int?
@@ -66,6 +77,8 @@ final class BuddyMemory {
         hidden = Set(defaults?.stringArray(forKey: Key.hidden) ?? [])
         reduceHint = ReduceHint(rawValue: defaults?.integer(forKey: Key.reduceHint) ?? 0) ?? .none
         eveningRoutineDoneDay = defaults?.string(forKey: Key.routineDone)
+        reportSeenDay = defaults?.string(forKey: Key.reportSeen)
+        notice = Self.notice(from: defaults?.string(forKey: Key.notice))
         gapDay = defaults?.string(forKey: Key.gapDay)
         gap = defaults?.object(forKey: Key.gap) as? Int
         closes = ((defaults?.array(forKey: Key.closes) as? [Double]) ?? []).map { Date(timeIntervalSince1970: $0) }
@@ -151,6 +164,38 @@ final class BuddyMemory {
         eveningRoutineDoneDay == wakeDay
     }
 
+    // MARK: Report
+
+    /// The Bericht was opened on `day`.
+    func markReportSeen(day: String) {
+        guard reportSeenDay != day else { return }
+        reportSeenDay = day
+        save()
+    }
+
+    func isReportSeen(day: String) -> Bool {
+        reportSeenDay == day
+    }
+
+    /// The kind of the trend line pinned for `day`; nil when none was pinned that day.
+    func pinnedNotice(day: String) -> TrendNotice.Kind? {
+        notice.flatMap { $0.day == day ? $0.kind : nil }
+    }
+
+    /// Pins the day's trend line by its kind (the first one found that day stays all day).
+    func pinNotice(_ kind: TrendNotice.Kind, day: String) {
+        guard pinnedNotice(day: day) == nil else { return }
+        notice = (day, kind)
+        save()
+    }
+
+    /// "<day>|<kind>" as stored; nil for anything else.
+    private static func notice(from stored: String?) -> (day: String, kind: TrendNotice.Kind)? {
+        guard let parts = stored?.split(separator: "|", omittingEmptySubsequences: false), parts.count == 2,
+              let kind = TrendNotice.Kind(rawValue: String(parts[1])) else { return nil }
+        return (String(parts[0]), kind)
+    }
+
     // MARK: Storage
 
     private func save() {
@@ -170,6 +215,12 @@ final class BuddyMemory {
         }
         if let eveningRoutineDoneDay {
             defaults.set(eveningRoutineDoneDay, forKey: Key.routineDone)
+        }
+        if let reportSeenDay {
+            defaults.set(reportSeenDay, forKey: Key.reportSeen)
+        }
+        if let notice {
+            defaults.set(notice.day + "|" + notice.kind.rawValue, forKey: Key.notice)
         }
     }
 }
