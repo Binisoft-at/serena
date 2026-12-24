@@ -7,8 +7,9 @@ import WidgetKit
 
 /// The brief for widgets and complications in the shared App Group: `<group>/Serena/brief.json`.
 /// Only this small summary goes there – never the app's records or raw Health samples. The group is shared with
-/// the sibling apps, so the file holds only what the glanceable surfaces show (`SerenaBrief.forWidgets()`: no score
-/// parts, source, device or score basis), and it is excluded from backups like every Health-derived file.
+/// the sibling apps, so the file holds only what this device's glanceable surfaces show
+/// (`SerenaBrief.forWidgets(on:)`: no score parts, source, device or score basis; on the watch no headline, on the
+/// iPhone no wake time or basis), and it is excluded from backups like every Health-derived file.
 enum WidgetBridge {
     nonisolated(unsafe) private static var lastPublished: SerenaBrief?
 
@@ -18,10 +19,13 @@ enum WidgetBridge {
         return root.appendingPathComponent(AppInfo.name, isDirectory: true)
     }
 
-    /// Writes the brief, slimmed for the widgets (on the iPhone and the watch alike), and reloads the widgets when
-    /// that changed.
+    /// Writes the brief, slimmed for this device's widgets or complications, and reloads them when that changed.
     static func publish(_ brief: SerenaBrief) {
-        let slim = brief.forWidgets()
+        #if os(watchOS)
+        let slim = brief.forWidgets(on: .watch)
+        #else
+        let slim = brief.forWidgets(on: .phone)
+        #endif
         guard !slim.hasSameContent(as: lastPublished), let folder else { return }
         let file = SnapshotFile<SerenaBrief>(folder: folder, name: SerenaBrief.fileName)
         do {

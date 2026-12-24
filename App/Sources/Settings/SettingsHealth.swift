@@ -37,7 +37,7 @@ struct SettingsHealthSection: View {
             Text("Apple Health")
                 .foregroundStyle(Palette.textSecondary)
         } footer: {
-            Text("Was Serena aus Apple Health liest, wird nur auf diesem iPhone ausgewertet und nie in iCloud gespeichert. Welche Daten Serena lesen darf, änderst du in der Health-App.")
+            Text("Was Serena aus Apple Health liest, wird nur auf deinen eigenen Geräten ausgewertet – auf dem iPhone und auf der Apple Watch – und nie in iCloud gespeichert. Welche Daten Serena lesen darf, änderst du in der Health-App.")
                 .foregroundStyle(Palette.textSecondary)
         }
     }

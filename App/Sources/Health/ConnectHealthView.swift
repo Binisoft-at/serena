@@ -2,7 +2,7 @@ import SwiftUI
 import BinisoftKit
 import SerenaCore
 
-/// Explains what Serena reads from Apple Health and why, that it stays on this iPhone, then asks for
+/// Explains what Serena reads from Apple Health and why, that it stays on the person's devices, then asks for
 /// access (`AnalysisStore.connectHealth()`: the permission sheet, then up to 90 days of history).
 /// Demo launches and the tour's practice page never touch Health: there the button only explains that
 /// the demo runs on sample nights.
@@ -83,7 +83,7 @@ struct ConnectHealthView: View {
     private var privacy: some View {
         VStack(alignment: .leading, spacing: Spacing.tight) {
             Label {
-                Text("Bleibt auf diesem iPhone")
+                Text("Bleibt auf deinen Geräten")
                     .font(.headline)
             } icon: {
                 Image(systemName: "lock.shield.fill")

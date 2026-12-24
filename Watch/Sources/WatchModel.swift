@@ -41,6 +41,12 @@ final class WatchModel {
 
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var started = false
+    /// The morning (`checkInDay`) the app last went to the background on: a page left open then gives way to the
+    /// home on a new morning (`startNewMorning`).
+    @ObservationIgnored private var backgroundDay: String?
+
+    /// The running app's model, for the app delegate's snapshot tasks (set in `start()`; never in previews).
+    static weak var running: WatchModel?
 
     init(container: ModelContainer, launch: LaunchOptions = .current, isPreview: Bool = false) {
         self.container = container
@@ -62,6 +68,7 @@ final class WatchModel {
     func start() {
         guard !started else { return }
         started = true
+        if !isPreview { Self.running = self }
         alarm.configure(container: container, settings: settings, link: link, isEnabled: !isDemo)
         engine.configure(container: container, settings: settings, link: link, isEnabled: !isDemo)
         alarm.onWokeUp = { [weak self] _ in
@@ -73,6 +80,10 @@ final class WatchModel {
         }
         guard !isDemo else { return }
         engine.onChange = { [weak self] in self?.publishComplications() }
+        engine.homeFace = { [weak self] date in
+            guard let self else { return nil }
+            return date.map { self.face(at: $0) } ?? self.scoreFace
+        }
         link.onBrief = { [weak self] _ in
             self?.publishComplications()
             // A new brief may carry the basis this morning's night still waited for.
@@ -99,6 +110,7 @@ final class WatchModel {
         guard !isDemo else { return }
         alarm.refresh("app active")
         publishComplications()
+        startNewMorning()
         showUnseenScore()
         engine.refresh(.foreground)
         updateComplicationInstalled()
@@ -107,7 +119,38 @@ final class WatchModel {
     /// The app went to the background: the next background refresh is asked for (only one is kept by watchOS).
     func wentToBackground() {
         guard !isDemo else { return }
+        backgroundDay = checkInDay
         engine.scheduleNext()
+    }
+
+    /// The system is about to take its picture of the app (the Dock, the first frame on a wrist raise): the home is
+    /// brought to this moment, never left at the face of the last time the app was in front. After a long pause
+    /// (`returnToHome`, watchOS's return to the default state) and on a new morning, pages left open give way to
+    /// the home – only this morning's check-in stays (its answers aren't saved yet). Returns whether the app is
+    /// back at its home and when the picture goes stale (the face's next change).
+    func prepareSnapshot(returnToHome: Bool) -> (atHome: Bool, expires: Date?) {
+        guard !isDemo else { return (path.isEmpty, nil) }
+        publishComplications()
+        if returnToHome {
+            path = Self.keepingCheckIn(path, day: checkInDay)
+        } else {
+            startNewMorning()
+        }
+        return (path.isEmpty, displayBrief?.faceChanges(after: now, clock: clock).first)
+    }
+
+    /// A new morning since the app went to the background: habits, the night detail, the alarm page or an earlier
+    /// night's check-in left open the day before don't greet the person – the home with the hero does.
+    private func startNewMorning() {
+        guard let day = backgroundDay, day != checkInDay else { return }
+        backgroundDay = nil
+        let kept = Self.keepingCheckIn(path, day: checkInDay)
+        if kept != path { path = kept }
+    }
+
+    /// Only a check-in of `day` survives a return to the home.
+    private static func keepingCheckIn(_ path: [WatchRoute], day: String) -> [WatchRoute] {
+        path.filter { $0 == .checkIn(day) }
     }
 
     // MARK: Brief

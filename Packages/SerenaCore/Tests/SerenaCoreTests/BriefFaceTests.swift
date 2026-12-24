@@ -349,6 +349,32 @@ struct BriefFaceTests {
         }
     }
 
+    @Test func eachDeviceKeepsOnlyWhatItsOwnSurfacesShow() throws {
+        let full = brief(bfNight("2026-12-22"), tonight: bfTonight("2026-12-23"), inBedSince: nil)
+        // The watch: the complications follow BriefFace, so every face and change reads the same; no headline.
+        let watch = full.forWidgets(on: .watch)
+        #expect(full.lastNight?.headline != nil)
+        #expect(watch.lastNight?.headline == nil)
+        #expect(watch.lastNight?.wakeTime == full.lastNight?.wakeTime)
+        #expect(watch.lastNight?.basis == .health)
+        #expect(watch.healthIsUsual == true)
+        for minutes in stride(from: 0, to: 24 * 60, by: 30) {
+            let moment = bfClock.date(day: "2026-12-22", minutes: minutes)!
+            #expect(full.face(at: moment, clock: bfClock).score == watch.face(at: moment, clock: bfClock).score)
+            #expect(full.faceChanges(after: moment, clock: bfClock) == watch.faceChanges(after: moment, clock: bfClock))
+        }
+        // The iPhone: the widgets show the headline and don't follow BriefFace.
+        let phone = full.forWidgets(on: .phone)
+        #expect(phone.lastNight?.headline == full.lastNight?.headline)
+        #expect(phone.lastNight?.score == 82)
+        #expect(phone.lastNight?.asleepMinutes == full.lastNight?.asleepMinutes)
+        #expect(phone.tonight?.wakeAt == full.tonight?.wakeAt)
+        let json = try #require(String(data: JSONEncoder().encode(phone), encoding: .utf8))
+        for key in ["wakeTime", "basis", "healthIsUsual", "scoreBasis", "contributors", "debtMinutes"] {
+            #expect(!json.contains("\"\(key)\""), "\(key) in the iPhone's brief.json")
+        }
+    }
+
     @Test func briefsFromAnOlderBuildStillDecode() throws {
         // The format before this version: no basis, device, source, contributors, score basis.
         let old = """

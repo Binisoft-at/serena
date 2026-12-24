@@ -79,6 +79,19 @@ final class SerenaWatchDelegate: NSObject, WKApplicationDelegate {
             case let refresh as WKApplicationRefreshBackgroundTask:
                 // `WatchScoreSchedule`: read this morning's night, publish it, ask for the next refresh.
                 WatchScoreEngine.shared.handleBackgroundRefresh(refresh)
+            case let snapshot as WKSnapshotRefreshBackgroundTask:
+                // The system's picture of the app (the Dock, the first frame on a wrist raise): drawn for this
+                // moment, not for the last time the app was in front; after a long pause the home is in front.
+                let completion = WatchTaskCompletion(snapshot)
+                snapshot.expirationHandler = { completion.complete(snapshot: false) }
+                let prepared = WatchModel.running?.prepareSnapshot(
+                    returnToHome: snapshot.reasonForSnapshot == .returnToDefaultState)
+                Task { @MainActor in
+                    // One turn of the main actor, so SwiftUI has drawn the new state before the picture is taken.
+                    await Task.yield()
+                    completion.completeSnapshot(restoredDefaultState: prepared?.atHome ?? false,
+                                                expiration: prepared?.expires)
+                }
             case let connectivity as WKWatchConnectivityRefreshBackgroundTask:
                 // WatchConnectivity delivers on its own queue once the session is active: done once nothing is
                 // pending any more and the new brief is published (`WatchModel.start`'s `onBrief`).

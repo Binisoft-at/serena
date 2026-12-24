@@ -303,8 +303,8 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
     /// The brief for the App Group file (`brief.json`) that the widgets and complications read: only the fields
     /// they show or `BriefFace` reads, listed one by one below. The group is shared with the sibling apps, so the
     /// score's parts, the source, the device, the watch's score basis, the sleep debt, tonight's need, the
-    /// bedtime – and any field a later version adds – stay out unless they are added here on purpose. Applied on
-    /// both devices before `WidgetBridge` writes the file.
+    /// bedtime – and any field a later version adds – stay out unless they are added here on purpose. The union of
+    /// both devices' surfaces; `WidgetBridge` writes `forWidgets(on:)`, the part one device's surfaces show.
     public func forWidgets() -> SerenaBrief {
         let night = lastNight.map { night in
             LastNight(wakeDay: night.wakeDay, score: night.score, label: night.label, asleepMinutes: night.asleepMinutes,
@@ -316,6 +316,22 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
         plan?.needMinutes = nil
         return SerenaBrief(generatedAt: generatedAt, lastNight: night, tonight: plan, inBedSince: inBedSince,
                            healthIsUsual: healthIsUsual)
+    }
+
+    /// `forWidgets()` cut to what one device's surfaces show. The watch's complications follow `BriefFace` (the wake
+    /// time, the basis and `healthIsUsual`) and show no story headline; the iPhone's widgets show the headline and
+    /// don't follow `BriefFace`.
+    public func forWidgets(on device: Device) -> SerenaBrief {
+        var slim = forWidgets()
+        switch device {
+        case .watch:
+            slim.lastNight?.headline = nil
+        case .phone:
+            slim.lastNight?.wakeTime = nil
+            slim.lastNight?.basis = nil
+            slim.healthIsUsual = nil
+        }
+        return slim
     }
 
     /// The brief the watch shows and publishes: the iPhone's brief (it has tonight's bedtime recommendation, the

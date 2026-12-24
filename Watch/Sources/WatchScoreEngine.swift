@@ -49,6 +49,10 @@ final class WatchScoreEngine {
 
     /// Called on the main actor after `ownBrief` changed.
     @ObservationIgnored var onChange: (() -> Void)?
+    /// The home's face with its alarm and open night (`WatchModel.face(at:)`); nil = for the moment the home last
+    /// drew (`WatchModel.scoreFace`). A background refresh asks for a new snapshot when the face now differs from
+    /// the one drawn, a change of the clock alone included.
+    @ObservationIgnored var homeFace: ((Date?) -> BriefFace?)?
 
     @ObservationIgnored private var isEnabled = false
     @ObservationIgnored private var started = false
@@ -288,7 +292,7 @@ final class WatchScoreEngine {
     }
 
     /// The scheduled background refresh: schedules the next one first (so the chain survives a task that runs
-    /// out of time), reads, and completes with a new snapshot when the face changed.
+    /// out of time), reads, and completes with a new snapshot when the face now differs from the one drawn.
     func handleBackgroundRefresh(_ task: WKApplicationRefreshBackgroundTask) {
         let completion = WatchTaskCompletion(task)
         task.expirationHandler = { completion.complete(snapshot: false) }
@@ -297,13 +301,13 @@ final class WatchScoreEngine {
             return
         }
         let started = Date()
-        let before = merged(now: started)?.face(at: started, clock: .current)
+        let before = homeFace?(nil) ?? merged(now: started)?.face(at: started, clock: .current)
         scheduleNext()
         let work = refresh(.background)
         Task { @MainActor [weak self] in
             await work.value
             let now = Date()
-            let after = self?.merged(now: now)?.face(at: now, clock: .current)
+            let after = self?.homeFace?(now) ?? self?.merged(now: now)?.face(at: now, clock: .current)
             completion.complete(snapshot: before != after)
         }
     }
@@ -334,10 +338,26 @@ final class WatchTaskCompletion: @unchecked Sendable {
     }
 
     func complete(snapshot: Bool) {
+        take()?.setTaskCompletedWithSnapshot(snapshot)
+    }
+
+    /// A snapshot task: whether the app is back at its default state (the home) and until when its picture holds
+    /// (nil: no known change).
+    func completeSnapshot(restoredDefaultState: Bool, expiration: Date?) {
+        guard let pending = take() else { return }
+        if let snapshot = pending as? WKSnapshotRefreshBackgroundTask {
+            snapshot.setTaskCompleted(restoredDefaultState: restoredDefaultState,
+                                      estimatedSnapshotExpiration: expiration ?? .distantFuture, userInfo: nil)
+        } else {
+            pending.setTaskCompletedWithSnapshot(false)
+        }
+    }
+
+    private func take() -> WKRefreshBackgroundTask? {
         lock.lock()
+        defer { lock.unlock() }
         let pending = task
         task = nil
-        lock.unlock()
-        pending?.setTaskCompletedWithSnapshot(snapshot)
+        return pending
     }
 }

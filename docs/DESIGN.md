@@ -437,11 +437,11 @@ shows a number from the evening start (§1):
 | Day, no night this morning | `.missing` | „Keine Messung“ (on the complications „Kein Schlafwert“); a night of the last 7 days only with its day („Zuletzt: Mo., 21. Dez. · 78“) |
 | Evening start until lights-out | `.evening` | lights-out and the alarm; no number, word or debt |
 | In bed, after lights-out, or before 05:00 | `.night` | „Gute Nacht“ and the alarm |
+| No night at all (morning or day) | `.empty` | the empty text |
 
 An open night („Ins Bett“) that nobody closed with „Ich bin wach“ ends for the faces once this morning's measured
 night woke up after it began (from 05:00; `endsOpenNight`): a weekend without Serena's alarm shows the number, not
 „Gute Nacht“ until the afternoon. A night begun after that wake-up (back to bed, a nap) is night again.
-| No night at all (morning or day) | `.empty` | the empty text |
 
 **Watch home** (`WatchHomeView`, one list the Digital Crown scrolls), score first:
 
@@ -512,8 +512,9 @@ ramp.
 
 The rectangular's last row says „Kein Wecker“ without an alarm.
 
-„Wecker“ (`serena.watch.alarm`) shows the alarm while one is ahead; without one, the number only on `.score`,
-otherwise „Kein Wecker“ with the moon.
+„Wecker“ (`serena.watch.alarm`) shows this morning's number in the first 3 hours after the wake-up (after the
+stop the next alarm is a day away), otherwise the alarm while one is ahead; without one, the number only on
+`.score`, otherwise „Kein Wecker“ with the moon.
 
 - The number, the gauge, the time asleep and an older night's line are `.privacySensitive()`. In Always On the
   gauge turns white and dimmer; nothing animates.
