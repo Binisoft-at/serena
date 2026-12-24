@@ -5,7 +5,8 @@ import SerenaCore
 /// The Buddy's short question on the iPhone (`BuddyQuestionService`): "Kurze Frage" in the morning and the
 /// daytime (Heute's „Dein Gefühl“ once the check-in is saved, the Bericht), "Noch eine kurze Frage" in the
 /// Abendroutine. The question, „Ja“ and „Nein“, a menu with „Weiß nicht“ and „Nicht mehr fragen“, and „Warum diese
-/// Frage?“. After an answer "Danke, ist notiert." with „Rückgängig“ until the part of the day changes.
+/// Frage?“. After an answer "Danke, ist notiert." with „Rückgängig“ until the part of the day changes – except for
+/// a „Ja“ given inside the morning check-in (`AnsweredQuestion.isCheckInAnswer`), which the check-in confirms.
 ///
 /// A plain card: no Buddy figure, no animation, no points, nothing at night (Core offers no question then). Draws
 /// nothing when there is no question. `.plain` has no background of its own (inside a card or a list row),
@@ -35,7 +36,11 @@ struct BuddyQuestionCard: View {
         let service = app.buddyQuestions
         Group {
             if let done = service.answered(moment, phase: phase, now: now) {
-                framed(thanks(done))
+                // An answer given inside the check-in is confirmed there ("Check-in gespeichert"), and its tag is
+                // the check-in's: no card shows a "Danke" with „Rückgängig“ for it.
+                if !done.isCheckInAnswer {
+                    framed(thanks(done))
+                }
             } else if let offer = service.offer(moment, phase: phase, now: now) {
                 framed(question(offer, phase: phase, now: now))
             }
@@ -180,6 +185,13 @@ struct BuddyQuestionCard: View {
             .foregroundStyle(Palette.warningText)
             .fixedSize(horizontal: false, vertical: true)
     }
+}
+
+extension AnsweredQuestion {
+    /// „Ja“ given inside the morning check-in (its highlighted quick tag, `CheckInView`): the check-in saved the tag
+    /// itself, so the answer added none. A card's „Ja“ to an open question always adds the tag – an open question's
+    /// tag is never on the night yet.
+    var isCheckInAnswer: Bool { offer.inCheckIn && answer == .yes && !addedTag }
 }
 
 /// The question as a section of a list (the Abendroutine): a section only while there is a question or its

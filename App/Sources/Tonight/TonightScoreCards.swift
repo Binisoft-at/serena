@@ -141,8 +141,8 @@ private struct TonightScorePartLine: View {
 // MARK: - Deine Nacht
 
 /// „Deine Nacht“: the night's topics as tiles (times, sleep, wake-ups, falling asleep, stages), the stages as a
-/// small chart, the sleep debt (neutral), „Dein Gefühl“ (the check-in values, or the button to rate the night),
-/// what you noted and one calm tip for tonight.
+/// small chart, the sleep debt (neutral), „Dein Gefühl“ (the check-in values, or the button to rate the night;
+/// once it is rated, the Buddy's short question), what you noted and one calm tip for tonight.
 struct TonightNightTopicsCard: View {
     let day: String
     /// Today's wake day (the check-in is offered for today's night only).
@@ -150,8 +150,11 @@ struct TonightNightTopicsCard: View {
     let style: HomeScoreStyle
     /// `HomeScore.tip` from the Heute card's coaching (nil: no tip).
     var tip: HomeScore.Tip?
-    /// SLOT (buddy-glue, step L): the morning question, inside „Dein Gefühl“. It shows only where the check-in
-    /// button doesn't, so Heute never asks twice at once (critique §2).
+    /// The Buddy's morning question (`BuddyQuestionCard`), handed in by `TonightView` for today's night only while
+    /// there is a question or its "Danke, ist notiert."; nil otherwise. It shows inside „Dein Gefühl“ and only
+    /// where the check-in button doesn't, so Heute never asks twice at once. A question about one of the
+    /// check-in's quick tags (`NightTag.quickCheckInIDs`) is asked inside the check-in itself, and a rated night
+    /// has settled it (Core's drop rule), so it never comes back here as a question.
     var question: AnyView?
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -253,7 +256,7 @@ struct TonightNightTopicsCard: View {
                     .serenaSecondaryAction()
                     .accessibilityHint("Öffnet den Morgen-Check-in.")
                 }
-                // SLOT (buddy-glue, step L): the question shows here, after the check-in is saved.
+                // The Buddy's question (or its "Danke"), once the night is rated: never beside the check-in button.
                 if let shownQuestion {
                     shownQuestion
                 }

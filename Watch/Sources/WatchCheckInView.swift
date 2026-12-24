@@ -2,11 +2,18 @@ import SwiftUI
 import SwiftData
 import SerenaCore
 
-/// The quick morning check-in on the wrist: how you slept, how fit you feel, and a few tags (Core's titles).
-/// Opened from the home list – the "Wie hast du geschlafen?" row right under the score while the night isn't rated,
-/// or the "Morgen-Check-in" link; no sheet covers the score after the alarm any more (`isSheet` stays for a caller
-/// that presents it). Reads and writes the diary night of the wake day (`SerenaStore.diaryNight` / `checkIn`, the
-/// record that holds the night's times), so a nap or a second copy of the night never takes the answers.
+/// The quick morning check-in on the wrist: how you slept, how fit you feel, and a few tags (Core's titles and
+/// Core's list of quick tags, `NightTag.quickCheckInIDs`). Opened from the home list – the "Wie hast du
+/// geschlafen?" row right under the score while the night isn't rated, or the "Morgen-Check-in" link; no sheet
+/// covers the score after the alarm any more (`isSheet` stays for a caller that presents it). Reads and writes the
+/// diary night of the wake day (`SerenaStore.diaryNight` / `checkIn`, the record that holds the night's times), so a
+/// nap or a second copy of the night never takes the answers.
+///
+/// When the Buddy's morning question for this night is about one of the quick tags (`WatchModel.checkInQuestion`),
+/// the check-in asks it itself, the same rule as on the iPhone: its tag comes first in "Am Abend davor",
+/// highlighted with „Heute fragt Serena“ – one row, not a card of its own. On "Fertig" the tag chosen is the answer
+/// „Ja“ (saved with the check-in); left off, a check-in with a rating or the energy settles the question without an
+/// answer, never as „Nein“ (`WatchModel.checkInSaved`).
 struct WatchCheckInView: View {
     let wakeDay: String
     var isSheet = false
@@ -20,10 +27,10 @@ struct WatchCheckInView: View {
     @State private var saves = 0
     /// The last save failed: the input stays, the button offers to save again.
     @State private var saveFailed = false
+    /// The Buddy's question asked here. Fixed when the check-in opens, so its row never goes away while you fill
+    /// it in.
+    @State private var question: BuddyBrief.Question?
 
-    /// The tags worth a tap in the morning; everything else stays on the iPhone.
-    static let quickTagIDs = ["caffeine_late", "alcohol", "late_meal", "late_workout", "stress", "worry", "screens_late",
-                              "noise"]
     static let qualityWords = ["Sehr schlecht", "Schlecht", "Okay", "Gut", "Sehr gut"]
     static let energyWords = ["Erschöpft", "Müde", "Okay", "Wach", "Voller Energie"]
 
@@ -42,7 +49,10 @@ struct WatchCheckInView: View {
                 WatchRatingRow(value: $energy, symbol: "bolt.fill", color: Palette.accent, words: Self.energyWords)
             }
             Section("Am Abend davor") {
-                ForEach(quickTags, id: \.id) { tag in
+                if let question, let tag = NightTag.named(question.id) {
+                    WatchQuestionTagRow(question: question, tag: tag, isOn: binding(for: tag.id))
+                }
+                ForEach(otherQuickTags, id: \.id) { tag in
                     Toggle(isOn: binding(for: tag.id)) {
                         Label(tag.title, systemImage: tag.symbol)
                     }
@@ -79,7 +89,13 @@ struct WatchCheckInView: View {
         .onAppear(perform: load)
     }
 
-    private var quickTags: [NightTag] { Self.quickTagIDs.compactMap { NightTag.named($0) } }
+    /// The tags worth a tap in the morning (`NightTag.quickCheckInIDs`); everything else stays on the iPhone.
+    private static var quickTagIDs: [String] { NightTag.quickCheckInIDs }
+
+    /// The quick tags but the question's, which has its own highlighted row first.
+    private var otherQuickTags: [NightTag] {
+        Self.quickTagIDs.filter { $0 != question?.id }.compactMap { NightTag.named($0) }
+    }
 
     /// "Letzte Nacht" or "Nacht auf Mo., 21. Dez.".
     private var dayTitle: String {
@@ -94,14 +110,17 @@ struct WatchCheckInView: View {
         })
     }
 
-    /// The answers already given for the diary night of the wake day (all its records by the diary rule).
+    /// The answers already given for the diary night of the wake day (all its records by the diary rule), and the
+    /// Buddy's question for it, if it is one of the quick tags.
     private func load() {
         guard !loaded else { return }
         loaded = true
-        guard let night = model.store.diaryNight(wakeDay: wakeDay) else { return }
-        quality = night.quality ?? 0
-        energy = night.energy ?? 0
-        tags = Set(night.tags)
+        if let night = model.store.diaryNight(wakeDay: wakeDay) {
+            quality = night.quality ?? 0
+            energy = night.energy ?? 0
+            tags = Set(night.tags)
+        }
+        question = model.checkInQuestion(wakeDay: wakeDay)
     }
 
     /// Saves into the record that holds the night's times. The success haptic, the sign for the iPhone and closing
@@ -119,6 +138,10 @@ struct WatchCheckInView: View {
         }
         saveFailed = false
         saves += 1
+        if let question {
+            // Only after the confirmed save: the tag chosen is „Ja“, a rated check-in without it settles the question.
+            model.checkInSaved(asking: question, tagged: tags.contains(question.id), rated: quality > 0 || energy > 0)
+        }
         model.checkedIn(wakeDay)
         dismiss()
     }

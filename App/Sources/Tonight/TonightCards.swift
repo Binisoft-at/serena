@@ -307,10 +307,11 @@ struct TonightDurationText: View {
 
 // MARK: - Habits
 
-/// Tonight's habits (and this morning's before noon): tap to tick off; automatic ones Serena ticks itself. An
-/// own routine with steps is never ticked as a whole here: it shows as a progress row („1 von 2“, Core's
-/// `RoutineChecklist`, the same rule as everywhere: done exactly when all its steps are), and the evening's opens
-/// the „Abendroutine“ sheet, where each step is ticked on its own.
+/// Tonight's habits (and this morning's before noon): tap to tick off; automatic ones Serena ticks itself. Every
+/// tick goes through `SerenaStore.toggleChecklist`, like the „Abendroutine“ sheet and the watch. An own routine
+/// with steps is never ticked as a whole here: it shows as a progress row („1 von 2“, Core's `RoutineChecklist`,
+/// the same rule as everywhere: done exactly when all its steps are), and the evening's opens the „Abendroutine“
+/// sheet, where each step is ticked on its own.
 struct TonightHabitsCard: View {
     var now: Date = Date()
     /// After lights-out or during an open night: no haptic.
@@ -399,8 +400,10 @@ struct TonightHabitsCard: View {
         } else {
             let done = dayTicks.contains(habit.id)
             Button {
-                app.store.toggle(habit: habit.id, wakeDay: wakeDay, at: now)
-                if !done, !isNight { ticks += 1 }
+                // The one tick rule of every surface (`SerenaStore.toggleChecklist`); the haptic only for a tick,
+                // never at night.
+                let change = app.store.toggleChecklist(habit.id, wakeDay: wakeDay, routines: routines, at: now)
+                if change.add.contains(habit.id), !isNight { ticks += 1 }
             } label: {
                 HStack(spacing: Spacing.item) {
                     Image(systemName: habit.symbol)

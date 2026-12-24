@@ -25,6 +25,9 @@ decisions of 22 Dec 2026 narrow it for Serena 1.0:
   and a missing value is left out or named as missing, never shown as 0.
 - **Quiet at night.** Night views are static: no repeating pulses, glows or bright celebration after
   lights-out.
+- **Changed on purpose.** Alarms and wake times change only in the Wecker tab (on the watch, its alarm screen),
+  where you go on purpose. Heute, Einstellungen and the watch's home show them read-only, so nothing there moves
+  an alarm by accident.
 - **Explained where shown.** Every number links to why it is what it is (a rule, your typical range,
   one sentence on how to change it). Serena's own rules write the texts, so they work offline.
 
@@ -172,9 +175,9 @@ At most **one Buddy anchor per screen**:
 - the Buddy row on the Heute card;
 - empty states (for example Nächte without any night).
 
-Never in sheets (Abendroutine, Schlafnotiz, night detail, settings …), the tab bar, the bottom accessory,
-the Wecker tab and alarm screens, the player, the watch, widgets or complications. It is never placed
-over numbers or charts.
+Never in sheets (Abendroutine, Schlafnotiz, night detail, Bericht, settings …), the tab bar, the bottom
+accessory, the Wecker tab and alarm screens, the player, the watch, widgets or complications. It is never placed
+over numbers or charts. The Buddy's short questions and its report are plain cards and rows without the figure.
 
 **Sizes.** 80 pt in the Buddy row; 64 pt at xxLarge and xxxLarge; hidden at the accessibility sizes, where
 the text needs the width. Empty states use the 64 pt avatar. The text beside it grows freely.
@@ -207,8 +210,13 @@ applies:
    Abendroutine ist bereit, wann immer du magst.“ → „Abendroutine öffnen“. Nothing once the routine is
    ticked off. A line that mentions debt, the bank or points is replaced by the default
    (`BuddyCopy.isCalmForEvening`).
-6. **Day**: without nights the empty state; with „Ausführlich“ a one-line preview („Heute Abend:
-   Abendroutine ab 21:45 · Licht aus 22:30.“); with „Kompakt“ nothing.
+6. **Day**: without nights the empty state; then the report line (`BuddyMessage.Kind.report`, „Ausführlich“
+   and „Kompakt“) → „Bericht ansehen“: on the report day „Dein Wochenbericht ist da.“ until the Bericht was
+   opened, otherwise at most one trend sentence a day (`TrendReports.notice`, the first that applies: a new best
+   on today's night – „Neuer Bestwert: …“ –, the Schlafwert up or down by at least 3 in the last 7 days, the
+   sleep times more or less regular, the Schlafkonto down by at least an hour in 7 days). The day's sentence keeps
+   its kind for the whole day. Without either, with „Ausführlich“ a one-line preview („Heute Abend: Abendroutine
+   ab 21:45 · Licht aus 22:30.“); with „Kompakt“ nothing.
 
 ### Presence: „Buddy-Hinweise“
 
@@ -223,6 +231,42 @@ Einstellungen → „Buddy-Hinweise“ (`SerenaSettings.buddyPresence`, synced w
 Footer: „Leise blendet den Buddy aus. Alle Funktionen bleiben gleich.“ In „Leise“ the screens keep their
 own texts: the empty state („Hier erscheint deine Nacht, sobald eine Aufzeichnung vorliegt.“), an
 incomplete night and every save result appear as normal UI text without the figure.
+
+### Short questions („Kurze Fragen“)
+
+The Buddy asks **at most one short question a day**, so the insights learn what Apple Health can't see. The
+bank is fixed in Core (`BuddyQuestions`, 11 questions about diary tags: late caffeine, alcohol, a late meal,
+screens in bed, stress, worry, a warm room, noise, light, a nap, late training). Answers: „Ja“ · „Nein“ · „Weiß
+nicht“ · „Nicht mehr fragen“.
+
+- **What an answer does.** „Ja“ puts the question's tag on that night – a self-report, the same tag a check-in
+  sets, never derived from Health – and it feeds „Was deinen Schlaf beeinflusst“ like any tag. „Nein“ and „Weiß
+  nicht“ go only into the iPhone's own log (`QuestionLog`, device-only). „Nicht mehr fragen“ mutes the question;
+  Einstellungen › Buddy allows it again. The Schlafwert never changes through an answer.
+- **Chosen the day before.** The question for a night is pinned from 12:00 the day before, so it never depends on
+  how that night went. The morning only drops it: the tag is already on the night, Apple Health measured it,
+  a check-in settled it, or it was switched off or muted. Not asked at night, not within 3 days of the last time,
+  not when Health measured it on the day before the night or tracks it on 5 of the 14 days before. Pauses come
+  from the answers: 8 „Nein“ in a row (and no „Ja“ for 60 days) – 30 days; 3 „Weiß nicht“ – 14 days; 3 nights
+  in a row left unanswered – all questions for 7 days.
+- **One prompt at a time.** A question about one of the check-in's quick tags (`NightTag.quickCheckInIDs`: late
+  caffeine, alcohol, late meal, late training, stress, worry, screens in bed, noise) is asked **inside the morning
+  check-in** on the iPhone and the watch: one highlighted row „Heute fragt Serena“ with the question and its tag,
+  first among the tags. The tag chosen is „Ja“; a check-in saved with a rating or the energy but without the tag
+  settles the question without an answer – never as „Nein“. The other questions (a warm room, light, a nap)
+  stand on their own: on Heute inside „Dein Gefühl“ once the check-in is saved (never beside its button), on the
+  watch's home as the one prompt row after the check-in, and in the Bericht. In the evening the Abendroutine asks
+  about the coming night, after the steps, only questions about the day itself (an evening text such as „Hast du
+  heute Alkohol getrunken?“).
+- **The card** (iPhone): „Kurze Frage“ (evening: „Noch eine kurze Frage“), the question, „Ja“ and „Nein“, a menu
+  „Weitere Antworten“ with „Weiß nicht“ and „Nicht mehr fragen“, and „Warum diese Frage?“ with one line on why
+  („Es fehlen noch 3 Tage mit Alkohol, um einen Zusammenhang mit deinem Schlaf prüfen zu können.“; in the evening
+  always „Die Antwort hilft zu erkennen, was mit deinem Schlaf zusammenhängt.“, never points). After an answer
+  „Danke, ist notiert.“ with „Rückgängig“ until the part of the day changes; after a mute „Diese Frage kommt
+  nicht mehr.“ and „Unter Einstellungen › Buddy kannst du sie wieder erlauben.“ No figure, no animation.
+- **Never** a notification, never a wake-up sign (an answer from the watch never counts as „Ich bin wach“), never
+  at night, never in widgets or complications. „Leise“ doesn't hide the questions; the switch „Kurze
+  Fragen“ (on by default) does.
 
 ### Motion
 
@@ -257,51 +301,97 @@ Tab bar (Liquid Glass, minimises on scroll; a sidebar on iPad, `.sidebarAdaptabl
   „Programm mit einer KI erstellen“, „Datei importieren“.
 - **Sheets** (`AppSheet`, each with its own navigation stack and „Fertig“ or „Abbrechen“):
   Einstellungen, Neu, Abendroutine, Schlafnotiz, Morgen-Check-in, Nacht eintragen/bearbeiten, night
-  detail, trend detail, insights, sleep need, import, AI prompt, routine editor, Apple Health.
-  The Wecker is a tab, not a sheet.
+  detail, trend detail, insights, sleep need, import, AI prompt, routine editor, Apple Health, one morning's
+  alarm (from the Wecker tab), Bericht. The Wecker is a tab, not a sheet.
 - **Keyboard** (iPad, Mac): ⌘1–⌘4 the tabs, ⌘N Neu, ⇧⌘N Nacht eintragen, ⌥⌘N Schlafnotiz hinzufügen,
   ⇧⌘R Abendroutine öffnen, ⌥⌘A Wecker stellen, ⇧⌘I Importieren.
 - **Notifications**: tapping the wind-down reminder opens the evening routine. The alarm itself belongs to
   AlarmKit and the watch.
 - Navigation never drops typed input: while the Schlafnotiz, the check-in, the night editor, the routine
-  editor, the import or the AI prompt is open, a tab changes behind it and another sheet waits until it is
-  closed.
+  editor, the import, the AI prompt or a morning's alarm is open, a tab changes behind it and another sheet waits
+  until it is closed.
 - No deep links, URL scheme or App Shortcuts in 1.0. Opening a file goes to the CSV import.
 
 ## 5. Screens
 
 ### Heute (home)
 
-One card for now (`TonightNowCard`), on a plain surface. The part of the day comes from Core
-(`BuddyPhase`), so all cards on Heute agree:
+Heute is about last night's Schlafwert in the morning and the daytime, and about the evening routine from the
+evening start. One card for now (`TonightNowCard`), on a plain surface. The part of the day comes from Core
+(`BuddyPhase`), so all cards on Heute agree, and Core's `HomeScoreStyle` says how much of the score shows:
+everything (`.full`) in the morning and the daytime, nothing (`.hidden`) from the evening start, at night and
+while a night is open – no score, rating word, points or debt before sleep (§1).
 
 | Phase | Title and line | Actions |
 |---|---|---|
 | Evening | „Abendroutine ab 21:10“ or „Zeit für deine Abendroutine“; „Licht aus 22:30 · Wecker 06:45“ | **Abendroutine öffnen**, Schlafnotiz hinzufügen |
 | Evening, routine done | „Abendroutine erledigt“; „Licht aus 22:30“ | Abendroutine öffnen (secondary), Schlafnotiz hinzufügen |
 | Open night | „Gute Nacht“; „Im Bett seit 22:41 · 25 min“ | **Ich bin wach**. Static, no Buddy |
-| Night | „Zeit zu schlafen“; „Licht aus 22:30 · Wecker 06:45“ | Abendroutine öffnen, Schlafnotiz hinzufügen. No Buddy |
-| Morning | the night story's headline (or „Guten Morgen“); „23:12–06:49 · Apple Watch“ | **Details ansehen**, Schlafnotiz hinzufügen |
-| Morning, incomplete | „Guten Morgen“ and the incomplete text | **Angaben ergänzen**, Schlafnotiz hinzufügen |
-| Day | „Heute Abend“; „Abendroutine ab 21:10 · Licht aus 22:30“ | Abendroutine öffnen, Schlafnotiz hinzufügen |
+| Night | „Heute Nacht“; „Licht aus 22:30 · Wecker 06:45“ | Abendroutine öffnen, Schlafnotiz hinzufügen. No Buddy |
+| Morning | the score hero (below) | **Details ansehen**, Schlafnotiz hinzufügen |
+| Morning, incomplete | „Letzte Nacht“, „Guten Morgen“ and the incomplete text | **Angaben ergänzen**, Schlafnotiz hinzufügen |
+| Day, a scored night of the last 7 days | the score hero | Details ansehen, Schlafnotiz hinzufügen |
+| Day, no such night | „Heute Abend“; „Abendroutine ab 21:10 · Licht aus 22:30“ | Abendroutine öffnen, Schlafnotiz hinzufügen |
 | No nights yet | „Hier erscheint deine Nacht, sobald eine Aufzeichnung vorliegt.“ | **Abendroutine öffnen**, Nacht eintragen |
 
+- **The score hero**: the eyebrow „Letzte Nacht“ for this morning's night, „Gestern“ or the day („So., 20.
+  Dez.“) for an older one – never a night more than 7 days old (`HomeScore.eyebrow`, the watch's week rule) –;
+  the Schlafwert dial (168 pt, the number and the word; a tap opens the night; the ring fills once in the
+  daytime); the night story's headline with its mood symbol (or „Guten Morgen“); one line „7 h 20 min geschlafen
+  · 23:12–06:49 · Apple Watch“. VoiceOver reads „Schlafwert 82 von 100, Gut“. In the daytime „Abendroutine
+  öffnen“ moves to the plan card.
 - The Buddy row (§3) sits in the card, hidden in „Leise“ and at night.
 - „Angaben ergänzen“ opens the check-in when the diary has the night's times, else the night editor for
   that morning. The editor starts from the plan, never from Apple Health's times (those stay on the device).
 - After a confirmed note the card shows „Deine Schlafnotiz ist gespeichert.“ with „Ansehen“ (opens the
   night). The toast stays the vendored one.
+- When Apple Health wasn't read for over 12 hours, the card says so itself in every presence („Die angezeigten
+  Daten sind noch nicht aktuell …“ with „Datenstand ansehen“), never at night; the Buddy row then doesn't
+  repeat it.
 
-Below the card, in order: the Apple Health hint (until asked); in the morning last night first; tonight's
-plan (`TonightPlanCard`: the 24-hour dial with lights-out, wake-up, the wind-down tick and the smart
-window („Weckfenster“), „Aufwachen um 06:45 ›“ → Wecker tab, „Schlafbedarf heute Nacht 8 h 1 min ›“ → the
-need breakdown, and in the daytime a neutral row „Schlafschuld (14 Nächte)“ in `textSecondary` with a
-neutral icon, hidden in the evening phase); last night at a glance (score ring, time asleep, the story's
-headline; opens the night detail) in the morning and the daytime only – in the evening and at night it
-waits on Nächte, so the evening has fewer charts and no rating word before sleep; tonight's habits; today's
-program step. Score rings show their value at once at night (no sweep). When Apple Health wasn't read for
-over 12 hours, the card says so itself in every presence („Die angezeigten Daten sind noch nicht aktuell …“
-with „Datenstand ansehen“), never at night; the Buddy row then doesn't repeat it.
+Below the card, in order: the Apple Health hint (until asked); in the morning and the daytime the three score
+cards for the hero's night; then tonight's plan, tonight's habits and today's program step. While this
+morning's night is incomplete, the newest scored night of the last week stands as a compact card („Gestern“,
+„So., 20. Dez.“ – never as „Letzte Nacht“; opens the night) before „Verlauf“. In the evening and at night the
+score cards wait on Nächte, so the evening has fewer charts and no rating word before sleep. **There is no
+alarm control on Heute**: nothing here changes a setting.
+
+- **„Warum 82?“** (`TonightScoreWhyCard`): the score's one-line summary („Gut: 7 h 20 min geschlafen; die
+  meisten Punkte hat der Schlafzeitpunkt gekostet.“), then one row per part of the score (`SleepScore.parts`):
+  symbol, title, the value („7 h 20 min von 8 h“), the rating word with its bar and whole points („34 von 40
+  Punkten“; the rows add up to the score exactly, [SCORE.md](SCORE.md#7-the-score-on-heute)). The part that cost
+  the most is marked „Kostete am meisten“ – neutral, never alarming. A tap opens the part's explanation; „Alle
+  Details der Nacht ›“ opens the night.
+- **„Deine Nacht“** (`TonightNightTopicsCard`, subtitle „Zeiten, Wachphasen und Schlafphasen“; Core's
+  `NightTopics`): tiles in two columns (one at the accessibility sizes) – „Schlafenszeit“ („23:12–06:49“, „Im
+  Bett 22:58–06:55“), „Geschlafen“ („7 h 20 min“, „Bedarf 8 h“), „Wachphasen“ („3 · 17 min wach“, „Keine“ or
+  „nicht gemessen“), „Eingeschlafen nach“ (when known), „Tief- & REM-Schlaf“ („1 h 12 min · 1 h 40 min“, „16 % ·
+  23 %“, or „nicht gemessen“); the small, still hypnogram „Schlafphasen“ (opens the night); the neutral row
+  „Schlafschuld (14 Nächte)“ in `textSecondary` from 15 min (→ the need breakdown); **„Dein Gefühl“** – the
+  check-in's values („Schlafqualität 4 von 5 · Energie 3 von 5“), or for this morning's unrated night the
+  button „Wie hast du geschlafen?“, and once the night is rated the Buddy's short question about it, if there
+  is one (§3; never beside the check-in button); „Notiert“ with the night's tags; and one calm tip **„Für heute
+  Nacht“** – the coach's top step (`HomeScore.tip`, the same coaching as the evening line), else the advice of a
+  part under 70 – always with „Wenn du noch nicht müde bist, darf es auch etwas später werden.“
+- **„Verlauf“** (`TonightTrendCard`, subtitle „Dein Schlafwert über die Zeit“; Core's `ScoreOverview`): the
+  segments „Tage“ · „Wochen“ · „Monate“ – the last 7 days by day, the last 30 days by ISO week („KW 51“), the last
+  90 days by month –, always named with their window („Schlafwert · 30 Tage · 12 Nächte“). The header shows the
+  window's average („Ø 78“), or the selected bar („KW 51 · 14.–20. Dez.“, „Ø 81 · 6 Nächte“). Bars start at the
+  first period with a scored night; an empty period keeps its place with no bar (never a 0); a dashed line marks
+  the average. Below: the comparison with the window before (Core's trend sentence, from 3 nights on each side),
+  „Geschlafen Ø 7 h 12 min“, „Eingeschlafen Ø 23:15“, „Aufgewacht Ø 06:50“, the link „In Nächte ansehen ›“
+  (Tage), „Alle Nächte nach Wochen ›“ or „… nach Monaten ›“, and „Bericht ansehen · 30 Tage ›“ – the Bericht for
+  the same window. Under two nights: „Ab zwei Nächten siehst du hier deinen Verlauf.“ The chosen segment stays on
+  this iPhone.
+- **Tonight's plan** (`TonightPlanCard`, „Dein Plan für heute Nacht“, „Nacht auf Mittwoch“), read-only: the tiles
+  „Abendroutine“ and „Licht aus“; „Wecker um 06:45 · Weckfenster 06:15–06:45 ›“ (or „Aufwachen um 06:45 · Wecker
+  aus“), which only opens the Wecker tab (hint „Öffnet den Wecker. Dort änderst du die Weckzeit.“); „Schlafbedarf
+  heute Nacht 8 h 1 min ›“ → the need breakdown; „Abendroutine öffnen ›“ in the daytime while the hero has the
+  card; the iPhone alarm's permission hint; the bedtime summary.
+- **Tonight's habits** (`TonightHabitsCard`): a tap ticks a habit (light haptic, none at night); automatic
+  habits Serena ticks itself. An own routine with steps is one progress row („Handy raus aus dem Schlafzimmer ·
+  1 von 2 ›“) that opens the Abendroutine, where each step is ticked; it is never ticked as a whole here. A
+  morning routine with steps shows its progress only (its steps are ticked on the watch).
 
 ### Nächte (nights)
 
@@ -325,6 +415,8 @@ with „Datenstand ansehen“), never at night; the Buddy row then doesn't repea
   most two levers (the part's title and the day text, which may name the points), then „Wenn du noch nicht
   müde bist, darf es auch etwas später werden.“ Nothing with fewer than three scored nights, and never in
   the evening or at night.
+- **„Bericht“** („7, 30 oder 90 Tage im Überblick“ ›), in every part of the day: opens the Bericht (below) for
+  7 days.
 - **Trends**: one card per metric – „Schlafwert“, „Schlafdauer“, „REM-Schlaf“, „Tiefschlaf“,
   „Herzfrequenz-Absenkung“, „Schlafkonto“, „Schlafenszeit“, „Aufwachzeit“, „Einschlafzeit“,
   „Schlafeffizienz“, „Schlafpuls“, „HRV im Schlaf“, „Atemfrequenz“ – with the value, its status and a
@@ -367,6 +459,35 @@ Title: the night's date ("So., 22. Nov."). Then, top to bottom:
 
 A floating glass pill at the bottom repeats the headline; tapping it scrolls to the story.
 
+### Bericht (sheet)
+
+Title „Bericht“, „Fertig“ (`ReportView`; Core's `TrendReports.make`, every sentence a template – no generated
+text). The picker „7 Tage“ · „30 Tage“ · „90 Tage“ (the same windows as Heute's „Verlauf“; Heute opens the one it
+shows), then the window („15.–21. Dez.“) and, top to bottom:
+
+1. „Schlafwert im Schnitt“: a ring with the window's mean, „+4 gegenüber den 7 Tagen davor“ („Wie in den 7 Tagen
+   davor“ under a point, „Noch kein Vergleich mit davor“), „6 von 7 Nächten mit Schlafwert“.
+2. The chart of Heute's „Verlauf“ (`ScoreOverview`) for the same window, with a selectable bar.
+3. **„So lief es“**: the headline („Es geht aufwärts: …“ from +3, „Etwas schwächer als davor: …“ from −3,
+   „Stabil: …“, without a window before „Dein Schlafwert lag im Schnitt bei 78.“), then the best and the weakest
+   night, sleep against the need, regularity and the Schlafkonto.
+4. Tiles „Regelmäßigkeit“, „Schlafkonto“ and „Schlafdauer“.
+5. „Besser geworden“ / „Weniger gut“ (or „Nichts hat sich deutlich verändert.“).
+6. **„Deine größten Hebel“** (at most 3): parts of the score that cost points in the window („Im Schnitt 6
+   Punkte pro Nacht verloren, in 6 von 7 Nächten.“), influences from „Was deinen Schlaf beeinflusst“ marked
+   „Deutlich“ that happened in the window, and at most one „Erster Hinweis“ – ranked by the points they cost.
+7. **„Nächste Schritte“** (at most 3): the coach's action or the influence's advice, with „Zur Abendroutine
+   hinzufügen“ when a built-in habit fits and isn't on yet („In deiner Abendroutine“ once it is).
+8. **„Was Serena noch lernen möchte“**: influences that still need nights („Alkohol: noch 3 Tage mit und 2
+   ohne“), then the open short question (§3).
+9. The footer „Zusammenhänge, keine Ursachen: Serena vergleicht deine eigenen Nächte miteinander. …“
+
+Under three scored nights in the window: „Noch zu wenige Nächte“ and how many are missing. In the evening and
+at night it speaks without the Schlafkonto and without points („Abends zeigt der Bericht nur, was für heute Abend
+zählt.“), and at night the ring stays still. Opened from „Verlauf“ („Bericht ansehen · 30 Tage“), the Buddy's
+„Bericht ansehen“ and the row on Nächte; opening it counts as seen (the report day's line then goes). No Buddy
+figure, no notification (a weekly report notification is deferred, [PLAN-1.0.md](PLAN-1.0.md#11-decision-log)).
+
 ### Trend detail and insights
 
 - **Trend detail**: range „7 Tage“ · „30 Tage“ · „90 Tage“ · „1 Jahr“; a chart with the typical band
@@ -390,11 +511,28 @@ the tab means the whole evening routine and what helps it.
 ### Abendroutine (sheet)
 
 Title „Abendroutine“, „Fertig“ (`EveningRoutineView`). Tonight's times in tabular numerals (wind-down,
-lights-out, wake-up); the evening habits and the steps of your evening routines to tick off, with a way
-to create a routine when there is none; a calm guide and a sound with a sleep timer; at the end
-„Abendroutine erledigt“, which ticks the habit „Abendroutine“ only when it isn't ticked yet and confirms
-quietly (no celebration after lights-out). Opened from Heute, the Routine tab, „Neu“, ⇧⌘R and the
-wind-down reminder. No Buddy.
+lights-out, wake-up), then a checklist in sections (Core's `EveningChecklist`):
+
+- **„Deine Schritte“** with the overall progress of the whole list („3 von 5“, „Alles erledigt“): the evening
+  habits you tick yourself (not „Abendroutine“, not the automatic ones) and your evening routines without steps,
+  then „Eigene Routine anlegen“; footer „Jeden Abend beginnt die Liste neu.“ Without any evening step: „Noch
+  keine Schritte für den Abend. …“ and, without any evening routine, the suggestion „Vorschlag: „Ruhiger
+  Abend““ (four steps, created only on a tap).
+- **One section per evening routine with steps** („Handy raus aus dem Schlafzimmer“, „1 von 2“ or
+  „Erledigt“): each step is a row with its own tick (44 pt, VoiceOver „Erledigt“ / „Offen“). The routine
+  counts as done exactly when all its steps are ticked – it ticks itself with the last step and unticks with
+  the first one taken back. There is no tick for the routine as a whole while it has steps.
+- The same rule on every surface (Heute, this sheet, the watch): one change, one save
+  (`SerenaStore.toggleChecklist`). Ticks belong to the coming night (`DayClock.nightDay`), so a list ticked after
+  midnight stays on the same evening. A light haptic for a tick – none for taking one back, none after lights-out.
+- The Buddy's short question about the coming night, after the steps, while there is one (§3).
+- „Zur Ruhe kommen“: a calm guide and a sound with a sleep timer.
+- At the end „Abendroutine erledigt“ (caption „Was noch offen ist, darf heute offen bleiben.“), which ticks the
+  habit „Abendroutine“ only when it isn't ticked yet and confirms quietly (no celebration after lights-out). It
+  never ticks open steps, and no step ticks the habit „Abendroutine“ by itself.
+
+Opened from Heute, the Routine tab („Licht aus 22:30 · 3 von 5 Schritten erledigt“), „Neu“, ⇧⌘R and the
+wind-down reminder. No Buddy figure.
 
 ### Schlafnotiz (sheet)
 
@@ -408,17 +546,36 @@ ist noch da.“ with „Erneut speichern“. With a change, swiping down doesn't
 
 ### Wecker (tab)
 
-Per-weekday schedule (wake time, alarm on/off, bedtime target), one-off changes (tomorrow at …, skip
-tomorrow), smart wake (window 10–30 min, minimum sleep), where it rings (Watch, iPhone, Watch with iPhone
-backup, both), gentle ramp, snooze length, sound. Time and on/off state are visible at once; no figure on
-the time picker, and no promise of a sleep phase: „Im Weckfenster vor deiner Weckzeit weckt dich Serena,
-sobald deine Uhr Bewegung oder einen steigenden Puls bemerkt – spätestens zur Weckzeit.“
+**The only place on the iPhone where alarms and wake times change** (on the watch: its alarm screen). Heute's
+plan card, Einstellungen and the watch's home show the next alarm read-only and lead here.
+
+- The next alarm at the top with one tap to skip it („Morgen auslassen“, „Samstag auslassen“); the week's
+  mornings below. A tap on a
+  morning opens **that morning's alarm** (sheet, `AlarmsMorningEditor`): „Wecker“ on or off, „Weckzeit“, and
+  „Wie im Wochenplan“ to drop the one-off change. Nothing applies until **„Fertig“**; **„Abbrechen“** with a
+  change asks „Änderungen verwerfen?“ („Verwerfen“ / „Weiter bearbeiten“, „Der Wecker für diesen Morgen bleibt,
+  wie er war.“), and swiping down doesn't close it while there is a change (Core's `MorningAlarmDraft`).
+- A swipe on a morning: „Auslassen“ or „Wieder normal“. Every one-off change – skip, swipe or „Fertig“ – confirms
+  with a toast and „Widerrufen“ („Morgen: kein Wecker“, „Samstag: Wecker um 07:30“, „Morgen: wie im
+  Wochenplan“), which puts the morning back exactly as it was.
+  Footer: „Tippe auf einen Morgen, um ihn einmal zu ändern. Wische, um ihn auszulassen.“
+- Per-weekday schedule (wake time, alarm on/off, bedtime target) with „Für alle Arbeitstage übernehmen“ (or
+  freie Tage, alle Tage), smart wake (window 10–30 min, minimum sleep), where it rings (Watch, iPhone, Watch with
+  iPhone backup, both), gentle ramp, snooze length, sound.
+- Time and on/off state are visible at once; no figure on the time picker, and no promise of a sleep phase:
+  „Im Weckfenster vor deiner Weckzeit weckt dich Serena, sobald deine Uhr Bewegung oder einen steigenden Puls
+  bemerkt – spätestens zur Weckzeit.“
 
 ### Einstellungen
 
-Sleep, schedule, waking, evening, morning, habits, night sounds, Apple Health, voice, Thalia („An Thalia
-liefern“), Hera („An Hera liefern“, with its status and the footer from [HERA.md](HERA.md)), appearance,
-„Buddy-Hinweise“, sync, help (Serena-Tour), about.
+Sleep; „Wecker und Zeitplan“ – „Nächster Wecker“ read-only and „Im Tab „Wecker“ ändern ›“, footer „Weckzeiten,
+Wochenplan, smartes Wecken und Weckton änderst du im Tab „Wecker“ – so verstellt sich nichts aus Versehen.“
+(there is no schedule or waking section here any more); evening, morning, habits, night sounds, Apple Health,
+voice, Thalia („An Thalia liefern“), Hera („An Hera liefern“, with its status and the footer from
+[HERA.md](HERA.md)), appearance; **Buddy** – „Buddy-Hinweise“, „Kurze Fragen“ (on by default; footer
+„Höchstens eine kurze Frage am Tag, morgens beim Check-in oder abends in der Abendroutine. …“), „Stummgeschaltete
+Fragen wieder erlauben“ while one is muted, and „Wochenbericht am“ (a weekday, Sonntag by default: the day the
+Buddy says „Dein Wochenbericht ist da.“); sync, help (Serena-Tour), about.
 
 ### Apple Watch, widgets, complications
 
@@ -463,9 +620,15 @@ night woke up after it began (from 05:00; `endsOpenNight`): a weekend without Se
      Aufwachen – auch ohne iPhone.“ with **Erlauben** (the system's form on the watch). It takes the hero's
      place; when a score is already there (from the iPhone) the hero still shows below it. Never in demo launches
      and previews.
-  3. One prompt row at most: „Wie hast du geschlafen?“ → the check-in, while the morning check-in is on and the
-     night isn't rated. After „Stopp“ or „Ich bin wach“ no sheet covers the score any more.
-  4. The night button („Ins Bett“ / „Ich bin wach“).
+  3. One prompt row at most (`WatchModel.homePrompt`), in this order: „Wie hast du geschlafen?“ → the check-in,
+     while the morning check-in is on and the night isn't rated; „Danke, ist notiert.“ for an answer just given
+     here (until the home next appears); the Buddy's short question of its own (§3) once the check-in is saved or
+     when it is off – „Kurze Frage“, the question, „Ja“ and „Nein“, „Andere Antwort ›“ (a page with „Weiß nicht“,
+     „Nicht mehr fragen“ and „Warum diese Frage?“). A question about a quick tag is never a row here: the
+     check-in asks it. After „Stopp“ or „Ich bin wach“ no sheet covers the score any more.
+  4. On the report day (Einstellungen › Buddy › „Wochenbericht am“): **„Deine Woche“** – „Ø 78 · +4“ and the
+     report's headline in two lines – which opens the week view.
+  5. The night button („Ins Bett“ / „Ich bin wach“).
 - *Evening*: „Heute Nacht“ with „Licht aus 22:30“ (or „Ruhiger Abend“ without a plan) and „Wecker 06:30“ or
   „Kein Wecker“; then the night button.
 - *Night*: the night button first („Ich bin wach · Im Bett seit 22:41“), then „Gute Nacht“ with the alarm. A night
@@ -493,7 +656,23 @@ reports no Serena complication, „Tipp: Leg die Komplikation „Schlafwert“ a
 Wert dort, sobald die Nacht ausgewertet ist.“ From the evening start it says only „Deinen nächsten Schlafwert
 siehst du am Morgen.“ A brief from an older build without the parts shows the header and the source.
 
-**The rest of the watch**: the check-in (quality, energy, tags); habits; the alarm screen – the one place on the
+**The Buddy on the watch** shows the iPhone's German texts only (`SerenaBrief.buddy`, over WatchConnectivity),
+in the morning and the daytime, for today's night – never in the evening or at night, never as a notification,
+never as a wake-up sign. „Ja“ writes the tag into the watch's diary (the one writer of that answer; it syncs to
+the iPhone); every answer goes to the iPhone, which notes it and applies a mute. An answered question stays
+hidden on the watch offline. Demo launches and previews show no question and no week.
+
+- **„Deine Woche“** (the week view): the window („15.–21. Dez.“), the mean in large type with „Schlafwert im
+  Schnitt“, the change („+4 gegenüber den 7 Tagen davor“), the headline, „Größter Hebel“, „Nächster Schritt“
+  and „Den ganzen Bericht findest du auf dem iPhone unter Nächte.“ From the evening start only „Deine Woche
+  siehst du wieder am Morgen.“
+
+**The rest of the watch**: the check-in (quality, energy, tags; a question about one of the quick tags stands
+first under „Am Abend davor“ as the highlighted tag „Heute fragt Serena“ with the question – switched on it is
+„Ja“, and a check-in saved with a rating or the energy but without it settles the question, never as „Nein“);
+habits – a routine with steps is a row with its progress („Morgenroutine · 1 von 3“, hint „Öffnet die
+Schritte.“) that opens its steps, each ticked on its own (a quiet click; „Alles erledigt.“ when all are done; a
+morning routine gets the success haptic once, with its last step); the alarm screen – the one place on the
 watch where the alarm changes: the wake time for that morning in 5-minute steps, applied only with „Um 06:30
 wecken“, „Wie im Wochenplan“, the „Wecker an“ switch, and the footer „Weckzeiten für jeden Tag und das smarte
 Wecken stellst du am iPhone im Tab „Wecker“ ein.“; the wake screen („Stopp“, „Schlummern“) with a slow haptic
@@ -595,6 +774,11 @@ später werden.“).
 | Correction | Danke, ich verwende die korrigierte Angabe. | – | in Core for a later confirmed correction; not shown in 1.0 |
 | Evening (Serena) | Deine Abendroutine ist bereit, wann immer du magst. | Abendroutine öffnen | Buddy row (evening) |
 | Presence footer (Serena) | Leise blendet den Buddy aus. Alle Funktionen bleiben gleich. | – | Einstellungen |
+| Report day (Serena) | Dein Wochenbericht ist da. | Bericht ansehen | Buddy row (day) |
+| Short question (Serena) | Kurze Frage · Hattest du gestern nach 14 Uhr noch Koffein? | Ja · Nein · Weitere Antworten | Heute, Abendroutine, Bericht, watch |
+| Answer noted (Serena) | Danke, ist notiert. | Rückgängig | after an answer |
+| Question muted (Serena) | Diese Frage kommt nicht mehr. Unter Einstellungen › Buddy kannst du sie wieder erlauben. | Rückgängig | after „Nicht mehr fragen“ |
+| Alarm changed (Serena) | Morgen: kein Wecker | Widerrufen | Wecker tab, toast |
 
 The handoff's onboarding sentence („Begleitet einen ruhigen Tagesabschluss und hilft, den eigenen Schlaf
 nachvollziehbar einzuordnen.“) describes the product; its "Buddy not reachable" text is not used, because
@@ -636,6 +820,8 @@ Also never:
 | Awakening(s) | Wachphase(n) |
 | Average | Durchschnitt as a label (not "Schnitt"); "im Schnitt" is fine in a sentence |
 | What raises the score | Was deinen Schlafwert hebt |
+| Why the score (Heute) | Warum 82? ("34 von 40 Punkten", "Kostete am meisten") |
+| Score over time (Heute) | Verlauf: Tage / Wochen / Monate |
 
 | Body | German |
 |---|---|
@@ -673,6 +859,9 @@ Also never:
 | Above normal / Within normal / Below normal | Über normal / Im Normalbereich / Unter normal |
 | Calibrating | Lernt noch |
 | Insights | Erkenntnisse ("Was deinen Schlaf beeinflusst") |
+| Report / Weekly report | Bericht / Wochenbericht ("Bericht ansehen", "Wochenbericht am") |
+| Biggest levers / Next steps | Deine größten Hebel / Nächste Schritte |
+| Links, not causes | Zusammenhänge, keine Ursachen |
 | Early hint / Likely / Clear pattern | Erster Hinweis / Wahrscheinlich / Klares Muster |
 | Locked (insights) | Noch gesperrt |
 | Not enough nights yet | Noch zu wenige Nächte |
@@ -685,6 +874,9 @@ Also never:
 | Add (the + sheet) | Neu |
 | Buddy hints setting | Buddy-Hinweise: Ausführlich / Kompakt / Leise |
 | Hide a hint | Hinweis ausblenden |
+| Short questions (setting) / a question | Kurze Fragen / Kurze Frage ("Heute fragt Serena" inside the check-in) |
+| Answers | Ja / Nein / Weiß nicht / Nicht mehr fragen ("Weitere Antworten", "Andere Antwort" on the watch) |
+| Undo (a change, a toast) | Widerrufen (toasts) / Rückgängig (an answer) |
 | Program / Guide / Audio guide | Programm / Anleitung / Audio-Anleitung |
 | Routine / Habit | Routine / Gewohnheit |
 | Settings | Einstellungen |
@@ -721,3 +913,10 @@ VoiceOver, iPad sidebar):
 - [ ] No claim of a light sleep phase or a reliable wake moment.
 - [ ] No loud or bright celebration at night; night views static.
 - [ ] Text contrast at least 4.5:1; touch targets at least 44 pt.
+- [ ] No Schlafwert, rating word, points or debt on Heute from the evening start, at night or in an open night;
+      no dial or alarm control on Heute; „Warum NN?“ rows add up to the score.
+- [ ] Alarms change only in the Wecker tab; every one-off change shows „Widerrufen“; „Abbrechen“ in a morning's
+      alarm changes nothing.
+- [ ] A routine with steps is done exactly when all its steps are; nothing ticks a step or „Abendroutine“ by
+      itself.
+- [ ] At most one short question a day, never at night, never a notification; „Ja“ only from a tap.

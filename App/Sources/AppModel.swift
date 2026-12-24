@@ -162,6 +162,9 @@ final class AppModel {
     @ObservationIgnored private var unlockObservers: [NSObjectProtocol] = []
     /// `onUnlocked` was called.
     @ObservationIgnored private var unlockHandled = false
+    /// The brief is made again at the next moment the clock alone changes the watch's question
+    /// (`scheduleBriefCheck`).
+    @ObservationIgnored private var briefCheck: Task<Void, Never>?
 
     /// The wake day the morning check-in was last offered for (device-only): it is offered once per morning, also
     /// when the alarm was stopped while Serena wasn't in front.
@@ -245,7 +248,11 @@ final class AppModel {
         hera.start()
         guard !launch.isDemo else { return }
         // After the analysis: the questions follow its recomputes, the settings and the day. Demo launches need
-        // no call – the cards bring the practice log up to date at the demo's pretend time.
+        // no call – the cards bring the practice log up to date at the demo's pretend time. A changed log (a pin,
+        // an answer here or on the watch) changes the watch's question: the brief follows.
+        buddyQuestions.onLogChange = { [weak self] in
+            self?.publishBrief()
+        }
         buddyQuestions.start()
         nightMessenger.start()
         wake.onAccepted = { [weak self] sign in
@@ -337,10 +344,38 @@ final class AppModel {
         if let screen = locked.pendingLaunchScreen, pendingLaunchScreen == nil { pendingLaunchScreen = screen }
     }
 
-    /// Sends the brief to the watch (the widgets get it from `AnalysisStore`).
+    /// Sends the brief to the watch (the widgets get theirs from `AnalysisStore`). This copy alone carries the
+    /// Buddy's part – the open morning question and the week at a glance (`SerenaBrief.buddy`, WatchConnectivity
+    /// only, never the App Group file). `WatchLink` sends only a changed brief. It runs at every recompute, when
+    /// the question log changed (`BuddyQuestionService.onLogChange`), when Serena comes to the front and at the
+    /// next moment the clock alone changes the question (`scheduleBriefCheck`).
     func publishBrief() {
         guard !isSandbox, !launch.isDemo, !isLockedLaunch else { return }
-        watch.send(brief: analysis.brief, settings: settings.value)
+        var brief = analysis.brief
+        // Only an iPhone has a watch (WatchConnectivity): an iPad skips the Buddy's work.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let now = Date()
+            let buddy = BuddyBrief(question: buddyQuestions.briefQuestion(now: now), week: reports.weekGlance(now: now))
+            brief.buddy = buddy.isEmpty ? nil : buddy
+            scheduleBriefCheck(after: now)
+        }
+        watch.send(brief: brief, settings: settings.value)
+    }
+
+    /// At 12:00 tomorrow's question is pinned and from the evening start the watch gets the coming night's
+    /// question in place of today's (`BuddyQuestionService.nextBriefChange`) – with no recompute in between, so
+    /// the brief is made again a moment after the next of those times while Serena runs. A suspended app doesn't
+    /// run it then; the next recompute or opening sends the brief.
+    private func scheduleBriefCheck(after now: Date) {
+        briefCheck?.cancel()
+        briefCheck = nil
+        guard let next = buddyQuestions.nextBriefChange(after: now) else { return }
+        let delay = next.timeIntervalSince(now) + 5
+        briefCheck = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.publishBrief()
+        }
     }
 
     /// What the watch told the iPhone: its alarm rang, was stopped, snoozed or woke you early; "Ich bin wach", a
@@ -471,6 +506,8 @@ final class AppModel {
         TouchObserver.install()
         wake.appBecameActive(at: Date())
         offerCheckInIfDue()
+        // The watch's question may have moved on with the time of day while Serena was away.
+        publishBrief()
     }
 
     // MARK: The morning check-in

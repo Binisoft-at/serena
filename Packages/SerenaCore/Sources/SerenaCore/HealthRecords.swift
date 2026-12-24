@@ -135,11 +135,12 @@ public struct HealthDayRecord: Codable, Equatable, Sendable, Identifiable {
 
 /// A small summary of where you stand – sent to the watch and, slimmed with `forWidgets()`, written to the App
 /// Group for the widgets and complications. Holds no raw Health samples, only the numbers the glanceable
-/// surfaces show, plus (iPhone → watch only) what the watch needs to score its own night (`scoreBasis`).
+/// surfaces show, plus (iPhone → watch only) what the watch needs to score its own night (`scoreBasis`) and the
+/// Buddy's question and week (`buddy`).
 ///
-/// The fields added later (`basis`, `device`, `sourceName`, `contributors`, `scoreBasis`, `healthIsUsual`) are
-/// optional and decode leniently: a brief from an older build still decodes, and an unknown value from a newer
-/// one reads as nil instead of failing the whole brief.
+/// The fields added later (`basis`, `device`, `sourceName`, `contributors`, `scoreBasis`, `healthIsUsual`,
+/// `buddy`) are optional and decode leniently: a brief from an older build still decodes, and an unknown value
+/// from a newer one reads as nil instead of failing the whole brief.
 public struct SerenaBrief: Codable, Equatable, Sendable {
     /// Where a night's figures came from.
     public enum Basis: String, Codable, Sendable {
@@ -263,10 +264,15 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
     /// morning waits for Health until 12:00 (`BriefFace`), so the number doesn't jump when the watch's night
     /// lands. nil from an older build (no waiting).
     public var healthIsUsual: Bool?
+    /// The Buddy's open morning question and the week at a glance, as German text built on the iPhone
+    /// (`BuddyQuestions`, `TrendReports`). iPhone → watch only: set on the copy that goes over WatchConnectivity,
+    /// kept by `merged` from the iPhone's side, never in the App Group file (`forWidgets()`). nil when there is
+    /// nothing to ask or show, from the watch's own brief and from an older build.
+    public var buddy: BuddyBrief?
 
     public init(generatedAt: Date = Date(), lastNight: LastNight? = nil, debtMinutes: Double? = nil,
                 tonight: Tonight? = nil, inBedSince: Date? = nil, scoreBasis: ScoreBasis? = nil,
-                healthIsUsual: Bool? = nil) {
+                healthIsUsual: Bool? = nil, buddy: BuddyBrief? = nil) {
         self.generatedAt = generatedAt
         self.lastNight = lastNight
         self.debtMinutes = debtMinutes
@@ -274,10 +280,11 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
         self.inBedSince = inBedSince
         self.scoreBasis = scoreBasis
         self.healthIsUsual = healthIsUsual
+        self.buddy = buddy
     }
 
     private enum CodingKeys: String, CodingKey {
-        case generatedAt, lastNight, debtMinutes, tonight, inBedSince, scoreBasis, healthIsUsual
+        case generatedAt, lastNight, debtMinutes, tonight, inBedSince, scoreBasis, healthIsUsual, buddy
     }
 
     public init(from decoder: Decoder) throws {
@@ -289,10 +296,13 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
         inBedSince = try c.decodeIfPresent(Date.self, forKey: .inBedSince)
         scoreBasis = try? c.decodeIfPresent(ScoreBasis.self, forKey: .scoreBasis)
         healthIsUsual = try? c.decodeIfPresent(Bool.self, forKey: .healthIsUsual)
+        // A Buddy part with nothing readable in it reads as none.
+        buddy = (try? c.decodeIfPresent(BuddyBrief.self, forKey: .buddy)).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Equal apart from the time it was made (`generatedAt`, `scoreBasis.madeAt`) – no need to send it again,
-    /// rewrite the file or reload widgets.
+    /// rewrite the file or reload widgets. Every other field counts, the Buddy's part too: a new question or week
+    /// goes to the watch again.
     public func hasSameContent(as other: SerenaBrief?) -> Bool {
         guard var other else { return false }
         other.generatedAt = generatedAt
@@ -303,8 +313,9 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
     /// The brief for the App Group file (`brief.json`) that the widgets and complications read: only the fields
     /// they show or `BriefFace` reads, listed one by one below. The group is shared with the sibling apps, so the
     /// score's parts, the source, the device, the watch's score basis, the sleep debt, tonight's need, the
-    /// bedtime – and any field a later version adds – stay out unless they are added here on purpose. The union of
-    /// both devices' surfaces; `WidgetBridge` writes `forWidgets(on:)`, the part one device's surfaces show.
+    /// bedtime, the Buddy's question and week – and any field a later version adds – stay out unless they are
+    /// added here on purpose. The union of both devices' surfaces; `WidgetBridge` writes `forWidgets(on:)`, the
+    /// part one device's surfaces show.
     public func forWidgets() -> SerenaBrief {
         let night = lastNight.map { night in
             LastNight(wakeDay: night.wakeDay, score: night.score, label: night.label, asleepMinutes: night.asleepMinutes,
@@ -342,12 +353,14 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
     /// order: the iPhone's Health value (it sees every source and the full history; it is the number on Nächte),
     /// the watch's Health value, the iPhone's diary value (or one from an older build without a basis), the
     /// watch's diary value. `debtMinutes` comes from the same side as the night; `tonight` and `inBedSince`
-    /// from the iPhone when it has them (`WatchBriefPatch` patches both on the watch anyway).
+    /// from the iPhone when it has them (`WatchBriefPatch` patches both on the watch anyway); the Buddy's part
+    /// only from the iPhone, whichever night wins (its questions and texts are made there).
     public static func merged(phone: SerenaBrief?, watch: SerenaBrief?, today: String) -> SerenaBrief? {
         guard var result = phone ?? watch else { return nil }
         result.generatedAt = max(phone?.generatedAt ?? .distantPast, watch?.generatedAt ?? .distantPast)
         result.tonight = phone?.tonight ?? watch?.tonight
         result.inBedSince = phone?.inBedSince ?? watch?.inBedSince
+        result.buddy = phone?.buddy
         let sides = [phone.map { (brief: $0, isPhone: true) }, watch.map { (brief: $0, isPhone: false) }]
             .compactMap { $0 }
             .compactMap { side -> (brief: SerenaBrief, night: LastNight, rank: Int)? in
@@ -362,7 +375,8 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
         return result
     }
 
-    /// The brief from an analysis, tonight's plan and the open diary night (on the iPhone).
+    /// The brief from an analysis, tonight's plan and the open diary night (on the iPhone). Without the Buddy's
+    /// part: the iPhone adds it to the watch's copy only.
     public static func make(analysis: SleepAnalysis?, story: NightStory?, settings: SerenaSettings,
                             openNight: NightLog?, clock: DayClock, now: Date = Date()) -> SerenaBrief {
         var brief = SerenaBrief(generatedAt: now)

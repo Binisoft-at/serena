@@ -21,12 +21,15 @@ that tile, quietly, and you can turn it down.
 Four tabs: **Heute · Nächte · Routine · Wecker**. Settings sit behind the gear on the leading side of each
 tab; "+" (create) is on Heute only.
 
-- **Heute (Today)** – one card for what matters now. In the evening it offers "Abendroutine öffnen";
-  after "Ins Bett" it shows "Gute Nacht"; in the morning it shows last night with "Details ansehen".
-  Except while a night is open, "Schlafnotiz hinzufügen" adds a note to last night. Neither action needs
-  the Buddy. Below the card: tonight's plan with a 24-hour dial ("Schlafbedarf heute Nacht", wind-down,
-  lights-out, wake-up), last night at a glance, tonight's habits and today's program step. Sleep debt
-  shows in the daytime only, as a neutral "Schlafschuld (14 Nächte)" row.
+- **Heute (Today)** – in the morning and the daytime it is about last night's Schlafwert: the score with its
+  night story and "Details ansehen", then "Warum 82?" (each part of the score with its points, which add up to
+  the score), "Deine Nacht" (bedtime, time asleep, awakenings, time to fall asleep, deep and REM sleep, the
+  sleep debt as a neutral row, "Dein Gefühl" with the check-in, and one calm tip "Für heute Nacht") and
+  "Verlauf" (the Schlafwert by day, week or month over 7, 30 or 90 days, with "Bericht ansehen"). From the
+  evening start it shows no score at all: it offers "Abendroutine öffnen"; after "Ins Bett" it shows "Gute
+  Nacht". Except while a night is open, "Schlafnotiz hinzufügen" adds a note to last night. Neither action
+  needs the Buddy. Below: tonight's plan (read-only; the alarm row leads to the Wecker tab), tonight's habits
+  and today's program step.
 - **Nächte (Nights)** – the Schlafwert (sleep score: duration 40, continuity 25, timing 25 including
   wake-time consistency, depth 5, latency 5; see [docs/SCORE.md](docs/SCORE.md)) with a plain-language night
   story. It also has the hypnogram, ratings against your own usual range, sleep vitals (HRV, Schlafpuls,
@@ -35,17 +38,25 @@ tab; "+" (create) is on Heute only.
   beeinflusst" shows what helps or hurts your sleep, from Health factors and your diary tags; it unlocks
   once there is enough data. When a source wrote one unbroken block, Serena says "Wachphasen nicht gemessen"
   instead of pretending you slept through.
-- **Routine** – the evening routine on top ("Abendroutine öffnen": tonight's times, your evening steps, a
-  calm guide, sounds with a sleep timer). Below it: programs, spoken guides (Apple voice, or ElevenLabs with
+- **Routine** – the evening routine on top ("Abendroutine öffnen": tonight's times, your evening steps –
+  a routine with steps is ticked step by step and is done once all its steps are –, a calm guide, sounds with a
+  sleep timer). Below it: programs, spoken guides (Apple voice, or ElevenLabs with
   your own key), procedural background sounds, your own routines and short articles on how it all works.
 - **Wecker (Alarms)** – Serena is the alarm clock: a smart alarm on the watch (extended runtime session
   with motion and heart rate, gentle haptics, snooze) and an AlarmKit alarm on the iPhone as backup that
-  rings even in silent mode. It has a week plan, one-off changes and "skip tomorrow". Tapping the wind-down
-  reminder opens the evening routine.
+  rings even in silent mode. It has a week plan, one-off changes and "skip tomorrow". The Wecker tab is the only
+  place on the iPhone where alarms change: a morning is edited in a sheet that applies only with "Fertig", and
+  every one-off change has "Widerrufen" in its toast. Heute and Einstellungen show the next alarm read-only.
+  Tapping the wind-down reminder opens the evening routine.
 - **The Buddy** – one small anchor per screen at most: the Buddy row on the Heute card and the empty states.
   It is never in sheets, the tab bar, alarm screens, the player, the watch or widgets. Einstellungen →
   "Buddy-Hinweise": Ausführlich, Kompakt (default) or Leise. Leise hides the figure and its hints, and
-  every function stays. It has no idle animation, and at night it stays still.
+  every function stays. It has no idle animation, and at night it stays still. The Buddy also writes a
+  **Bericht** for 7, 30 or 90 days (mean score against the time before, what went better or worse, the
+  biggest levers and next steps – from fixed templates, links rather than causes) and says on the report day
+  "Dein Wochenbericht ist da.". It asks **at most one short question a day** ("Kurze Fragen", on by default)
+  – inside the morning check-in or in the evening routine, never as a notification – and a "Ja" adds the
+  diary tag, so the insights learn what Apple Health can't see. The score never changes through an answer.
 - **Nachtgeräusche (Night sounds)** – optional snoring/coughing/talking detection with the iPhone
   microphone (SoundAnalysis). Clips are kept only on request, and everything stays on the device.
 - **Import & export** – one CSV for nights, habits, routines, programs, guides, settings and notes,
@@ -59,8 +70,9 @@ tab; "+" (create) is on Heute only.
   read: no iCloud, no backup. It is controlled by the switch "An Hera liefern" (on by default), and turning
   it off deletes the file. See [docs/HERA.md](docs/HERA.md).
 - **Watch and widgets** – a watch app with last night's Schlafwert first (scored on the watch from its own
-  Apple Health sleep, so it is there without the iPhone), the alarm, check-in and habits; complications; Home
-  and Lock Screen widgets (last night, next alarm, bedtime).
+  Apple Health sleep, so it is there without the iPhone), the alarm, check-in, habits with routine steps, the
+  Buddy's short question and "Deine Woche" on the report day; complications; Home and Lock Screen widgets
+  (last night, next alarm, bedtime).
 - **Tour, tips, demo** – an interactive tour on a practice page (Einstellungen → Serena-Tour), TipKit
   hints, and a `-Demo` launch with sample nights.
 
@@ -83,7 +95,7 @@ tab; "+" (create) is on Heute only.
 |---|---|
 | `project.yml` | XcodeGen spec. `Serena.xcodeproj` is generated, never committed |
 | `Config/` | `Base.xcconfig` (every identifier), `ci.env` (CI settings), Info.plist + entitlements per target |
-| `Packages/SerenaCore` | All logic without Apple UI frameworks: night building, the sleep score and its coach, need/debt, rhythm and energy curve, insights, smart wake, alarm planning, sounds analysis, Buddy messages, CSV, programs, guides, the Thalia exchange and the Hera file. Swift Testing, runs on Linux |
+| `Packages/SerenaCore` | All logic without Apple UI frameworks: night building, the sleep score and its coach, Heute's score texts and "Verlauf", need/debt, rhythm and energy curve, insights, smart wake, alarm planning and the one-morning draft, the routine checklist, sounds analysis, Buddy messages, reports and short questions, CSV, programs, guides, the Thalia exchange and the Hera file. Swift Testing, runs on Linux |
 | `Shared/` | SwiftData models, the store every change goes through, settings (iCloud key-value), persistence, theme, demo data, widget bridge, watch link |
 | `App/Sources`, `App/Resources` | iPhone app |
 | `Watch/` | Apple Watch app (embedded in the iPhone app) |

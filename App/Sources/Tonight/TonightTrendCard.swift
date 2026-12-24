@@ -6,7 +6,8 @@ import SerenaCore
 /// Heute's „Verlauf“: the Schlafwert over the last 7 days (by day), 30 days (by ISO week) or 90 days (by month),
 /// from Core's `ScoreOverview` – the same windows, bars and sentence as the Buddy report. A bar shows its period
 /// above the chart when selected; the link opens the nights (Tage: the Nächte tab, Wochen and Monate: all nights
-/// grouped that way). Morning and daytime only (`HomeScoreStyle.full`).
+/// grouped that way), and „Bericht ansehen“ the Bericht for the same window. Morning and daytime only
+/// (`HomeScoreStyle.full`).
 struct TonightTrendCard: View {
     /// The chosen segment (a UI preference on this iPhone, not synced, no Health value).
     static let storageKey = "serena.home.trendRange"
@@ -57,8 +58,10 @@ struct TonightTrendCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 TonightTrendLink(kind: kind, day: nil)
             }
-            // SLOT (buddy-glue, step L): „Bericht ansehen“ for this window goes here (the report reuses
-            // `ScoreOverview`, so it shows the same bars and sentence).
+            // The Bericht for the chosen window; only once there is something to report.
+            if overview.showsChart {
+                TonightReportLink(kind: kind)
+            }
         }
         .serenaCard()
         .sensoryFeedback(.selection, trigger: kind)
@@ -189,6 +192,21 @@ private struct TonightTrendContent: View {
                     .accessibilityElement(children: .combine)
                 }
             }
+        }
+    }
+}
+
+/// „Bericht ansehen · 30 Tage ›“: the Buddy's Bericht for the window the card shows (`AppModel.openReport`, a sheet
+/// that waits while one with input is open). The report reuses `ScoreOverview`, so it opens on the same bars and
+/// sentence.
+private struct TonightReportLink: View {
+    let kind: ScorePeriodKind
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        TonightLinkRow(symbol: "chart.bar.doc.horizontal", title: BuddyAction.showReport.title,
+                       value: kind.windowTitle, hint: "Öffnet den Bericht für die letzten \(kind.windowTitle).") {
+            app.openReport(kind)
         }
     }
 }
