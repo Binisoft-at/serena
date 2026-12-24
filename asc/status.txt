@@ -1,0 +1,22 @@
+App: Serena - Your Sleep Buddy (at.binisoft.serena), id 6850572855
+Platforms on the record: IOS (1.0 PREPARE_FOR_SUBMISSION), MAC_OS (1.0 PREPARE_FOR_SUBMISSION)
+
+Latest builds (9):
+- IOS    1.0.0 (24) · uploaded 2026-12-24T14:38 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (23) · uploaded 2026-12-24T11:53 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (21) · uploaded 2026-12-24T05:31 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (19) · uploaded 2026-12-23T03:34 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (17) · uploaded 2026-12-22T16:26 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (15) · uploaded 2026-12-22T12:24 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (13) · uploaded 2026-12-22T07:57 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (8) · uploaded 2026-12-22T03:38 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (6) · uploaded 2026-12-22T02:20 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+
+TestFlight groups (1):
+- Binisoft Team (internal, all builds): 1 tester(s) 1 INSTALLED · latest builds in it: 13, 15, 17, 19, 21, 23, 24, 6, 8
+
+TestFlight crashes shared by testers (newest 5): none
+
+16 certificate(s) on the team: DEVELOPER_ID_APPLICATION 1, DEVELOPMENT 7, DISTRIBUTION 2, IOS_DISTRIBUTION 2, MAC_INSTALLER_DISTRIBUTION 1, PASS_TYPE_ID 3
+0 of them created by CI ("Created via API" development).
+(People's and other projects' certificates are counted, not named – this output may be public.)

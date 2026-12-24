@@ -1,0 +1,5 @@
+Bundle layout of Serena.app:
+Debug-iphonesimulator/Serena.app
+Debug-iphonesimulator/Serena.app/PlugIns/SerenaWidgets.appex
+Debug-iphonesimulator/Serena.app/Watch/SerenaWatch.app
+Debug-iphonesimulator/Serena.app/Watch/SerenaWatch.app/PlugIns/SerenaWatchWidgets.appex
