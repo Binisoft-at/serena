@@ -126,6 +126,32 @@ struct TrendReportTests {
         #expect(nothing.summary.last?.hasSuffix("Es fehlen noch 3.") == true)
     }
 
+    /// The Buddy line's cheap check says exactly what the full report says: every window, every phase, days with
+    /// and without enough nights, before, inside and after the demo nights.
+    @Test func hasReportMatchesTheReport() throws {
+        let demo = Demo()
+        let outcomes = SleepInsights.outcomes(demo.analysis, logs: demo.logs, clock: trClock)
+        let oldest = try #require(demo.analysis.days.last)
+        var days = ["2026-01-10", "2026-12-30", "2026-11-23", "2026-11-29"]
+        for offset in [-1, 0, 1, 2, 3, 6, 7, 9, 20, 44] { days.append(trClock.day(oldest, adding: offset)) }
+        var both = (with: false, without: false)
+        for today in days {
+            for range in ScorePeriodKind.allCases {
+                for phase in [BuddyPhase.morning, .day, .evening, .night] {
+                    let report = demo.report(range, today: today, phase: phase)
+                    let cheap = TrendReports.hasReport(outcomes: outcomes, analysis: demo.analysis, range: range,
+                                                       today: today, clock: trClock)
+                    #expect(cheap == !report.isEmpty, "\(today) \(range) \(phase)")
+                    #expect(TrendReports.hasReport(analysis: demo.analysis, logs: demo.logs, range: range, today: today,
+                                                   clock: trClock) == cheap)
+                    if cheap { both.with = true } else { both.without = true }
+                }
+            }
+        }
+        // Both answers occur, so the comparison means something.
+        #expect(both.with && both.without)
+    }
+
     @Test func demoReports() {
         let demo = Demo()
         let outcomes = SleepInsights.outcomes(demo.analysis, logs: demo.logs, clock: trClock)

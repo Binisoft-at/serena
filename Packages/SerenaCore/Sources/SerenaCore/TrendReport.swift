@@ -290,6 +290,23 @@ public enum TrendReports {
         return report
     }
 
+    /// Whether `make` builds a report with content for this window (`!isEmpty`): at least `minimumNights` scored
+    /// nights in the window of `range` ending on the newest analysed wake day up to `today` – the count `make`
+    /// starts with, without the rest of the report (insights, levers, steps). Phase and settings don't change it.
+    /// - Parameter outcomes: `SleepInsights.outcomes(analysis, logs:clock:)` of the same analysis.
+    public static func hasReport(outcomes: [DayOutcome], analysis: SleepAnalysis, range: ScorePeriodKind,
+                                 today: String, clock: DayClock) -> Bool {
+        let overview = ScoreOverview.make(outcomes, kind: range, today: endDay(analysis, today: today), clock: clock)
+        return overview.nights >= minimumNights
+    }
+
+    /// `hasReport(outcomes:…)` with the outcomes built from `logs`.
+    public static func hasReport(analysis: SleepAnalysis, logs: [NightLog], range: ScorePeriodKind, today: String,
+                                 clock: DayClock) -> Bool {
+        hasReport(outcomes: SleepInsights.outcomes(analysis, logs: logs, clock: clock), analysis: analysis,
+                  range: range, today: today, clock: clock)
+    }
+
     /// The window's last day: the newest analysed wake day up to `today`, else `today`.
     static func endDay(_ analysis: SleepAnalysis, today: String) -> String {
         analysis.days.first { $0 <= today } ?? today

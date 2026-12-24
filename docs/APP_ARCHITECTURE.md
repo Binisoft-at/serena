@@ -325,7 +325,9 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
 - `BuddyReports` (`App/Sources/Buddy/BuddyReports.swift`): `report(_ range: ScorePeriodKind, phase:now:) ->
   TrendReport?` (Core's `TrendReports.make`, cached per recompute, settings, window, day and evening mode),
   `buddyLine(phase:now:) -> String?` (day phase only: „Dein Wochenbericht ist da.“ on the report day until
-  opened, else the day's `TrendNotice`, pinned by kind for the day in `BuddyMemory`), `markSeen(now:)`,
+  opened – asked by the night count alone, `TrendReports.hasReport`, so Heute's body never builds the whole
+  report with the board and the insights –, else the day's `TrendNotice`, pinned by kind for the day in
+  `BuddyMemory`), `markSeen(now:)`,
   `isReportDay(now:)`, `weekGlance(now:) -> BuddyBrief.Week?` (for the watch). `ReportView(range:)` – the
   „Bericht“ sheet (`App/Sources/Report`); opening it calls `markSeen`.
 - `BuddyQuestionService` (`App/Sources/Buddy/BuddyQuestionService.swift`), the one owner of `QuestionLog` on

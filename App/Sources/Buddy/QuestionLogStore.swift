@@ -45,8 +45,15 @@ final class QuestionLogStore {
             if stored != log { log = stored }
             return false
         }
-        log = next
-        defaults?.set(next.encoded(), forKey: QuestionLog.storageKey)
+        guard let defaults else {
+            log = next
+            return true
+        }
+        let data = next.encoded()
+        defaults.set(data, forKey: QuestionLog.storageKey)
+        // The log as stored (its dates as the JSON numbers give them back), so the next update doesn't find the
+        // stored copy different from this one and redraw every view that reads the log once more for nothing.
+        log = data.isEmpty ? next : QuestionLog.decoded(data)
         return true
     }
 }

@@ -111,10 +111,14 @@ final class BuddyReports {
             notice = TrendReports.notice(analysis: sleep, logs: logs, phase: phase, today: today, clock: clock)
             if let notice { memory.pinNotice(notice.kind, day: today) }
         }
-        // The report day's line only when there is a report to open.
-        let hasReport = report(.days, phase: phase, now: now)?.isEmpty == false
+        // The report day's line only when there is a report to open. Asked only on that day while it isn't opened
+        // (the line doesn't depend on it otherwise), and by the count alone: this runs in Heute's body, and the
+        // whole report (with the board and the insights) waits until the Bericht or the watch needs it.
+        let reportSeen = key.seen || !TrendReports.isReportDay(today, settings: key.settings, clock: clock)
+            || !TrendReports.hasReport(outcomes: analysis.sleepOutcomes, analysis: sleep, range: .days, today: today,
+                                       clock: clock)
         let text = TrendReports.buddyLine(today: today, settings: settings.value, notice: notice,
-                                          reportSeen: key.seen || !hasReport, clock: clock)
+                                          reportSeen: reportSeen, clock: clock)
         line = (LineKey(revision: key.revision, settings: key.settings, today: today, seen: key.seen,
                         pinned: memory.pinnedNotice(day: today)), text)
         return text
