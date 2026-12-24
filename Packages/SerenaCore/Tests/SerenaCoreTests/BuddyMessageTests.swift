@@ -20,7 +20,7 @@ private func phase(_ now: String, open: String? = nil, windDown: Date? = windDow
 private func context(_ now: String, hasNights: Bool = true, lastNight: BuddyContext.LastNight? = nil,
                      open: String? = nil, healthConnected: Bool = false, lastRefresh: Date? = nil,
                      windDownDone: Bool = false, daysAway: Int? = nil, eveningAction: String? = nil,
-                     plan: Bool = true) -> BuddyContext {
+                     plan: Bool = true, reportLine: String? = nil) -> BuddyContext {
     let date = buddyAt(now)
     let today = buddyClock.day(date)
     // The plan as the analysis gives it: before 05:00 still last evening's, from then on tonight's.
@@ -33,7 +33,8 @@ private func context(_ now: String, hasNights: Bool = true, lastNight: BuddyCont
                         lightsOutAt: plan ? buddyClock.date(day: planDay, minutes: 22 * 60 + 30) : nil,
                         wokeAt: buddyClock.date(day: buddyClock.hour(date) < 5 ? buddyClock.day(today, adding: -1) : today,
                                                 minutes: 6 * 60 + 50),
-                        windDownDone: windDownDone, daysSinceLastOpen: daysAway, eveningAction: eveningAction)
+                        windDownDone: windDownDone, daysSinceLastOpen: daysAway, eveningAction: eveningAction,
+                        reportLine: reportLine)
 }
 
 @Suite("Buddy")
@@ -235,10 +236,11 @@ struct BuddyMessageTests {
         var texts: [String] = []
         let times = stride(from: 0, to: 48 * 60, by: 10).map { buddyAt("2026-12-22T00:00:00+01:00").addingTimeInterval(Double($0) * 60) }
         let actions: [String?] = [nil, "Noch 2 h Schlafschuld abbauen.", "5 Punkte mehr mit früherem Licht aus.", "Licht aus um 22:15."]
+        let reports: [String?] = [nil, BuddyCopy.reportReady]
         for date in times {
             let stamp = buddyClock.stamp(date)
-            for action in actions {
-                for ctx in [context(stamp, eveningAction: action), context(stamp, hasNights: false, eveningAction: action),
+            for (action, report) in actions.flatMap({ action in reports.map { (action, $0) } }) {
+                for ctx in [context(stamp, eveningAction: action, reportLine: report), context(stamp, hasNights: false, eveningAction: action),
                             context(stamp, healthConnected: true, lastRefresh: date.addingTimeInterval(-50_000), eveningAction: action),
                             context(stamp, daysAway: 4, eveningAction: action),
                             context(stamp, lastNight: .init(wakeDay: buddyClock.day(date), isComplete: false), eveningAction: action),
@@ -260,9 +262,9 @@ struct BuddyMessageTests {
         texts += [BuddyCopy.empty, BuddyCopy.reentry, BuddyCopy.incomplete, BuddyCopy.offer, BuddyCopy.stale,
                   BuddyCopy.noteSaved, BuddyCopy.saveFailed, BuddyCopy.saveRetry, BuddyCopy.reduceHints,
                   BuddyCopy.correctionSaved, BuddyCopy.evening, BuddyCopy.presenceFooter,
-                  BuddyCopy.inBedOnly(source: "Sleep Cycle")]
+                  BuddyCopy.inBedOnly(source: "Sleep Cycle"), BuddyCopy.reportReady]
         texts += [BuddyAction.openRoutine, .addNote(wakeDay: "2026-12-22"), .showNight(wakeDay: "2026-12-22"),
-                  .completeNight(wakeDay: "2026-12-22"), .showDataStatus, .openSettings, .addNight].map(\.title)
+                  .completeNight(wakeDay: "2026-12-22"), .showDataStatus, .openSettings, .addNight, .showReport].map(\.title)
         #expect(Set(texts).count >= 15)
         for text in texts {
             let lower = text.lowercased()
@@ -271,6 +273,39 @@ struct BuddyMessageTests {
             }
             #expect(!lower.contains("leicht"), "\(text)")
         }
+    }
+
+    /// The report line (the weekly report or the day's trend) speaks only during the day, in compact and full,
+    /// after the stale and re-entry messages; never in the morning, the evening, at night or when quiet.
+    @Test func reportLineOnlyDuringTheDay() {
+        let line = "Dein Schlafwert ist in den letzten 7 Tagen um 4 Punkte gestiegen."
+        for presence in [BuddyPresence.compact, .full] {
+            let day = BuddyMessage.message(for: context("2026-12-22T14:00:00+01:00", reportLine: "  \(line) "), presence: presence)
+            #expect(day == BuddyMessage(kind: .report, pose: .neutral, text: line, action: .showReport))
+            #expect(BuddyMessage.message(for: context("2026-12-22T14:00:00+01:00", reportLine: BuddyCopy.reportReady),
+                                         presence: presence)?.text == "Dein Wochenbericht ist da.")
+            // Morning, evening and night keep their own messages.
+            #expect(BuddyMessage.message(for: context("2026-12-22T08:00:00+01:00", reportLine: line), presence: presence)?.kind
+                != .report)
+            #expect(BuddyMessage.message(for: context("2026-12-22T21:00:00+01:00", reportLine: line), presence: presence)?.kind
+                == .evening)
+            #expect(BuddyMessage.message(for: context("2026-12-22T23:30:00+01:00", reportLine: line), presence: presence) == nil)
+            // Stale data and the re-entry come first; no nights is the empty state.
+            #expect(BuddyMessage.message(for: context("2026-12-22T14:00:00+01:00", healthConnected: true,
+                                                      lastRefresh: buddyAt("2026-12-22T01:00:00+01:00"), reportLine: line),
+                                         presence: presence)?.kind == .stale)
+            #expect(BuddyMessage.message(for: context("2026-12-22T14:00:00+01:00", daysAway: 4, reportLine: line),
+                                         presence: presence)?.kind == .reentry)
+            #expect(BuddyMessage.message(for: context("2026-12-22T14:00:00+01:00", hasNights: false, reportLine: line),
+                                         presence: presence) == BuddyMessage.empty)
+            // A blank line or one with a banned phrase falls back to the usual day.
+            #expect(BuddyMessage.message(for: context("2026-12-22T14:00:00+01:00", reportLine: "   "), presence: presence)?.kind
+                != .report)
+            #expect(BuddyMessage.message(for: context("2026-12-22T14:00:00+01:00", reportLine: "Garantiert klappt das heute."),
+                                         presence: presence)?.kind != .report)
+        }
+        #expect(BuddyMessage.message(for: context("2026-12-22T14:00:00+01:00", reportLine: line), presence: .quiet) == nil)
+        #expect(BuddyAction.showReport.title == "Bericht ansehen")
     }
 
     @Test func presenceDecodesLeniently() throws {

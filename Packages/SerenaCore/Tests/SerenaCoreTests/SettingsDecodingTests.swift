@@ -16,10 +16,16 @@ struct SettingsDecodingTests {
         #expect(settings.heraDeliver)
         #expect(settings.buddyPresence == .compact)
         #expect(settings.nightMessage)
+        #expect(settings.buddyQuestions)
+        #expect(settings.mutedQuestions.isEmpty)
+        #expect(settings.reportWeekday == 7)
         #expect(SerenaSettings.decoded(Data("{}".utf8)) == SerenaSettings())
         #expect(SerenaSettings().heraDeliver)
         #expect(SerenaSettings().buddyPresence == .compact)
         #expect(SerenaSettings().nightMessage)
+        #expect(SerenaSettings().buddyQuestions)
+        #expect(SerenaSettings().mutedQuestions.isEmpty)
+        #expect(SerenaSettings().reportWeekday == 7)
     }
 
     /// "Mitteilung zur Nacht" syncs with the other settings; a build that doesn't know it reads it as on.
@@ -90,13 +96,57 @@ struct SettingsDecodingTests {
         #expect(!number.heraDeliver)
     }
 
+    /// The Buddy's questions and report day sync with the rest; questions are on by default.
+    @Test func buddyQuestionSettingsRoundTripAndFallBack() throws {
+        var settings = SerenaSettings()
+        settings.buddyQuestions = false
+        settings.muteQuestion(" alcohol ")
+        settings.muteQuestion("noise")
+        settings.muteQuestion("alcohol")
+        settings.muteQuestion("  ")
+        settings.reportWeekday = 2
+        #expect(settings.mutedQuestions == ["alcohol", "noise"])
+        #expect(settings.isQuestionMuted("alcohol"))
+        #expect(settings.isQuestionMuted(" noise"))
+        #expect(!settings.isQuestionMuted("stress"))
+        let data = settings.encoded()
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains(#""buddyQuestions":false"#))
+        #expect(text.contains(#""mutedQuestions":["alcohol","noise"]"#))
+        #expect(text.contains(#""reportWeekday":2"#))
+        let copy = try #require(SerenaSettings.decoded(data))
+        #expect(copy == settings)
+        settings.unmuteQuestions()
+        #expect(settings.mutedQuestions.isEmpty)
+        #expect(!settings.isQuestionMuted("alcohol"))
+
+        // Wrong types and values fall back to the defaults without losing the rest.
+        let odd = #"{"sleepGoalMinutes":500,"buddyQuestions":"yes","mutedQuestions":"alcohol","reportWeekday":9}"#
+        let fallback = try #require(SerenaSettings.decoded(Data(odd.utf8)))
+        #expect(fallback.sleepGoalMinutes == 500)
+        #expect(fallback.buddyQuestions)
+        #expect(fallback.mutedQuestions.isEmpty)
+        #expect(fallback.reportWeekday == 7)
+        for (raw, expected) in [("0", 7), ("1", 1), ("7", 7), ("-3", 7), ("\"Mo\"", 7)] {
+            let json = #"{"reportWeekday":"# + raw + "}"
+            #expect(SerenaSettings.decoded(Data(json.utf8))?.reportWeekday == expected, "\(raw)")
+        }
+        // Blanks and repeats are cleaned up on decoding.
+        let messy = try #require(SerenaSettings.decoded(Data(#"{"mutedQuestions":["noise"," noise ","","stress"]}"#.utf8)))
+        #expect(messy.mutedQuestions == ["noise", "stress"])
+    }
+
     // Device preferences for other apps and the Buddy are not part of the CSV export.
     @Test func notInTheCSVExport() {
         var settings = SerenaSettings()
         settings.heraDeliver = false
         settings.buddyPresence = .quiet
+        settings.buddyQuestions = false
+        settings.muteQuestion("alcohol")
+        settings.reportWeekday = 1
         let keys = settings.csvEntries.map(\.key)
         #expect(!keys.contains { $0.lowercased().contains("hera") || $0.lowercased().contains("buddy") })
+        #expect(!keys.contains { $0.lowercased().contains("question") || $0.lowercased().contains("report") })
         #expect(settings.csvEntries == SerenaSettings().csvEntries)
     }
 }

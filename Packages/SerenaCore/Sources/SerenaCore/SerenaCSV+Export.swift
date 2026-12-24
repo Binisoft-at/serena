@@ -50,7 +50,10 @@ public extension SerenaCSV {
         }
         if types.contains(.habitCheck) {
             let timings = Dictionary(records.routines.map { ($0.ref, $0.timing) }, uniquingKeysWith: { first, _ in first })
-            rows += records.habitChecks.sorted { ($0.wakeDay, $0.habit) < ($1.wakeDay, $1.habit) }
+            // Step ticks (`routine-<uuid>-step-…`) stay in the app: the import knows no step ids, and the routine's
+            // own tick already stands for the whole routine.
+            rows += records.habitChecks.filter { !HabitCatalog.isStepRef($0.habit) }
+                .sorted { ($0.wakeDay, $0.habit) < ($1.wakeDay, $1.habit) }
                 .map { row(check: $0, timing: timings[$0.habit], clock: clock) }
         }
         if types.contains(.note) {

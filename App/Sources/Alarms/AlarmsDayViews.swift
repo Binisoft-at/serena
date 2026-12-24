@@ -1,94 +1,134 @@
 import SwiftUI
+import BinisoftKit
 import SerenaCore
 
 // MARK: - One morning
 
-/// One coming morning: alarm on/off, the time on a wheel, skip it or go back to the regular schedule.
-struct AlarmsDayView: View {
+/// One coming morning, changed on purpose (a sheet, `AppSheet.alarmMorning`): the switch and the wheel change
+/// only a draft (`MorningAlarmDraft`). „Fertig“ saves it and shows what the morning is now, with „Widerrufen“;
+/// „Abbrechen“ drops it (with changes it asks first) and a swipe down is blocked while there are changes. Saving
+/// touches only this morning's one-off change, on the settings as they are at „Fertig“.
+struct AlarmsMorningEditor: View {
     let wakeDay: String
     @Environment(AppModel.self) private var app
+
+    var body: some View {
+        // The draft starts from the morning as the settings plan it when the sheet opens; later settings
+        // changes don't reset it (`State` keeps its first value).
+        AlarmsMorningForm(draft: MorningAlarmDraft(wakeDay: wakeDay, settings: app.settings.value, clock: .current))
+    }
+}
+
+private struct AlarmsMorningForm: View {
+    @Environment(AppModel.self) private var app
+    @State private var draft: MorningAlarmDraft
+    @State private var confirmsDiscard = false
+
+    init(draft: MorningAlarmDraft) {
+        _draft = State(initialValue: draft)
+    }
 
     var body: some View {
         let clock = DayClock.current
         let now = Date()
         let settings = app.settings.value
-        let day = AlarmPlanner.day(wakeDay, settings: settings, clock: clock)
-        let regular = settings.scheduleDay(weekday: clock.weekday(wakeDay))
-        let relative = AlarmPlanner.relativeDay(wakeDay, now: now, clock: clock)
-        Form {
-            Section {
-                Toggle("Wecker", isOn: alarmBinding(day))
-                if day.plan.alarmOn {
-                    DatePicker("Weckzeit", selection: wakeBinding(day), displayedComponents: .hourAndMinute)
-                        .datePickerStyle(.wheel)
-                        .labelsHidden()
-                        .frame(maxWidth: .infinity)
+        let relative = AlarmPlanner.relativeDay(draft.wakeDay, now: now, clock: clock)
+        let date = SerenaFormat.dayTitle(draft.wakeDay, clock: clock)
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Wecker", isOn: $draft.alarmOn)
+                    if draft.alarmOn {
+                        DatePicker("Weckzeit", selection: wakeBinding, displayedComponents: .hourAndMinute)
+                            .datePickerStyle(.wheel)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                    }
+                } header: {
+                    if date != relative {
+                        Text(date)
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                } footer: {
+                    Text(draft.summary(settings: settings, clock: clock))
+                        .foregroundStyle(Palette.textSecondary)
+                        .monospacedDigit()
                 }
-            } header: {
-                Text(relative)
-                    .foregroundStyle(Palette.textSecondary)
-            } footer: {
-                Text(AlarmPlanner.text(day, now: now, clock: clock))
-                    .foregroundStyle(Palette.textSecondary)
+                .settingsRows()
+                Section {
+                    Button("Wie im Wochenplan") {
+                        draft.useRegular(settings: app.settings.value, clock: clock)
+                    }
+                    .disabled(draft.isRegular(settings: settings, clock: clock))
+                } footer: {
+                    Text(draft.regularText(settings: settings, clock: clock))
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .settingsRows()
             }
-            .settingsRows()
-            Section {
-                if day.plan.alarmOn {
-                    Button(AlarmsText.skipTitle(wakeDay, now: now, clock: clock), role: .destructive) {
-                        app.settings.alarmsApply { AlarmPlanner.skip(wakeDay, in: $0, now: Date(), clock: clock) }
+            .settingsForm()
+            .environment(\.locale, Locale(identifier: "de_AT"))
+            .navigationTitle(relative)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen") {
+                        if draft.hasChanges {
+                            confirmsDiscard = true
+                        } else {
+                            app.sheet = nil
+                        }
+                    }
+                    .confirmationDialog("Änderungen verwerfen?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                        Button("Verwerfen", role: .destructive) {
+                            app.sheet = nil
+                        }
+                        Button("Weiter bearbeiten", role: .cancel) {}
+                    } message: {
+                        Text("Der Wecker für diesen Morgen bleibt, wie er war.")
                     }
                 }
-                if day.isOverride {
-                    Button("Wieder normal") {
-                        app.settings.alarmsApply { AlarmPlanner.clearOverride(wakeDay, in: $0, now: Date(), clock: clock) }
-                    }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Fertig", action: save)
+                        .fontWeight(.semibold)
                 }
-            } footer: {
-                Text(regular.alarmOn
-                     ? "Normal: \(regular.name) um \(SerenaFormat.clock(regular.wake)). Änderungen hier gelten nur für diesen Morgen."
-                     : "Normal: am \(regular.name) kein Wecker. Änderungen hier gelten nur für diesen Morgen.")
-                    .foregroundStyle(Palette.textSecondary)
             }
-            .settingsRows()
+            .sensoryFeedback(.selection, trigger: draft.wake)
         }
-        .settingsForm()
-        .navigationTitle(relative)
-        .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: day.plan.wake)
+        // Changes never go with a swipe down: „Abbrechen“ asks first.
+        .interactiveDismissDisabled(draft.hasChanges)
+        .sheetFrame()
     }
 
-    private func alarmBinding(_ day: AlarmDay) -> Binding<Bool> {
-        let clock = DayClock.current
-        return Binding(
-            get: { day.plan.alarmOn },
-            set: { isOn in
-                app.settings.alarmsApply { settings in
-                    isOn ? AlarmPlanner.setWake(day.plan.wake, for: wakeDay, in: settings, now: Date(), clock: clock)
-                         : AlarmPlanner.skip(wakeDay, in: settings, now: Date(), clock: clock)
-                }
-            }
+    /// The wheel works on the draft only.
+    private var wakeBinding: Binding<Date> {
+        Binding(
+            get: { AlarmsTime.date(minutes: draft.wake) },
+            set: { date in draft.wake = AlarmsTime.minutes(of: date) }
         )
     }
 
-    private func wakeBinding(_ day: AlarmDay) -> Binding<Date> {
+    /// „Fertig“: an unchanged draft closes without writing; otherwise this morning is saved (with the toast),
+    /// then the sheet closes.
+    private func save() {
+        let draft = self.draft
         let clock = DayClock.current
-        return Binding(
-            get: { AlarmsTime.date(minutes: day.plan.wake) },
-            set: { date in
-                let minutes = AlarmsTime.minutes(of: date)
-                guard minutes != day.plan.wake else { return }
-                app.settings.alarmsApply { AlarmPlanner.setWake(minutes, for: wakeDay, in: $0, now: Date(), clock: clock) }
-            }
-        )
+        if draft.hasChanges {
+            app.changeAlarmMorning(draft.wakeDay) { draft.apply(to: $0, now: Date(), clock: clock) }
+        }
+        app.sheet = nil
     }
 }
 
 // MARK: - One weekday of the schedule
 
-/// The regular schedule of one wake-up weekday: wake time, alarm and lights out the evening before.
+/// The regular schedule of one wake-up weekday: wake time, alarm and lights out the evening before, and copying
+/// them to other days (moved here from Settings). It sits in the Wecker tab only, pushed from „Wochenplan“.
 struct AlarmsWeekdayView: View {
     let weekday: Int
     @Environment(AppModel.self) private var app
+    /// Which „Für alle … übernehmen“ button was used last ("workdays", "free", "all"), until the next change.
+    @State private var copied: String?
 
     private var day: ScheduleDay { app.settings.value.scheduleDay(weekday: weekday) }
 
@@ -112,8 +152,28 @@ struct AlarmsWeekdayView: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             .settingsRows()
+            Section {
+                let workdays = app.settings.value.workdays
+                if workdays.contains(weekday) {
+                    Button(copied == "workdays" ? "Für alle Arbeitstage übernommen" : "Für alle Arbeitstage übernehmen") {
+                        copy(to: workdays, marker: "workdays")
+                    }
+                } else {
+                    Button(copied == "free" ? "Für alle freien Tage übernommen" : "Für alle freien Tage übernehmen") {
+                        copy(to: (1...7).filter { !workdays.contains($0) }, marker: "free")
+                    }
+                }
+                Button(copied == "all" ? "Für alle Tage übernommen" : "Für alle Tage übernehmen") {
+                    copy(to: Array(1...7), marker: "all")
+                }
+            } footer: {
+                Text("Übernimmt Aufwachzeit, Licht aus und Wecker dieses Tages.")
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            .settingsRows()
         }
         .settingsForm()
+        .environment(\.locale, Locale(identifier: "de_AT"))
         .navigationTitle(day.name)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -141,12 +201,33 @@ struct AlarmsWeekdayView: View {
         guard edited != day else { return }
         let updated = edited
         app.settings.update { settings in
-            if let index = settings.schedule.firstIndex(where: { $0.weekday == updated.weekday }) {
-                settings.schedule[index] = updated
-            } else {
-                settings.schedule.append(updated)
-                settings.schedule.sort { $0.weekday < $1.weekday }
+            Self.put(updated, into: &settings)
+        }
+        copied = nil
+    }
+
+    /// Copies this day's wake time, lights out and alarm to `weekdays` (this day itself stays as it is).
+    private func copy(to weekdays: [Int], marker: String) {
+        let source = day
+        app.settings.update { settings in
+            for target in weekdays where target != source.weekday {
+                var other = settings.scheduleDay(weekday: target)
+                other.wake = source.wake
+                other.bedtime = source.bedtime
+                other.alarmOn = source.alarmOn
+                Self.put(other, into: &settings)
             }
+        }
+        copied = marker
+    }
+
+    /// Puts `day` into the schedule (adds it when missing, sorted by weekday).
+    private static func put(_ day: ScheduleDay, into settings: inout SerenaSettings) {
+        if let index = settings.schedule.firstIndex(where: { $0.weekday == day.weekday }) {
+            settings.schedule[index] = day
+        } else {
+            settings.schedule.append(day)
+            settings.schedule.sort { $0.weekday < $1.weekday }
         }
     }
 }
@@ -167,6 +248,30 @@ extension SettingsStore {
         update { settings in
             settings = change(settings)
         }
+    }
+}
+
+extension AppModel {
+    /// One morning changed in the Wecker tab („Fertig“ in the morning editor, a swipe in the week list, the skip
+    /// button): saved at once, then a toast with what the morning is now („Samstag: kein Wecker“) and
+    /// „Widerrufen“, which puts back only this morning's one-off change (`MorningAlarmDraft.restore`), on the
+    /// settings as they are then. No toast when the morning stayed as it was.
+    /// - Returns: the toast's id (`ToastCenter.current`), so the skip button can stay on this morning while its
+    ///   toast shows; nil without a toast.
+    @discardableResult
+    func changeAlarmMorning(_ wakeDay: String, _ change: (SerenaSettings) -> SerenaSettings) -> UUID? {
+        let clock = DayClock.current
+        let store = settings
+        let previous = store.value
+        store.alarmsApply(change)
+        let current = store.value
+        guard previous.overrides.filter({ $0.wakeDay == wakeDay }) != current.overrides.filter({ $0.wakeDay == wakeDay })
+        else { return nil }
+        let text = MorningAlarmDraft.confirmation(wakeDay: wakeDay, settings: current, now: Date(), clock: clock)
+        toasts.show(text, symbol: "alarm") {
+            store.alarmsApply { MorningAlarmDraft.restore(wakeDay, from: previous, in: $0, now: Date(), clock: clock) }
+        }
+        return toasts.current?.id
     }
 }
 
@@ -207,9 +312,20 @@ struct AlarmsSound: Identifiable, Hashable {
 enum AlarmsText {
     /// "Morgen auslassen", "Samstag auslassen", "Diesen Morgen auslassen".
     static func skipTitle(_ wakeDay: String, now: Date, clock: DayClock) -> String {
+        "\(dayName(wakeDay, now: now, clock: clock)) auslassen"
+    }
+
+    /// The skip button right after a skip, while its toast shows: "Morgen wieder wecken", "Samstag wieder wecken",
+    /// "Diesen Morgen wieder wecken".
+    static func bringBackTitle(_ wakeDay: String, now: Date, clock: DayClock) -> String {
+        "\(dayName(wakeDay, now: now, clock: clock)) wieder wecken"
+    }
+
+    /// "Morgen", "Samstag" (`AlarmPlanner.relativeDay`) within the coming week, else "Diesen Morgen".
+    private static func dayName(_ wakeDay: String, now: Date, clock: DayClock) -> String {
         let offset = clock.daysBetween(clock.day(now), wakeDay)
-        guard (0...6).contains(offset) else { return "Diesen Morgen auslassen" }
-        return "\(AlarmPlanner.relativeDay(wakeDay, now: now, clock: clock)) auslassen"
+        guard (0...6).contains(offset) else { return "Diesen Morgen" }
+        return AlarmPlanner.relativeDay(wakeDay, now: now, clock: clock)
     }
 
     /// "Auf diesem iPhone ist der nächste Wecker für Morgen, 06:50 gestellt (3 insgesamt)."

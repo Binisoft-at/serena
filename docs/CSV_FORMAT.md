@@ -117,6 +117,10 @@ A night must have at least one time, rating, tag or note, and its times must be 
 | `wake_day` | **Required.** The night it counts for (the morning after). |
 | `time` | When you did it. Evening habits: from 12:00 on = the evening before `wake_day`. Morning habits: before 18:00 = on `wake_day` (a walk at 12:30 still counts for that morning). Empty = 21:00 the evening before for evening habits, 08:00 for morning habits. Without `wake_day`, a full moment decides the night by the same rule. |
 
+A `habit_check` of a routine with steps stands for the whole routine: Serena ticks its steps for that night too,
+so it counts as done (a routine with steps is done exactly when all its steps are). The export writes no step
+ticks, only the routine's own tick.
+
 ### program – a program (a few days to a few weeks of daily steps)
 
 | Column | Meaning |

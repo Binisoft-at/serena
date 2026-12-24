@@ -228,3 +228,45 @@ every field but `device` and `headline` – score, parts with their texts, minut
 the basis's need must equal the night's. The fixture covers naps, training load and the diary's lights-out.
 `aDiaryOnlyNightScoresAlike` does the same for a diary-only night. Any change to `SleepScore`, `SleepNeed`,
 `NightBuilder` or `DayAnalysis` must keep both green.
+
+## 7. The score on Heute
+
+Heute shows the morning's score in three cards; none of them computes anything new.
+
+- **„Warum 82?“** (`SleepScore.parts`, `ScorePart`). Each part of the score becomes a row with whole points that
+  add up to the score exactly, by largest-remainder rounding (Hamilton's method, ties to the earlier part):
+  - `maxPoints`: the part's weight × 100, rounded so they add up to 100 – 40 · 25 · 25 · 5 · 5 with all five
+    parts, 44 · 28 · 28 without depth and latency (section 1's re-weighting);
+  - `points`: the part's score × its `maxPoints`, rounded so they add up to the score, never below 0 or above
+    the part's `maxPoints`. A score of 82 never shows rows that add up to 81 or 83.
+
+  The rating word of a row uses the night detail's grid (85 / 70 / 50). Only the part that cost the most points
+  (`SleepScore.weakest`) is marked „Kostete am meisten“; none when every part is at 100.
+- **The tip** („Für heute Nacht“, `HomeScore.tip`): the coach's top lever (section 5, the daytime wording);
+  else, when the night's weakest part scored below 70, that part's advice; else none. Always with „Wenn du noch
+  nicht müde bist, darf es auch etwas später werden.“ Never in the evening or at night (`HomeScoreStyle.hidden`
+  from the evening start, at night and while a night is open – no score, word, points or debt then).
+- **„Verlauf“** (`ScoreOverview`): the mean Schlafwert per day (the last 7 days), per ISO week (the last 30 days)
+  or per month (the last 90 days), over the nights that have a score; the clock times as circular means. The
+  comparison with the window before is the trends' sentence (`TrendChange`), from 3 scored nights on each side.
+  Nothing is stored; it is computed from the analysed nights each time.
+
+The hero shows a night at most 7 days old (`HomeScore.maximumAgeDays`, the watch's week), and only a night of
+today as „Letzte Nacht“.
+
+## 8. The score in the Bericht
+
+The Buddy's Bericht (`TrendReports.make`, 7, 30 or 90 days) reads the score and changes nothing:
+
+- the mean Schlafwert of the window against the same number of days before, from `ScoreOverview` (one chart
+  and one sentence generator for Heute and the Bericht); under 3 scored nights in the window there is no
+  report;
+- the headline from ±3 points of difference (`TrendReports.headlineThreshold`);
+- **levers**: the parts that cost points over the window's nights (`ScoreCoach.losses`: at least 3 nights and 3
+  points on average, at most 2 parts), the influences confirmed in „Was deinen Schlaf beeinflusst“ that
+  happened in the window, and at most one early hint – ranked by the points they cost per night (an influence:
+  the mean score × its impact × how often it happened), at most 3. Links, never causes;
+- in the evening and at night no points and no sleep bank (`BuddyCopy.isCalmForEvening`).
+
+The Buddy's short questions and diary tags never enter the formula: a „Ja“ adds a tag, and tags only feed the
+insights. The Schlafwert of a night doesn't change when it is answered.

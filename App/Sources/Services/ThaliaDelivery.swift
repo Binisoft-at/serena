@@ -63,6 +63,10 @@ final class ThaliaDelivery {
 
     /// Whether this instance may write at all: the real store, not the demo, the tour, a preview or a test.
     let canWrite: Bool
+    /// Runs on the main actor right before a pass reads the store: the routine reconcile (`RoutineReconciler`, set by
+    /// `AppModel`), so a pass never reads a routine's tick out of line with its steps – its iCloud trigger and this
+    /// pass's may come in either order.
+    @ObservationIgnored var beforePass: (() -> Void)?
     /// When a pass last wrote a day file or `source.json` on this device.
     private(set) var lastWritten: Date?
     /// This build has no App Group folder (unsigned build, group missing from the profile; on a Mac
@@ -222,6 +226,7 @@ final class ThaliaDelivery {
         hasRun = true
         let input: ThaliaFeed.Input?
         if deliver {
+            beforePass?()
             do {
                 input = try feedInput(today: today, settings: value, clock: clock)
             } catch {

@@ -7,6 +7,13 @@ import SerenaCore
 /// diary night of the wake day (`SerenaStore.diaryNight`) and saves into the record that holds its times.
 /// "Check-in gespeichert" only after the store confirmed the save; otherwise the input stays with
 /// "Erneut speichern".
+///
+/// When the Buddy's morning question for this night is about one of the check-in's quick tags
+/// (`NightTag.quickCheckInIDs`, all of them in the picker here), the check-in asks it itself: one highlighted tag
+/// row „Heute fragt Serena“ above the others, never a second card (`BuddyQuestionService.checkInOffer`). The tag
+/// chosen is the answer „Ja“; left off, a check-in with a rating or the energy settles the question without an
+/// answer, as Core's rule for a check-in has it (`QuestionDrop.checkIn`) – it is never logged as „Nein“, and
+/// Heute doesn't ask it again.
 struct CheckInView: View {
     let wakeDay: String
 
@@ -19,6 +26,8 @@ struct CheckInView: View {
     @State private var note = ""
     @State private var loaded = false
     @State private var saveFailed = false
+    /// The Buddy's question asked here. Fixed once it shows, so the row never goes away while you fill it in.
+    @State private var question: QuestionOffer? = nil
 
     var body: some View {
         NavigationStack {
@@ -33,7 +42,11 @@ struct CheckInView: View {
                         Text("Was war los?")
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
-                        CheckInTagPicker(selection: $tags, customTags: $customTags)
+                        if let question, let tag = NightTag.named(question.questionID) {
+                            CheckInQuestionRow(offer: question, tag: tag, isOn: binding(for: tag.id))
+                        }
+                        // The question's tag stands only in its highlighted row.
+                        CheckInTagPicker(selection: $tags, customTags: $customTags, hiddenTags: questionTags)
                     }
                     DiaryNoteField(text: $note)
                 }
@@ -70,6 +83,11 @@ struct CheckInView: View {
                 }
             }
             .onAppear(perform: load)
+            // Opened before the first analysis was there (a launch into the check-in): the question can follow
+            // once, as soon as the analysis is in.
+            .onChange(of: app.analysis.revision) { _, _ in
+                if loaded, question == nil { question = foldedQuestion() }
+            }
         }
     }
 
@@ -90,16 +108,41 @@ struct CheckInView: View {
         return "Schlafwert \(score) · " + slept
     }
 
-    /// Fills the form from the diary night (all records of the wake day by the one rule).
+    /// Fills the form from the diary night (all records of the wake day by the one rule), and fixes the Buddy's
+    /// question for it.
     private func load() {
         guard !loaded else { return }
         loaded = true
-        guard let night = app.store.diaryNight(wakeDay: wakeDay) else { return }
-        quality = night.qualityValue
-        energy = (night.energy ?? 0) > 0 ? min(5, night.energy ?? 0) : nil
-        tags = Set(night.tags)
-        customTags = night.tags.filter { NightTag.named($0) == nil }
-        note = night.note
+        if let night = app.store.diaryNight(wakeDay: wakeDay) {
+            quality = night.qualityValue
+            energy = (night.energy ?? 0) > 0 ? min(5, night.energy ?? 0) : nil
+            tags = Set(night.tags)
+            customTags = night.tags.filter { NightTag.named($0) == nil }
+            note = night.note
+        }
+        question = foldedQuestion()
+    }
+
+    /// The Buddy's open morning question for this night when it is one of the quick tags and its tag isn't on the
+    /// night yet (`BuddyQuestionService.checkInOffer`: today's night, morning and daytime only, never at night).
+    /// nil otherwise – a question about something else stays the Heute card's.
+    private func foldedQuestion() -> QuestionOffer? {
+        let now = app.now
+        guard let offer = app.buddyQuestions.checkInOffer(wakeDay: wakeDay, phase: app.sleepPhase(at: now), now: now),
+              NightTag.named(offer.questionID) != nil, !tags.contains(offer.questionID) else { return nil }
+        return offer
+    }
+
+    /// The question's tag, kept out of the picker's groups while its highlighted row shows it.
+    private var questionTags: Set<String> {
+        guard let question else { return [] }
+        return [question.questionID]
+    }
+
+    private func binding(for id: String) -> Binding<Bool> {
+        Binding(get: { tags.contains(id) }, set: { isOn in
+            if isOn { tags.insert(id) } else { tags.remove(id) }
+        })
     }
 
     private func save() {
@@ -114,11 +157,24 @@ struct CheckInView: View {
             return
         }
         saveFailed = false
+        recordAnswer()
         // A check-in saved in the morning is a sign of being up (iPhone; the rules drop one for an older night
         // or outside the morning). Only after the confirmed save, like the toast.
         app.wake.record(WakeSign(kind: .checkIn, at: Date(), wakeDay: wakeDay))
         app.sheet = nil
         app.toasts.show("Check-in gespeichert", symbol: "sun.max.fill")
+    }
+
+    /// After the confirmed save: the question's tag chosen is the answer „Ja“, through the Buddy's one answer path
+    /// (`BuddyQuestionService.answer`; the tag is saved with the check-in already, so only the log learns of it).
+    /// Left off, nothing is logged: a check-in with a rating or the energy settles the question (Core's drop rule),
+    /// never as „Nein“; without either it stays open for the next check-in. Never a notification and never a
+    /// wake-up sign of its own.
+    private func recordAnswer() {
+        guard let question, tags.contains(question.questionID) else { return }
+        let phase = app.sleepPhase(at: app.now)
+        // The answer's time is the tap; `app.now` may be a demo's pretend time, which only decides the phase.
+        app.buddyQuestions.answer(.yes, to: question, phase: phase, now: Date())
     }
 }
 
@@ -353,19 +409,24 @@ struct CheckInTagPicker: View {
     @Binding var selection: Set<String>
     /// Ids of your own tags ("custom:…") and older ids the catalog doesn't know.
     @Binding var customTags: [String]
+    /// Catalog tags shown elsewhere on the sheet (the check-in's question row), left out of their group here.
+    var hiddenTags: Set<String> = []
     @State private var newTag = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.item) {
             ForEach(Self.groups, id: \.self) { group in
-                VStack(alignment: .leading, spacing: Spacing.tight) {
-                    Text(group)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Palette.textSecondary)
-                        .accessibilityAddTraits(.isHeader)
-                    CheckInChips {
-                        ForEach(NightTag.all.filter { $0.group == group }) { tag in
-                            chip(id: tag.id, title: tag.title, symbol: tag.symbol)
+                let tags = NightTag.all.filter { $0.group == group && !hiddenTags.contains($0.id) }
+                if !tags.isEmpty {
+                    VStack(alignment: .leading, spacing: Spacing.tight) {
+                        Text(group)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Palette.textSecondary)
+                            .accessibilityAddTraits(.isHeader)
+                        CheckInChips {
+                            ForEach(tags) { tag in
+                                chip(id: tag.id, title: tag.title, symbol: tag.symbol)
+                            }
                         }
                     }
                 }
@@ -411,26 +472,11 @@ struct CheckInTagPicker: View {
         !newTag.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    /// A tag chip: tinted with a check mark when chosen (not by colour alone), at least 44 pt high.
     private func chip(id: String, title: String, symbol: String) -> some View {
         let selected = selection.contains(id)
-        return Button {
+        return CheckInTagChip(title: title, symbol: symbol, isSelected: selected) {
             if selected { selection.remove(id) } else { selection.insert(id) }
-        } label: {
-            Label(title, systemImage: selected ? "checkmark" : symbol)
-                .font(.subheadline.weight(selected ? .semibold : .regular))
-                .foregroundStyle(Palette.textPrimary)
-                .padding(.horizontal, Spacing.item)
-                .padding(.vertical, Spacing.tight)
-                .frame(minHeight: Spacing.touch)
-                .background(selected ? Palette.accent.opacity(0.18) : Palette.surface, in: .capsule)
-                .overlay(Capsule().strokeBorder(selected ? Palette.accent : Palette.controlBorder,
-                                                lineWidth: selected ? 2 : 1))
-                .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func addTag() {
@@ -446,6 +492,80 @@ struct CheckInTagPicker: View {
     static var groups: [String] {
         var seen = Set<String>()
         return NightTag.all.map(\.group).filter { seen.insert($0).inserted }
+    }
+}
+
+/// A tag chip: tinted with a check mark when chosen (not by colour alone), at least 44 pt high.
+private struct CheckInTagChip: View {
+    let title: String
+    let symbol: String
+    let isSelected: Bool
+    var hint: String? = nil
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            Label(title, systemImage: isSelected ? "checkmark" : symbol)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .foregroundStyle(Palette.textPrimary)
+                .padding(.horizontal, Spacing.item)
+                .padding(.vertical, Spacing.tight)
+                .frame(minHeight: Spacing.touch)
+                .background(isSelected ? Palette.accent.opacity(0.18) : Palette.surface, in: .capsule)
+                .overlay(Capsule().strokeBorder(isSelected ? Palette.accent : Palette.controlBorder,
+                                                lineWidth: isSelected ? 2 : 1))
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityHint(hint ?? "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// The Buddy's morning question inside the check-in (`CheckInView`): „Heute fragt Serena“, the question, its tag
+/// as the one highlighted chip and „Warum diese Frage?“ with the why-line. The chip chosen means „Ja“. A quiet
+/// tinted box with an accent outline: no Buddy figure, no animation, no points.
+private struct CheckInQuestionRow: View {
+    let offer: QuestionOffer
+    let tag: NightTag
+    @Binding var isOn: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+        VStack(alignment: .leading, spacing: Spacing.tight) {
+            VStack(alignment: .leading, spacing: 4) {
+                CaptionLabel(title: QuestionCopy.checkInCaption, symbol: "questionmark.bubble", color: Palette.accent)
+                Text(offer.text)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.onSubtle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(QuestionCopy.checkInCaption + ": " + offer.text)
+            .accessibilityAddTraits(.isHeader)
+            CheckInTagChip(title: tag.title, symbol: tag.symbol, isSelected: isOn,
+                           hint: "Ausgewählt heißt die Antwort „Ja“.") {
+                isOn.toggle()
+            }
+            DisclosureGroup {
+                Text(offer.why)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 4)
+            } label: {
+                Text(QuestionCopy.whyTitle)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Palette.accent)
+            }
+            .tint(Palette.accent)
+        }
+        .padding(Spacing.item)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.subtleSurface, in: shape)
+        .overlay(shape.strokeBorder(Palette.accent, lineWidth: 1))
     }
 }
 

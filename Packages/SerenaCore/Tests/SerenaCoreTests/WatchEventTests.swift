@@ -8,13 +8,14 @@ private let weAt = ExchangeDate.parse("2026-12-23T06:49:00+01:00")!
 struct WatchEventTests {
     @Test func everyKindRoundTripsAsAMessage() throws {
         let kinds: [WatchEvent.Kind] = [.alarmScheduled, .alarmFailed, .alarmFired, .alarmStopped, .alarmSnoozed, .smartWake,
-                                        .wokeUp, .wentToBed]
+                                        .wokeUp, .wentToBed, .answered]
         for kind in kinds {
             let event = WatchEvent(kind: kind, wakeDay: "2026-12-23", at: weAt, reason: kind == .wokeUp ? "button" : nil)
             #expect(WatchEvent(message: event.message) == event)
         }
         #expect(WatchEvent.Kind.wokeUp.rawValue == "wokeUp")
         #expect(WatchEvent.Kind.wentToBed.rawValue == "wentToBed")
+        #expect(WatchEvent.Kind.answered.rawValue == "answered")
         let smart = WatchEvent(kind: .smartWake, wakeDay: "2026-12-23", at: weAt, reason: SmartWakeReason.heartRate.rawValue,
                                minutesEarly: 7.5)
         #expect(WatchEvent(message: smart.message) == smart)
@@ -43,8 +44,37 @@ struct WatchEventTests {
         for reason in ["alarmPhone", "alarmWatch", "opened", "später", nil] as [String?] {
             #expect(sign(.wokeUp, reason) == nil)
         }
-        for kind in [WatchEvent.Kind.alarmScheduled, .alarmFailed, .alarmFired, .alarmSnoozed, .smartWake, .wentToBed] {
+        for kind in [WatchEvent.Kind.alarmScheduled, .alarmFailed, .alarmFired, .alarmSnoozed, .smartWake, .wentToBed,
+                     .answered] {
             #expect(sign(kind, "button") == nil)
         }
+    }
+
+    /// A Buddy answer from the watch: the question id in `reason`, the answer in `detail` – never a wake-up sign
+    /// (`watchAnswer` stays reserved for the wake-up question).
+    @Test func answersTravelAndAreNoWakeSign() throws {
+        let event = WatchEvent.answered(.yes, questionID: "alcohol", wakeDay: "2026-12-23", at: weAt)
+        #expect(event.kind == .answered)
+        #expect(event.reason == "alcohol")
+        #expect(event.detail == "yes")
+        let copy = try #require(WatchEvent(message: event.message))
+        #expect(copy == event)
+        #expect(copy.answer?.questionID == "alcohol")
+        #expect(copy.answer?.answer == .yes)
+        #expect(copy.wakeSign == nil)
+        for answer in QuestionAnswer.allCases {
+            let sent = WatchEvent.answered(answer, questionID: "noise", wakeDay: "2026-12-23", at: weAt)
+            #expect(WatchEvent(message: sent.message)?.answer?.answer == answer)
+            #expect(sent.wakeSign == nil)
+        }
+        // An answer this build doesn't know, a blank id or another kind carry no answer.
+        let odd = WatchEvent(kind: .answered, wakeDay: "2026-12-23", at: weAt, reason: "alcohol", detail: "maybe")
+        #expect(odd.answer == nil)
+        #expect(WatchEvent(kind: .answered, wakeDay: "2026-12-23", at: weAt, reason: "  ", detail: "no").answer == nil)
+        #expect(WatchEvent(kind: .wokeUp, wakeDay: "2026-12-23", at: weAt, reason: "alcohol", detail: "yes").answer == nil)
+        // The JSON a watch sends.
+        let seconds = weAt.timeIntervalSinceReferenceDate
+        let json = Data(#"{"kind":"answered","wakeDay":"2026-12-23","at":\#(seconds),"reason":"stress","detail":"unsure"}"#.utf8)
+        #expect(WatchEvent(message: ["event": json])?.answer?.answer == .unsure)
     }
 }

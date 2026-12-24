@@ -10,6 +10,11 @@ struct HistoryView: View {
     @State private var filter: SleepHistoryFilter = .all
     @State private var query = ""
 
+    /// - Parameter grouping: by week or by month at first (Heute's „Verlauf“ opens it by its segment).
+    init(grouping: TrendGrouping = .week) {
+        _grouping = State(initialValue: grouping)
+    }
+
     var body: some View {
         let clock = app.analysis.clock
         let all = app.analysis.sleepOutcomes

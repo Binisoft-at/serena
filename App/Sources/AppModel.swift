@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import CoreData
 import UIKit
 import BinisoftKit
 import SerenaCore
@@ -42,6 +43,11 @@ enum AppSheet: Identifiable {
     case routineEditor(UUID?)
     /// Explains Health access, then asks for it.
     case connectHealth
+    /// One morning's alarm in the Wecker tab, by wake day: the switch and the wheel change a draft that only
+    /// „Fertig“ saves (`AlarmsMorningEditor`).
+    case alarmMorning(String)
+    /// The Buddy's „Bericht“ for 7, 30 or 90 days (`ReportView`, `AppModel.openReport`).
+    case report(ScorePeriodKind)
 
     var id: String {
         switch self {
@@ -59,6 +65,8 @@ enum AppSheet: Identifiable {
         case .aiPrompt: "ai-prompt"
         case .routineEditor(let id): "routine-" + (id?.uuidString ?? "new")
         case .connectHealth: "connect-health"
+        case .alarmMorning(let day): "alarm-morning-" + day
+        case .report(let range): "report-" + range.rawValue
         }
     }
 
@@ -66,8 +74,9 @@ enum AppSheet: Identifiable {
     /// a tab changes behind it, another sheet waits until it is closed (`AppModel.present`).
     var holdsInput: Bool {
         switch self {
-        case .sleepNote, .checkIn, .editNight, .routineEditor, .importData, .aiPrompt: true
-        case .create, .settings, .eveningRoutine, .nightDetail, .trend, .insights, .sleepNeed, .connectHealth: false
+        case .sleepNote, .checkIn, .editNight, .routineEditor, .importData, .aiPrompt, .alarmMorning: true
+        case .create, .settings, .eveningRoutine, .nightDetail, .trend, .insights, .sleepNeed, .connectHealth,
+             .report: false
         }
     }
 }
@@ -106,6 +115,8 @@ final class AppModel {
     let recorder: NightRecorder
     let player: SoundPlayer
     let thalia: ThaliaDelivery
+    /// Keeps the routines' own ticks in line with their steps after what no tap here saw (iPhone, real store only).
+    let routineReconciler: RoutineReconciler
     /// The device-only sleep file for Hera (App Group, never iCloud).
     let hera: HeraDelivery
     /// The morning's wake-up (iPhone): wake.json for Hera and Serena's own night message follow it.
@@ -113,6 +124,11 @@ final class AppModel {
     /// Serena's own message about the night (iPhone, only when Hera doesn't send one).
     let nightMessenger: NightMessenger
     let watch: WatchLink
+    /// The Buddy's short questions (at most one a day, never at night, never a notification); their history is
+    /// device-only (`QuestionLogStore`).
+    let buddyQuestions: BuddyQuestionService
+    /// The Buddy's reports: the Bericht, the day's line on Heute.
+    let reports: BuddyReports
 
     var tab: AppTab = .tonight
     var sheet: AppSheet?
@@ -149,6 +165,9 @@ final class AppModel {
     @ObservationIgnored private var unlockObservers: [NSObjectProtocol] = []
     /// `onUnlocked` was called.
     @ObservationIgnored private var unlockHandled = false
+    /// The brief is made again at the next moment the clock alone changes the watch's question
+    /// (`scheduleBriefCheck`).
+    @ObservationIgnored private var briefCheck: Task<Void, Never>?
 
     /// The wake day the morning check-in was last offered for (device-only): it is offered once per morning, also
     /// when the alarm was stopped while Serena wasn't in front.
@@ -183,6 +202,7 @@ final class AppModel {
         recorder = NightRecorder(context: container.mainContext, settings: settings, isEnabled: !ephemeral)
         player = SoundPlayer()
         thalia = ThaliaDelivery(container: container, settings: settings, isEnabled: real)
+        routineReconciler = RoutineReconciler(container: container, isEnabled: real)
         let wakeService = WakeService(settings: settings, analysis: analysis, container: container, alarms: alarms,
                                       isEnabled: real)
         wake = wakeService
@@ -191,6 +211,11 @@ final class AppModel {
         nightMessenger = NightMessenger(analysis: analysis, settings: settings, container: container, isEnabled: real,
                                         wake: { [weak wakeService] in wakeService?.state })
         watch = WatchLink.shared
+        // Demo, the tour and a launch before the first unlock work on in-memory copies: nothing reaches the real
+        // question log or the Buddy's memory.
+        buddyQuestions = BuddyQuestionService(analysis: analysis, settings: settings,
+                                              log: QuestionLogStore.store(ephemeral: ephemeral), isPractice: ephemeral)
+        reports = BuddyReports(analysis: analysis, settings: settings, memory: ephemeral ? .practice : .shared)
         guard !isSandbox else { return }
         guard !isLockedLaunch else {
             AppLog.notice("Launched before the first unlock: no service starts", category: "launch")
@@ -226,6 +251,13 @@ final class AppModel {
         // Hera's file follows the analysis, so it starts with it.
         hera.start()
         guard !launch.isDemo else { return }
+        // After the analysis: the questions follow its recomputes, the settings and the day. Demo launches need
+        // no call – the cards bring the practice log up to date at the demo's pretend time. A changed log (a pin,
+        // an answer here or on the watch) changes the watch's question: the brief follows.
+        buddyQuestions.onLogChange = { [weak self] in
+            self?.publishBrief()
+        }
+        buddyQuestions.start()
         nightMessenger.start()
         wake.onAccepted = { [weak self] sign in
             // One Health read, so the night, the score and what follows them catch up.
@@ -252,6 +284,11 @@ final class AppModel {
         alarms.start(analysis: analysis, watch: watch)
         alarms.onAlarmStopped = { [weak self] day in
             self?.wokeByAlarm(at: Date(), wakeDay: day, kind: .alarmPhone)
+        }
+        // Before Thalia: its passes read the routine ticks right after the reconcile.
+        routineReconciler.start()
+        thalia.beforePass = { [weak self] in
+            self?.routineReconciler.run()
         }
         thalia.start()
         publishBrief()
@@ -316,14 +353,43 @@ final class AppModel {
         if let screen = locked.pendingLaunchScreen, pendingLaunchScreen == nil { pendingLaunchScreen = screen }
     }
 
-    /// Sends the brief to the watch (the widgets get it from `AnalysisStore`).
+    /// Sends the brief to the watch (the widgets get theirs from `AnalysisStore`). This copy alone carries the
+    /// Buddy's part – the open morning question and the week at a glance (`SerenaBrief.buddy`, WatchConnectivity
+    /// only, never the App Group file). `WatchLink` sends only a changed brief. It runs at every recompute, when
+    /// the question log changed (`BuddyQuestionService.onLogChange`), when Serena comes to the front and at the
+    /// next moment the clock alone changes the question (`scheduleBriefCheck`).
     func publishBrief() {
         guard !isSandbox, !launch.isDemo, !isLockedLaunch else { return }
-        watch.send(brief: analysis.brief, settings: settings.value)
+        var brief = analysis.brief
+        // Only an iPhone has a watch (WatchConnectivity): an iPad skips the Buddy's work.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let now = Date()
+            let buddy = BuddyBrief(question: buddyQuestions.briefQuestion(now: now), week: reports.weekGlance(now: now))
+            brief.buddy = buddy.isEmpty ? nil : buddy
+            scheduleBriefCheck(after: now)
+        }
+        watch.send(brief: brief, settings: settings.value)
+    }
+
+    /// At 12:00 tomorrow's question is pinned and from the evening start the watch gets the coming night's
+    /// question in place of today's (`BuddyQuestionService.nextBriefChange`) – with no recompute in between, so
+    /// the brief is made again a moment after the next of those times while Serena runs. A suspended app doesn't
+    /// run it then; the next recompute or opening sends the brief.
+    private func scheduleBriefCheck(after now: Date) {
+        briefCheck?.cancel()
+        briefCheck = nil
+        guard let next = buddyQuestions.nextBriefChange(after: now) else { return }
+        let delay = next.timeIntervalSince(now) + 5
+        briefCheck = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.publishBrief()
+        }
     }
 
     /// What the watch told the iPhone: its alarm rang, was stopped, snoozed or woke you early; "Ich bin wach", a
-    /// check-in or "Ins Bett" there. The alarm service goes first (it cancels the iPhone's backup rings).
+    /// check-in, "Ins Bett" or a Buddy answer there. The alarm service goes first (it cancels the iPhone's backup
+    /// rings).
     func handle(_ event: WatchEvent) {
         alarms.handle(event)
         switch event.kind {
@@ -350,6 +416,10 @@ final class AppModel {
                 extras.smartWakeReason = event.reason
                 extras.smartWakeMinutesEarly = event.minutesEarly
             }
+        case .answered:
+            // Only the question log learns of it (and a mute goes into the settings): the watch wrote its "Ja" tag
+            // into its own diary, which arrives through iCloud. Never a wake-up sign.
+            buddyQuestions.receive(event)
         default:
             break
         }
@@ -444,7 +514,11 @@ final class AppModel {
         guard isWindowUp, !isLockedLaunch else { return }
         TouchObserver.install()
         wake.appBecameActive(at: Date())
+        // Ticks of the watch or another device may have arrived while Serena was away.
+        routineReconciler.runSoon()
         offerCheckInIfDue()
+        // The watch's question may have moved on with the time of day while Serena was away.
+        publishBrief()
     }
 
     // MARK: The morning check-in
@@ -461,17 +535,22 @@ final class AppModel {
     /// At a morning opening: the check-in for today's night when it ended this morning (an alarm stopped while
     /// Serena wasn't in front, the watch, another device), it isn't rated yet and wasn't offered before. iPhone
     /// only, like the wake-up detection: an iPad opened later would ask again for a check-in skipped on the phone.
+    /// A tag that a "Ja" to the Buddy's question for this night put there (in the evening sheet) doesn't count as
+    /// a check-in.
     private func offerCheckInIfDue() {
         guard settings.value.morningCheckIn, isWindowUp, tour == nil, sheet == nil,
               UIDevice.current.userInterfaceIdiom == .phone else { return }
         let clock = analysis.clock
         let at = Date()
         let day = clock.day(at)
+        let question = buddyQuestions.log.pinned(for: day)
+        let answeredTag: String? = question?.answer == .yes ? question?.questionID : nil
         guard let end = WakeRules.morningEnd(wakeDay: day, clock: clock), at < end,
               UserDefaults.standard.string(forKey: Self.checkInOfferedKey) != day,
               let night = store.diaryNight(wakeDay: day), let woke = night.wokeAt,
               woke <= at, clock.day(woke) == day,
-              night.qualityValue == nil, night.energy == nil, night.tags.isEmpty else { return }
+              night.qualityValue == nil, night.energy == nil,
+              night.tags.allSatisfy({ $0 == answeredTag }) else { return }
         markCheckInOffered(day)
         sheet = .checkIn(day)
     }
@@ -490,7 +569,8 @@ final class AppModel {
         self.tab = tab
     }
 
-    /// The Wecker tab, from anywhere (the night button, the plan rows, ⌥⌘A).
+    /// The Wecker tab, from anywhere (the night button, Heute's plan rows, the Wecker link in Settings, ⌥⌘A) –
+    /// the only place where alarms change. It closes Settings and other sheets without input (`show`).
     func showAlarms() {
         show(.alarms)
     }
@@ -628,17 +708,19 @@ final class AppModel {
     /// The tab is set right away; a sheet waits for the window (`presentLaunchSheet`).
     ///
     /// Names: tonight (alias today, recovery), tonight-evening, tonight-morning, tonight-night, tonight-empty,
-    /// sleep, night, night-vitals, trends, insights, routine (alias library), alarms, evening-routine,
-    /// sleep-note, check-in, create, import, settings.
+    /// tonight-trend (Heute at the morning time; `TonightView` scrolls to „Verlauf“), sleep, night, night-vitals,
+    /// trends, insights, routine (alias library), alarms, alarm-edit (the Wecker tab with the morning editor for
+    /// the coming wake day), evening-routine, sleep-note, check-in, create, import, settings, report (the Bericht
+    /// for 7 days, over the Nächte tab).
     private func applyLaunchOptions() {
         if launch.resetTour { TourSchedule().reset() }
         switch launch.screen {
         case "tonight", "today", "recovery", "tonight-evening", "tonight-morning", "tonight-night", "tonight-empty",
-             "evening-routine", "sleep-note":
+             "tonight-trend", "evening-routine", "sleep-note":
             tab = .tonight
-        case "sleep", "night", "night-vitals", "trends", "insights": tab = .sleep
+        case "sleep", "night", "night-vitals", "trends", "insights", "report": tab = .sleep
         case "routine", "library": tab = .library
-        case "alarms": tab = .alarms
+        case "alarms", "alarm-edit": tab = .alarms
         default: break
         }
         if launch.screen == "night-vitals" { nightDetailAnchor = .vitals }
@@ -648,8 +730,8 @@ final class AppModel {
     }
 
     /// The pretend time for the Heute phases, on the demo's latest day (the demo nights end today):
-    /// morning after the last wake-up, evening shortly before the wind-down, night after „Ins Bett“ (with a
-    /// demo night in progress).
+    /// morning after the last wake-up (also for tonight-trend, Heute's score and „Verlauf“), evening shortly
+    /// before the wind-down, night after „Ins Bett“ (with a demo night in progress).
     private func applyDemoTime(_ screen: String) {
         let clock = analysis.clock
         let day = analysis.latest?.wakeDay ?? clock.day(Date())
@@ -659,7 +741,7 @@ final class AppModel {
             bedtime = planned
         }
         switch screen {
-        case "tonight-morning":
+        case "tonight-morning", "tonight-trend":
             if let woke = analysis.latest?.metrics?.finalWake, clock.day(woke) == day,
                clock.minutesAfterMidnight(woke) < 11 * 60 {
                 demoNow = woke.addingTimeInterval(25 * 60)
@@ -708,6 +790,9 @@ final class AppModel {
         case "create": return .create
         case "import": return .importData
         case "settings": return .settings
+        case "alarm-edit":
+            return .alarmMorning(AlarmPlanner.comingWakeDay(settings: settings.value, now: Date(), clock: .current))
+        case "report": return .report(.days)
         default: return nil
         }
     }
@@ -731,6 +816,72 @@ final class AppModel {
             }
             AppLog.notice("Demo screen \(screen): no night to open", category: "launch")
         }
+    }
+}
+
+/// The one writer that brings the routines' own ticks (`routine-<uuid>`) back in line with their steps after what no
+/// tap on this iPhone saw: steps the watch or another device ticked at the same time as this one, which only meet
+/// after the iCloud sync. Runs after each iCloud import, when Serena comes to the front, on a new day and at the start
+/// of each Thalia pass (`ThaliaDelivery.beforePass`), over each routine's current night and Thalia's window
+/// (`SerenaStore.reconcileRoutines`, Core's `RoutineChecklist.repair`).
+///
+/// On the iPhone and Serena's real store only, so one device repairs and two never write the same night at once:
+/// never on the watch, an iPad, the demo, the tour, a launch before the first unlock or an in-memory store. An edit
+/// or an import brings its own routine ticks in line on the device that makes it.
+@MainActor
+final class RoutineReconciler {
+    /// Quiet time after a trigger (an iCloud import ends in bursts).
+    nonisolated static let debounce: Duration = .seconds(1)
+
+    let isEnabled: Bool
+    private let container: ModelContainer
+    private var observers: [NSObjectProtocol] = []
+    private var pending: Task<Void, Never>?
+    private var started = false
+
+    /// `isEnabled` false (demo, tour, a launch before the first unlock): it never writes.
+    init(container: ModelContainer, isEnabled: Bool) {
+        self.container = container
+        self.isEnabled = isEnabled && UIDevice.current.userInterfaceIdiom == .phone
+            && !container.configurations.contains { $0.isStoredInMemoryOnly }
+    }
+
+    /// Starts listening (once) and reconciles soon.
+    func start() {
+        guard isEnabled, !started else { return }
+        started = true
+        let center = NotificationCenter.default
+        // Ticks from the other devices: right after the own iCloud import ends.
+        observers.append(center.addObserver(forName: NSPersistentCloudKitContainer.eventChangedNotification,
+                                            object: nil, queue: .main) { [weak self] note in
+            guard let event = note.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+                    as? NSPersistentCloudKitContainer.Event,
+                  event.type == .import, event.endDate != nil else { return }
+            MainActor.assumeIsolated { self?.runSoon() }
+        })
+        // A new day moves each routine's current night.
+        observers.append(center.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runSoon() }
+        })
+        runSoon()
+    }
+
+    /// A reconcile after `debounce` of quiet (a newer trigger starts the wait again).
+    func runSoon() {
+        guard isEnabled, started else { return }
+        pending?.cancel()
+        pending = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: RoutineReconciler.debounce)
+            guard !Task.isCancelled else { return }
+            self?.run()
+        }
+    }
+
+    /// Reconciles now; true when something was written.
+    @discardableResult
+    func run(at now: Date = Date()) -> Bool {
+        guard isEnabled else { return false }
+        return SerenaStore(context: container.mainContext).reconcileRoutines(at: now)
     }
 }
 

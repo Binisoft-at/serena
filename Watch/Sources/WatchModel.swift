@@ -12,12 +12,17 @@ enum WatchRoute: Hashable {
     case alarm
     /// Last night's detail ("Was den Wert ausmacht") for a wake day.
     case night(String)
+    /// "Deine Woche": the Buddy's 7-day glance from the iPhone (`WatchReportView`).
+    case week
+    /// "Andere Antwort" to this morning's short question: "Weiß nicht" and "Nicht mehr fragen"
+    /// (`WatchQuestionAnswersView`).
+    case otherAnswer
 }
 
 /// The watch app's state and actions: the shared store (synced on its own through iCloud), the synced settings,
-/// the link to the iPhone, the smart alarm and the watch's own score (`WatchScoreEngine`). Demo launches and
-/// previews keep everything in memory and never touch the alarm, WatchConnectivity, Apple Health or the
-/// complications.
+/// the link to the iPhone, the smart alarm, the watch's own score (`WatchScoreEngine`) and the Buddy's question
+/// and week from the iPhone's brief (`WatchModel+Questions`). Demo launches and previews keep everything in memory
+/// and never touch the alarm, WatchConnectivity, Apple Health or the complications.
 @MainActor
 @Observable
 final class WatchModel {
@@ -38,6 +43,13 @@ final class WatchModel {
     /// A Serena complication is on one of the watch's faces (WidgetKit); nil until known. The night detail
     /// suggests adding one otherwise: background refreshes only run with one on the active face.
     private(set) var complicationInstalled: Bool?
+    /// The Buddy question answered on this watch, "id|wakeDay" (device-only UserDefaults
+    /// `WatchModel.answeredKey`), so it stays hidden offline. Written only by `WatchModel+Questions`; nil in demo
+    /// launches and previews.
+    var answeredQuestionKey: String?
+    /// An answer just given on the home: its "Danke, ist notiert." stands in the question's place until the home
+    /// next appears (`WatchModel+Questions`).
+    var questionThanks: WatchQuestionThanks?
 
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var started = false
@@ -56,6 +68,9 @@ final class WatchModel {
         link = WatchLink.shared
         alarm = WatchAlarmSession.shared
         engine = WatchScoreEngine.shared
+        if !launch.isDemo && !isPreview {
+            answeredQuestionKey = UserDefaults.standard.string(forKey: Self.answeredKey)
+        }
     }
 
     var isDemo: Bool { launch.isDemo || isPreview }
@@ -108,6 +123,8 @@ final class WatchModel {
     func becameActive() {
         now = Date()
         guard !isDemo else { return }
+        // The home appears afresh: an answer's "Danke, ist notiert." has had its moment.
+        clearQuestionThanks()
         alarm.refresh("app active")
         publishComplications()
         startNewMorning()
@@ -177,13 +194,17 @@ final class WatchModel {
     }
 
     /// The morning check-in row: on in the settings, in the morning or the day, and the night not rated yet.
-    var needsCheckIn: Bool {
+    var needsCheckIn: Bool { needsCheckIn(for: store.diaryNight(wakeDay: checkInDay)) }
+
+    /// `needsCheckIn` with this morning's diary night (`checkInDay`) already read, so the home's prompt slot
+    /// (`homePrompt`) reads it once.
+    func needsCheckIn(for night: NightLog?) -> Bool {
         guard settings.value.morningCheckIn else { return false }
         switch scoreFace {
         case .evening, .night: return false
         case .score, .pending, .missing, .empty: break
         }
-        return store.diaryNight(wakeDay: checkInDay)?.quality == nil
+        return night?.quality == nil
     }
 
     /// The watch hasn't shown Apple Health's permission form yet (never in demo launches and previews).
@@ -232,7 +253,8 @@ final class WatchModel {
         switch route {
         case .checkIn(let day): day == checkInDay
         case .alarm: true
-        case .habits, .night: false
+        // An answer is saved with its tap; the week only shows.
+        case .habits, .night, .week, .otherAnswer: false
         }
     }
 
@@ -363,9 +385,9 @@ final class WatchModel {
         HabitCatalog.wakeDay(for: habit, doneAt: now, clock: clock)
     }
 
-    func toggle(_ habit: HabitDefinition) {
-        store.toggle(habit: habit.id, wakeDay: habitDay(habit))
-    }
+    // Ticking goes through one path only, the same rule as the iPhone (`SerenaStore.toggleChecklist`): a habit row
+    // with `toggleChecked(_:)`, a routine's step with `toggle(step:of:wakeDay:)` (`WatchModel+Routines`). No tick here
+    // writes a HabitLog by itself, so a routine with steps is never ticked as a whole.
 
     // MARK: Samples
 
@@ -421,8 +443,8 @@ final class WatchModel {
 /// The brief as the watch shows it and its complications get it: the iPhone's brief, with the watch's own night
 /// where it is newer or better (`SerenaBrief.merged`: the engine's Health night beats the iPhone's diary value and
 /// yesterday's night; the iPhone's Health night beats it), tonight's alarm from this watch's settings and the
-/// night started on the watch. The iPhone-only parts (`scoreBasis`, later fields) are carried along; `WidgetBridge`
-/// strips them for the App Group file (`forWidgets`).
+/// night started on the watch. The iPhone-only parts (`scoreBasis`, the Buddy's question and week `buddy`, later
+/// fields) are carried along; `WidgetBridge` strips them for the App Group file (`forWidgets`).
 enum WatchBriefPatch {
     static func local(_ brief: SerenaBrief?, own: SerenaBrief? = nil, settings: SerenaSettings, inBedSince: Date?,
                       now: Date, clock: DayClock) -> SerenaBrief {

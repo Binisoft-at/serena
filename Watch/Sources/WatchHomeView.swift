@@ -6,7 +6,9 @@ import SerenaCore
 /// The watch's home, score first. What it leads with follows the moment's `BriefFace`, Core's one table for the
 /// watch and its complications:
 /// - morning and day: last night's Schlafwert ("Wird ausgewertet …" until the night is there, "Keine Messung"
-///   without one), the morning check-in as a row right under it (never a sheet over the score), the night button;
+///   without one), then one prompt row at most (`WatchModel.homePrompt`): the morning check-in (never a sheet over
+///   the score), else the Buddy's short question of its own once the check-in is saved or when it is off; on the
+///   report day "Deine Woche"; then the night button;
 /// - evening: tonight's lights-out and the alarm – no number, rating word or debt before sleep (DESIGN.md);
 /// - night (in bed, after lights-out, before 05:00): the night button first, then a calm "Gute Nacht".
 /// Then the coming alarm as a read-only row that opens `WatchAlarmView`, the one place on the watch where the
@@ -70,13 +72,21 @@ struct WatchHomeView: View {
                 WatchAlarmView()
             case .night(let day):
                 WatchNightView(wakeDay: day)
+            case .week:
+                WatchReportView()
+            case .otherAnswer:
+                WatchQuestionAnswersView()
             }
         }
+        // An answer's "Danke, ist notiert." stays until the home next appears.
+        .onDisappear { model.clearQuestionThanks() }
         // The ring screen is presented by `WatchRootView`.
     }
 
     /// Morning and day: the Health card while the watch may not read sleep yet (it replaces the hero; the iPhone's
-    /// number still shows below it), the hero, an older night with its day, the prompt slot, the night button.
+    /// number still shows below it), the hero, an older night with its day, the prompt slot (one row at most), the
+    /// week on the report day, the night button. Demo launches and previews show no question and no week, so the
+    /// hero stays first with nothing above it (the CI screenshot of the home).
     @ViewBuilder
     private func morning(_ face: BriefFace, openNight: Date?) -> some View {
         let asksForHealth = !model.isDemo && model.needsHealthAccess
@@ -94,9 +104,22 @@ struct WatchHomeView: View {
                 }
             }
         }
-        // The prompt slot: one row at most. The check-in first; a later Buddy question joins it here.
-        if model.needsCheckIn {
-            WatchCheckInPrompt(wakeDay: model.checkInDay)
+        // The prompt slot: one row at most. The check-in first; a question of its own only once the check-in is
+        // saved or when it is off (a question about a quick tag is asked inside the check-in).
+        if let prompt = model.homePrompt {
+            switch prompt {
+            case .checkIn(let day):
+                WatchCheckInPrompt(wakeDay: day)
+            case .question(let question):
+                WatchQuestionSection(question: question)
+            case .answered(let thanks):
+                WatchQuestionThanksSection(thanks: thanks)
+            }
+        }
+        if let week = model.weekRow {
+            Section {
+                WatchReportRow(week: week)
+            }
         }
         Section {
             WatchNightButton(openNightStart: openNight)
@@ -278,7 +301,8 @@ struct WatchPreviousNightRow: View {
 }
 
 /// "Wie hast du geschlafen?" right under the score while the night isn't rated yet (`WatchModel.needsCheckIn`) –
-/// a row, never a sheet that covers the score after Stopp. Opens the check-in.
+/// a row, never a sheet that covers the score after Stopp. Opens the check-in (which asks the Buddy's question about
+/// a quick tag itself).
 struct WatchCheckInPrompt: View {
     let wakeDay: String
 
