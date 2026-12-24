@@ -205,6 +205,97 @@ struct QuestionLogTests {
         #expect(measured.globalResumesOn(today: "2026-12-21") == "2026-12-26")
     }
 
+    /// A drop notes its time; an answer clears it with the drop.
+    @Test func dropsNoteTheirTime() {
+        var log = QuestionLog()
+        log.pin("alcohol", for: "2026-12-23", on: "2026-12-22")
+        do {
+            let changed = log.drop(wakeDay: "2026-12-23", because: .checkIn, at: qlAt)
+            #expect(changed)
+        }
+        #expect(log.pinned(for: "2026-12-23")?.droppedAt == qlAt)
+        // A second drop never moves the time.
+        do {
+            let changed = log.drop(wakeDay: "2026-12-23", because: .tagged, at: qlAt.addingTimeInterval(3600))
+            #expect(!changed)
+        }
+        #expect(log.pinned(for: "2026-12-23")?.droppedAt == qlAt)
+        #expect(QuestionLog.decoded(log.encoded()) == log)
+        log.record(.yes, questionID: "alcohol", wakeDay: "2026-12-23", at: qlAt)
+        #expect(log.pinned(for: "2026-12-23")?.dropped == nil)
+        #expect(log.pinned(for: "2026-12-23")?.droppedAt == nil)
+        // Without a time (stored before it was kept) it reads as nil; a time without a drop is ignored.
+        let json = #"""
+        {"entries":[
+          {"questionID":"noise","wakeDay":"2026-12-20","dropped":"tagged"},
+          {"questionID":"light","wakeDay":"2026-12-21","droppedAt":1798000000},
+          {"questionID":"stress","wakeDay":"2026-12-22","dropped":"checkIn","droppedAt":"gestern"}
+        ]}
+        """#
+        let old = QuestionLog.decoded(Data(json.utf8))
+        #expect(old.entries.count == 3)
+        #expect(old.pinned(for: "2026-12-20")?.dropped == .tagged)
+        #expect(old.pinned(for: "2026-12-20")?.droppedAt == nil)
+        #expect(old.pinned(for: "2026-12-21")?.droppedAt == nil)
+        #expect(old.pinned(for: "2026-12-22")?.dropped == .checkIn)
+        #expect(old.pinned(for: "2026-12-22")?.droppedAt == nil)
+    }
+
+    /// The log follows the settings' mutes, so a watch mute older than the last time a question was allowed again
+    /// never mutes it again – and every other watch mute counts, whatever the night's answer says.
+    @Test func mutesAreFollowed() {
+        let early = qlAt.addingTimeInterval(-3600)
+        let lifted = qlAt
+        let late = qlAt.addingTimeInterval(3600)
+        var log = QuestionLog()
+        #expect(log.acceptsMute("alcohol", tappedAt: early))
+        do {
+            let changed = log.followMutes(["noise", " alcohol ", "", "noise"], at: early)
+            #expect(changed)
+        }
+        #expect(log.knownMutes == ["alcohol", "noise"])
+        #expect(log.mutesLifted.isEmpty)
+        // The same mutes in another order change nothing.
+        do {
+            let changed = log.followMutes(["alcohol", "noise"], at: lifted)
+            #expect(!changed)
+        }
+        // "Stummgeschaltete Fragen wieder erlauben" (or „Rückgängig“) for alcohol.
+        do {
+            let changed = log.followMutes(["noise"], at: lifted)
+            #expect(changed)
+        }
+        #expect(log.knownMutes == ["noise"])
+        #expect(log.mutesLifted == ["alcohol": lifted])
+        #expect(!log.acceptsMute("alcohol", tappedAt: early))
+        #expect(!log.acceptsMute(" alcohol", tappedAt: lifted))
+        #expect(log.acceptsMute("alcohol", tappedAt: late))
+        #expect(log.acceptsMute("stress", tappedAt: early))
+        #expect(!log.acceptsMute(" ", tappedAt: late))
+        // Muted and allowed again later: the newer time counts; an older look never moves it back.
+        log.followMutes(["alcohol", "noise"], at: late)
+        log.followMutes([], at: late.addingTimeInterval(60))
+        #expect(log.mutesLifted == ["alcohol": late.addingTimeInterval(60), "noise": late.addingTimeInterval(60)])
+        log.followMutes(["alcohol"], at: early)
+        log.followMutes([], at: early)
+        #expect(log.mutesLifted["alcohol"] == late.addingTimeInterval(60))
+        // Stored and read back; a log without the fields (an older build) has no mutes.
+        #expect(QuestionLog.decoded(log.encoded()) == log)
+        let text = String(decoding: log.encoded(), as: UTF8.self)
+        #expect(text.contains(#""mutesLifted""#))
+        let old = QuestionLog.decoded(Data(#"{"entries":[{"questionID":"noise","wakeDay":"2026-12-20"}]}"#.utf8))
+        #expect(old.knownMutes.isEmpty)
+        #expect(old.mutesLifted.isEmpty)
+        #expect(old.entries.count == 1)
+        let odd = QuestionLog.decoded(Data(#"{"entries":[],"knownMutes":"noise","mutesLifted":[1,2]}"#.utf8))
+        #expect(odd == QuestionLog())
+        // A first look at existing mutes notes no lift.
+        var fresh = QuestionLog()
+        fresh.followMutes(["light"], at: late)
+        #expect(fresh.mutesLifted.isEmpty)
+        #expect(fresh.acceptsMute("light", tappedAt: early))
+    }
+
     @Test func pruneKeeps180Days() {
         var log = QuestionLog()
         log.pin("alcohol", for: "2026-05-01", on: "2026-04-30")

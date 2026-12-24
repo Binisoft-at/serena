@@ -21,7 +21,8 @@ struct ReportChart: View {
                 chart(selected)
                     .frame(height: 160)
             } else {
-                Text(ScoreOverview.emptyText)
+                // The first-use text, or the window by name when older nights exist (as on Heute).
+                Text(overview.emptyStateText)
                     .font(.subheadline)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

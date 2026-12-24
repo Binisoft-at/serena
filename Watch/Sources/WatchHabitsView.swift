@@ -4,7 +4,8 @@ import WatchKit
 import SerenaCore
 
 /// Tonight's habits to tick off (the ones you tick yourself; Serena ticks the automatic ones from the night). A
-/// routine with steps opens its steps (`WatchRoutineStepsView`) instead of being ticked as a whole.
+/// routine with steps opens its steps (`WatchRoutineStepsView`) instead of being ticked as a whole; the page opens on
+/// the routine's night of this moment and stays on it.
 struct WatchHabitsView: View {
     @Environment(WatchModel.self) private var model
     @Query(filter: #Predicate<HabitLog> { $0.deletedAt == nil }, sort: \HabitLog.doneAt, order: .reverse)
@@ -49,7 +50,9 @@ struct WatchHabitsView: View {
         let day = model.habitDay(habit)
         let ticked = HabitLog.ticked(logs, wakeDay: day)
         if let routine = RoutineChecklist.routineWithSteps(habit.id, in: routines) {
-            WatchRoutineRow(routine: routine, wakeDay: day, progress: RoutineChecklist.progress(routine, ticked: ticked))
+            let night = model.routineDay(routine)
+            WatchRoutineRow(routine: routine, wakeDay: night,
+                            progress: RoutineChecklist.progress(routine, ticked: HabitLog.ticked(logs, wakeDay: night)))
         } else {
             WatchHabitRow(habit: habit, isDone: ticked.contains(habit.id)) { model.toggleChecked(habit) }
         }

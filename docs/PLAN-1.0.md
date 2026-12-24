@@ -21,7 +21,8 @@ In – four tabs, **Heute · Nächte · Routine · Wecker**:
   evening start no score shows: it offers "Abendroutine öffnen"; after "Ins Bett" it shows "Gute Nacht" / "Ich
   bin wach". Except while a night is open, "Schlafnotiz hinzufügen" adds a note to last night. Then tonight's
   plan (read-only: need, wind-down, lights-out, the alarm row that opens the Wecker tab), tonight's habits
-  (a routine with steps as its progress), today's program step. Nothing on Heute changes an alarm.
+  (an evening routine with steps as its progress, a morning one with its steps to tick), today's program step.
+  Nothing on Heute changes an alarm.
 - **Nächte**: every night from Apple Health and from Serena's own diary, grouped by week and month, with
   filters (source, tag, score band). Each night has a detail (hypnogram, timing, efficiency, awakenings,
   stages, sleep vitals, tags, note, smart-wake result, snoring). Also: trends (duration, score, timing,
@@ -32,8 +33,9 @@ In – four tabs, **Heute · Nächte · Routine · Wecker**:
   guides (wind-down, body scan, breathing, sleep stories) with Apple voices or ElevenLabs, ambient sounds with a
   sleep timer, your own routines, Learn (short articles on the science), CSV import with the AI prompt.
 - **Wecker** (a tab, not a sheet), the only place on the iPhone where alarms change: per-weekday schedule,
-  one-off changes (a morning edited in a sheet that applies only with "Fertig"; "skip tomorrow" in one tap;
-  every one-off change with "Widerrufen"), smart window, minimum sleep, gentle ramp, snooze, where it rings
+  one-off changes (a morning edited in a sheet that applies only with "Fertig"; "skip tomorrow" in one tap, and
+  while its toast shows the same button brings that morning back; every one-off change with "Widerrufen"), smart
+  window, minimum sleep, gentle ramp, snooze, where it rings
   (watch, iPhone, watch with iPhone backup, both).
 - **The Buddy**: the approved icon artwork as a small tile on the Heute card and in empty states, with
   short calm hints from Core (`BuddyMessage`). The setting "Buddy-Hinweise" offers Ausführlich, Kompakt
@@ -41,9 +43,10 @@ In – four tabs, **Heute · Nächte · Routine · Wecker**:
   an eye on the trends: a **Bericht** for 7, 30 or 90 days (`TrendReports`, fixed templates: the mean score
   against the time before, what got better or weaker, the biggest levers and next steps, what it still wants to
   learn), a line on Heute on the report day ("Dein Wochenbericht ist da.") or for one trend of the day, and
-  **short questions** (`BuddyQuestions`, at most one a day, on by default, never a notification): inside the
-  morning check-in for the quick tags, on their own otherwise, in the evening routine for the coming night. A
-  "Ja" adds the diary tag, so the insights learn what Apple Health can't see; the score never changes.
+  **short questions** (`BuddyQuestions`, at most one a calendar day and one a night, on by default, never a
+  notification, iPhone and watch only): inside the morning check-in for the quick tags, on their own otherwise,
+  in the evening routine for the coming night when the day had none of its own. A "Ja" adds the diary tag, so the
+  insights learn what Apple Health can't see; the score never changes.
 - **Apple Watch**: last night's score first, scored on the watch from its own Apple Health sleep; the next
   alarm as a read-only row (it changes only on the alarm screen); smart alarm (extended runtime session, motion
   and heart rate), "Ins Bett" / "Ich bin wach", morning check-in (quality, energy, tags, the Buddy's question
@@ -74,7 +77,7 @@ the decision log of 24 Dec 2026.
 | Health nights, sleep vitals, scores, baselines, in-bed-only nights (`HealthDay`) | SwiftData `cloudKitDatabase: .none` (device-only) | App Store 5.1.3(ii): no Health data in iCloud |
 | Night sound events and clips (`NightRecording`) | device-only | private audio |
 | Buddy memory (closed hints, last gesture, last app opening, the day the report was opened, the day's trend notice kind) | UserDefaults, device-only | small, never synced |
-| The Buddy's question log (`QuestionLog`: pinned question, answer or drop per wake day, 180 days) | iPhone UserDefaults `serena.buddy.questions`, device-only | the answers are about the person; "Ja" is a diary tag, synced like any tag |
+| The Buddy's question log (`QuestionLog`: pinned question, answer or drop per wake day, 180 days; when a muted question was allowed again) | iPhone UserDefaults `serena.buddy.questions`, device-only (an iPad keeps none) | the answers are about the person; "Ja" is a diary tag, synced like any tag; the app's log never names a question or an answer |
 | The Buddy's question and week for the watch (`SerenaBrief.buddy`) | WatchConnectivity only, cached on the watch | never in `brief.json` or iCloud |
 | ElevenLabs key | Keychain, Binisoft shared group, synchronizable | never in the repo or the store |
 | Thalia exchange files | App Group `group.at.binisoft.shared/Serena/exchange` | only Serena's own diary nights, habits and programs |
@@ -192,8 +195,8 @@ Health in `HealthKitSource`, hands plain values to Core, and stores the result p
 - **Bericht** (sheet, from Nächte, Heute's „Verlauf“ and the Buddy line): 7, 30 or 90 days – the mean score
   against the same time before, Heute's chart, how it went, regularity, sleep bank and duration, what got
   better or weaker, at most three levers with next steps (a built-in habit can be added to the evening
-  routine), what Serena still wants to learn with the open question. Every sentence is a template; in the
-  evening without points or bank.
+  routine), what Serena still wants to learn with the morning's open question when it stands on its own (morning
+  and daytime only). Every sentence is a template; in the evening without points or bank.
 
 ## 7. Import ([CSV_FORMAT.md](CSV_FORMAT.md), [AI_PROMPT.md](AI_PROMPT.md))
 
@@ -219,8 +222,10 @@ Core: every module has Linux tests (fixtures without personal data). Among them:
 coach, the Buddy's phases and texts (no debt or points in the evening, no banned phrases), the diary night
 rule, the Thalia exchange (the v18 fixture byte for byte, and the extras) and the Hera file (byte-exact
 fixture, window, no vitals or diary text). Kv1 added the watch's score parity, Heute's parts that add up to the
-score, the periods of „Verlauf“, the one-morning alarm draft, the routine checklist rule, the reports' templates
-(calm in the evening) and the questions' pick, drops, pauses and log. The app is checked by CI builds and
+score, the periods of „Verlauf“ (and their empty text), the one-morning alarm draft (and the skip's undo), the
+routine checklist rule (and its repair after a sync, an edit or an import, and the export's counts), the reports'
+templates (calm in the evening) and the questions' pick, drops, pauses, log, mutes and the one-a-calendar-day
+rule. The app is checked by CI builds and
 screenshots (`[screenshots]`).
 
 ## 10. Open questions
@@ -277,21 +282,29 @@ screenshots (`[screenshots]`).
   `brief.json` keeps only what the complications and widgets show.
 - **Heute is about the score**: the hero, „Warum 82?“ (whole points that add up to the score), „Deine Nacht“
   with one tip, and „Verlauf“ – Tage = the last 7 days, Wochen = the last 30 days by week, Monate = the last 90
-  days by month, named with their windows, from the first period with data. The 24-hour dial is gone. Still no
-  score, word, points or debt from the evening start.
+  days by month, named with their windows, from the first period with data; a tapped bar stays selected, and
+  „In Nächte ansehen“ opens that day. The 24-hour dial is gone. Still no score, word, points or debt from the
+  evening start.
 - **Alarms change only in the Wecker tab** (on the watch: its alarm screen): no alarm control on Heute; the
   watch home's alarm switch became a read-only row; Einstellungen links to the Wecker tab instead of its own
   schedule and waking sections; a morning is edited as a draft with „Abbrechen“ and „Fertig“
-  (`MorningAlarmDraft`); the one-tap skip stays, with „Widerrufen“.
+  (`MorningAlarmDraft`); the one-tap skip stays, with „Widerrufen“ – while its toast shows, the button brings that
+  morning back, so a double tap never skips two mornings.
 - **Routine steps are ticked one by one.** A routine with steps counts as done exactly when all its steps are
   – one function (`SerenaStore.toggleChecklist`) on every surface; a step's tick is a `HabitLog` with the id
-  `<routine ref>-step-<hash>` (no model change; the CSV export and Thalia skip step ticks). Nothing ticks
+  `<routine ref>-step-<hash>` (no model change; the CSV export and Thalia skip step ticks). What no tap sees (two
+  devices ticking at once, an edit of the steps, an import) is repaired: the iPhone alone reconciles the routine's
+  own tick after each iCloud import, on foreground, on a new day and before each Thalia pass; an edit or an import
+  does it on its own device; the watch never does. A morning routine's steps are ticked on Heute too. Nothing ticks
   „Abendroutine“ by itself. Durations and program tasks in the sheet are deferred.
 - **The Buddy, part a (R4a)**: reports from templates (`TrendReports`, reusing Heute's `ScoreOverview`), the
-  Buddy line on Heute, the report sheet, and short questions – at most one a day, on by default, pinned the day
-  before, asked inside the check-in for the quick tags on the iPhone and the watch; never a notification or a
-  wake-up sign. The watch's own store write of „Ja“ is the one writer (the iPhone doesn't apply it again). The
-  question log is device-only; the Buddy's part of the brief travels over WatchConnectivity only.
+  Buddy line on Heute, the report sheet, and short questions – at most one a calendar day (the Abendroutine's
+  question waits for its morning when the day had one), on by default, pinned the day before, asked inside the
+  check-in for the quick tags on the iPhone and the watch, on the iPhone and the watch only (never an iPad); never
+  a notification or a wake-up sign. The watch's own store write of „Ja“ is the one writer (the iPhone doesn't
+  apply it again); a watch mute is a setting and counts unless the question was allowed again since. The
+  question log is device-only, and the app's log names no question or answer; the Buddy's part of the brief
+  travels over WatchConnectivity only.
 - **Deferred to R4b** (later, with the owner): on-device rephrasing of the Buddy's texts, the weekly report
   notification, personalising the coach from the answers (and changes to `ScoreCoach` and the evening order),
   and a new exercise tag. Also deferred: more editor sheets in the Wecker tab, and routine step durations.

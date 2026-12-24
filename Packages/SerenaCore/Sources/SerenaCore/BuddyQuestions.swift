@@ -170,7 +170,8 @@ public struct QuestionContext: Sendable {
 /// The Buddy's short questions: at most one per wake day, picked and pinned the day before (from 12:00), so the
 /// choice never depends on how night W went – otherwise "Ja" answers would gather on bad nights and invent
 /// links. The morning re-check may only drop it (the tag is set, Health measured it, the check-in settled it,
-/// the setting is off). Never at night, never as a notification, never a wake-up sign.
+/// the setting is off). At most one a calendar day too: the evening question waits for the morning when the day
+/// already had its own (`dayHadQuestion`). Never at night, never as a notification, never a wake-up sign.
 ///
 /// Answers are written by the device where they are given: "Ja" sets the diary tag (the watch's own store is
 /// the single writer for its answers); "Nein", "Weiß nicht" and the offers live only in the iPhone's
@@ -349,14 +350,47 @@ public enum BuddyQuestions {
     static func dropReason(_ question: BuddyQuestion, wakeDay: String, context: QuestionContext,
                            clock: DayClock) -> QuestionDrop? {
         if !context.settings.buddyQuestions || context.settings.isQuestionMuted(question.id) { return .off }
+        return settledReason(question, wakeDay: wakeDay, context: context, clock: clock)
+    }
+
+    /// What the data settle on their own: the tag is on the night, a check-in covers a quick tag, Health measured
+    /// it. The settings play no part, so a later change there never rewrites a past day.
+    static func settledReason(_ question: BuddyQuestion, wakeDay: String, context: QuestionContext,
+                              clock: DayClock) -> QuestionDrop? {
         if context.tagged(question.id, on: wakeDay) { return .tagged }
         if question.inCheckIn && context.checkedIn(wakeDay) { return .checkIn }
         if measured(question, on: clock.day(wakeDay, adding: -1), context: context) { return .measured }
         return nil
     }
 
+    /// The calendar day `day` already had its own question – the one of wake day `day`: still open, answered that
+    /// day (or later), or settled that day by the person's own check-in or tag. Room is left by a day without a
+    /// pin, one Health or the settings settled, and one answered the evening before (`moment == .evening`). Keeps
+    /// it at one question a calendar day: the evening question of the coming night waits for its morning then.
+    public static func dayHadQuestion(_ day: String, log: QuestionLog, context: QuestionContext,
+                                      clock: DayClock) -> Bool {
+        guard let entry = log.pinned(for: day) else { return false }
+        func onTheDay(_ date: Date?) -> Bool { date.map { clock.day($0) >= day } ?? true }
+        switch status(for: day, log: log, context: context, clock: clock) {
+        case .none:
+            return false
+        case .open:
+            return true
+        case .answered:
+            return entry.moment != .evening && onTheDay(entry.answeredAt)
+        case .dropped(let reason):
+            switch reason {
+            case .measured, .off: return false
+            // A drop the re-check finds only now (still open in the log) happens today.
+            case .checkIn, .tagged: return entry.isOpen || onTheDay(entry.droppedAt)
+            }
+        }
+    }
+
     /// The open question for a moment: in the morning and during the day the question of today's wake day; in
-    /// the evening the one of the coming night, when it has an evening text. Never at night.
+    /// the evening the one of the coming night, when it has an evening text and the day this evening belongs to
+    /// had no question of its own yet (`dayHadQuestion`; after midnight that is still the day before). Never at
+    /// night.
     public static func offer(_ moment: QuestionMoment, log: QuestionLog, context: QuestionContext, phase: BuddyPhase,
                              now: Date, clock: DayClock) -> QuestionOffer? {
         let wakeDay: String
@@ -367,25 +401,37 @@ public enum BuddyQuestions {
         case .evening:
             guard phase == .evening else { return nil }
             wakeDay = clock.nightDay(for: now)
+            guard !dayHadQuestion(clock.day(wakeDay, adding: -1), log: log, context: context, clock: clock) else {
+                return nil
+            }
         }
         guard case .open(let question) = status(for: wakeDay, log: log, context: context, clock: clock),
               let text = question.text(moment) else { return nil }
+        // With "Morgen-Check-in" off there is no check-in to fold a quick tag into: it is asked as a question of
+        // its own (Heute's card, the watch home), so the morning still learns from it.
         return QuestionOffer(questionID: question.id, wakeDay: wakeDay, moment: moment, text: text,
                              why: why(question, moment: moment, context: context),
-                             inCheckIn: moment == .morning && question.inCheckIn)
+                             inCheckIn: moment == .morning && question.inCheckIn && context.settings.morningCheckIn)
     }
 
     /// One step at each recompute: prunes the log, settles today's and tomorrow's open pins whose re-check fails,
-    /// and pins tomorrow's question when it is time. Returns true when the log changed (then save it).
+    /// settles open pins of earlier days that the data settle by now (a check-in or tag that synced late, Health –
+    /// never the settings), and pins tomorrow's question when it is time. A past pin left open counts as ignored
+    /// (`QuestionLog.globalResumesOn`), so one the person did settle must not stay open. Returns true when the log
+    /// changed (then save it).
     @discardableResult
     public static func update(_ log: inout QuestionLog, context: QuestionContext, phase: BuddyPhase, now: Date,
                               clock: DayClock) -> Bool {
         let today = clock.day(now)
         let tomorrow = clock.day(today, adding: 1)
         var changed = log.prune(today: today)
-        for day in [today, tomorrow] where log.pinned(for: day)?.isOpen == true {
-            if case .dropped(let reason) = status(for: day, log: log, context: context, clock: clock) {
-                changed = log.drop(wakeDay: day, because: reason) || changed
+        for entry in log.entries where entry.isOpen && entry.wakeDay <= tomorrow {
+            guard let question = question(entry.questionID) else { continue }
+            let reason = entry.wakeDay < today
+                ? settledReason(question, wakeDay: entry.wakeDay, context: context, clock: clock)
+                : dropReason(question, wakeDay: entry.wakeDay, context: context, clock: clock)
+            if let reason {
+                changed = log.drop(wakeDay: entry.wakeDay, because: reason, at: now) || changed
             }
         }
         if let question = pick(for: tomorrow, log: log, context: context, phase: phase, now: now, clock: clock) {
@@ -448,7 +494,7 @@ public enum QuestionCopy {
 
     /// Settings › Buddy.
     public static let settingTitle = "Kurze Fragen"
-    public static let settingFooter = "Höchstens eine kurze Frage am Tag, morgens beim Check-in oder abends in der Abendroutine. Die Antworten landen als Einflüsse in deinem Tagebuch und helfen, Zusammenhänge mit deinem Schlaf zu erkennen. Der Schlafwert selbst ändert sich dadurch nie."
+    public static let settingFooter = "Höchstens eine kurze Frage am Tag – morgens und tagsüber auf dem iPhone und der Apple Watch, abends in der Abendroutine. Die Antworten landen als Einflüsse in deinem Tagebuch und helfen, Zusammenhänge mit deinem Schlaf zu erkennen. Der Schlafwert selbst ändert sich dadurch nie."
     public static let unmuteAll = "Stummgeschaltete Fragen wieder erlauben"
     public static let unmuted = "Alle Fragen sind wieder erlaubt."
 

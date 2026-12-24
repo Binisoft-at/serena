@@ -78,9 +78,9 @@ struct ChecklistHeader: View {
     }
 }
 
-/// A routine's steps to tick, for a card (Heute, e.g. a morning routine there): the routine's title with
-/// „1 von 2“, then one row per step. Its ticks come from a query of `wakeDay` only; give it `.id(wakeDay)` so a
-/// new day starts a new query. A selection haptic on a tick only, never at night.
+/// A routine's steps to tick, for a card (Heute's morning routines, which no sheet lists): the routine's title with
+/// „1 von 2“, then one row per step. Its ticks come from a query of `wakeDay` only and go to that night; give it
+/// `.id(wakeDay)` so a new day starts a new query. A selection haptic on a tick only, never at night.
 struct RoutineStepsBlock: View {
     let routine: CustomRoutine
     /// The routine's night (`HabitCatalog.wakeDay(for: routine.definition, doneAt: now, clock: clock)`).

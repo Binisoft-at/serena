@@ -322,6 +322,212 @@ struct RoutineChecklistTests {
         #expect(fresh.records.habitChecks.map(\.habit).sorted() == [phone.ref, "wind_down"].sorted())
     }
 
+    // MARK: Repair (ticks no single tap saw)
+
+    let vienna = DayClock(timeZone: TimeZone(identifier: "Europe/Vienna")!)
+
+    func at(_ text: String) -> Date { ExchangeDate.parse(text)! }
+
+    func check(_ habit: String, _ wakeDay: String, _ time: String) -> HabitCheck {
+        HabitCheck(habit: habit, wakeDay: wakeDay, doneAt: at(time))
+    }
+
+    @Test func currentDayFollowsTheRoutinesTiming() {
+        let evening = routine(["Laden"])
+        let morning = routine(["Arme"], title: "Dehnen", timing: .morning)
+        // An evening routine's night until 12:00 the next day, a morning routine's morning until 18:00.
+        #expect(RoutineChecklist.currentDay(of: evening, at: at("2026-11-22T11:59:00+01:00"), clock: vienna) == "2026-11-22")
+        #expect(RoutineChecklist.currentDay(of: evening, at: at("2026-11-22T12:00:00+01:00"), clock: vienna) == "2026-11-23")
+        #expect(RoutineChecklist.currentDay(of: morning, at: at("2026-11-22T17:59:00+01:00"), clock: vienna) == "2026-11-22")
+        #expect(RoutineChecklist.currentDay(of: morning, at: at("2026-11-22T18:00:00+01:00"), clock: vienna) == "2026-11-23")
+    }
+
+    @Test func recentDaysAreThaliasWindow() {
+        let days = RoutineChecklist.recentDays(at: at("2026-11-22T21:00:00+01:00"), clock: vienna)
+        #expect(days.count == BinisoftExchange.keepDays + 1)
+        #expect(days.contains("2026-11-22"))
+        #expect(days.contains("2026-09-21"))
+        #expect(!days.contains("2026-09-20"))
+        #expect(!days.contains("2026-11-23"))
+    }
+
+    @Test func twoDevicesTickingAtOnceGetTheRoutineTick() {
+        // The iPhone ticks one step, the watch the other before either has seen the first: after the sync both steps
+        // are there but no device wrote the routine's tick.
+        let phone = routine(["Laden", "Wecker"])
+        let steps = phone.checklist
+        let now = at("2026-11-21T21:30:00+01:00")
+        let checks = [check(steps[0].id, "2026-11-22", "2026-11-21T21:10:00+01:00"),
+                      check(steps[1].id, "2026-11-22", "2026-11-21T21:11:00+01:00")]
+        let tick = RoutineTick(routine: phone.ref, wakeDay: "2026-11-22")
+        let repair = RoutineChecklist.repair([phone], checks: checks, days: [], at: now, clock: vienna)
+        // Done when the last step was ticked.
+        #expect(repair == ChecklistRepair(add: [tick: at("2026-11-21T21:11:00+01:00")]))
+        let after = repair.applied(to: checks)
+        #expect(RoutineChecklist.repair([phone], checks: after, days: [], at: now, clock: vienna).isEmpty)
+        // Thalia gets the routine now.
+        let input = ThaliaFeed.Input(nights: [], checks: after, routines: [phone], settings: SerenaSettings())
+        let facts = ThaliaFeed.facts(input, days: ["2026-11-22"], clock: vienna)["2026-11-22"] ?? []
+        #expect(facts.map(\.ref) == [phone.ref])
+    }
+
+    @Test func aRoutineTickWithAStepOpenAfterTheSyncGoes() {
+        // From one step: the iPhone unticks it while the watch, not knowing, ticks the other one and the routine.
+        let phone = routine(["Laden", "Wecker"])
+        let steps = phone.checklist
+        let now = at("2026-11-21T21:30:00+01:00")
+        let checks = [check(steps[1].id, "2026-11-22", "2026-11-21T21:12:00+01:00"),
+                      check(phone.ref, "2026-11-22", "2026-11-21T21:12:00+01:00"),
+                      check(phone.ref, "2026-11-22", "2026-11-21T21:13:00+01:00")]
+        let repair = RoutineChecklist.repair([phone], checks: checks, days: [], at: now, clock: vienna)
+        #expect(repair == ChecklistRepair(remove: [RoutineTick(routine: phone.ref, wakeDay: "2026-11-22")]))
+        // Every copy goes.
+        #expect(repair.applied(to: checks).map(\.habit) == [steps[1].id])
+    }
+
+    @Test func earlierNightsAreRepairedOnlyWhenTickedStepByStep() {
+        let phone = routine(["Laden", "Wecker"])
+        let steps = phone.checklist
+        let oldWording = routine(["Laden", "Wecker stellen"]).checklist[1].id
+        let now = at("2026-11-25T21:30:00+01:00")
+        let days: Set<String> = ["2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23"]
+        let checks = [
+            // Both steps after the sync, no routine tick: repaired.
+            check(steps[0].id, "2026-11-20", "2026-11-19T21:00:00+01:00"),
+            check(steps[1].id, "2026-11-20", "2026-11-19T21:01:00+01:00"),
+            // The whole routine, ticked before its steps could be ticked (or imported): stays.
+            check(phone.ref, "2026-11-21", "2026-11-20T21:00:00+01:00"),
+            // A step open and the routine tick: repaired.
+            check(steps[0].id, "2026-11-22", "2026-11-21T21:00:00+01:00"),
+            check(phone.ref, "2026-11-22", "2026-11-21T21:00:00+01:00"),
+            // Ticked under a step's old wording: that night's steps were others, it stays.
+            check(steps[0].id, "2026-11-23", "2026-11-22T21:00:00+01:00"),
+            check(oldWording, "2026-11-23", "2026-11-22T21:01:00+01:00"),
+            check(phone.ref, "2026-11-23", "2026-11-22T21:01:00+01:00"),
+            // Not among the days: stays.
+            check(steps[0].id, "2026-11-19", "2026-11-18T21:00:00+01:00"),
+            check(steps[1].id, "2026-11-19", "2026-11-18T21:01:00+01:00"),
+        ]
+        let repair = RoutineChecklist.repair([phone], checks: checks, days: days, at: now, clock: vienna)
+        #expect(repair == ChecklistRepair(add: [RoutineTick(routine: phone.ref, wakeDay: "2026-11-20"): at("2026-11-19T21:01:00+01:00")],
+                                          remove: [RoutineTick(routine: phone.ref, wakeDay: "2026-11-22")]))
+    }
+
+    @Test func aRoutineEditedAfterANightLeavesThatNightAlone() {
+        // Every step of the 22nd ticked; on the 24th a step is added. That night was done with the steps it had.
+        let before = routine(["Laden", "Wecker"])
+        let after = routine(["Laden", "Wecker", "Licht aus"])
+        let steps = before.checklist
+        let checks = [check(steps[0].id, "2026-11-22", "2026-11-21T21:00:00+01:00"),
+                      check(steps[1].id, "2026-11-22", "2026-11-21T21:01:00+01:00"),
+                      check(before.ref, "2026-11-22", "2026-11-21T21:01:00+01:00")]
+        let now = at("2026-11-24T21:00:00+01:00")
+        let tick = RoutineTick(routine: after.ref, wakeDay: "2026-11-22")
+        #expect(RoutineChecklist.repair([after], checks: checks, days: ["2026-11-22"], at: now, clock: vienna,
+                                        editedAt: [after.ref: at("2026-11-24T20:00:00+01:00")]).isEmpty)
+        // Edited before that night's ticks: its steps then were these, so the night is repaired.
+        #expect(RoutineChecklist.repair([after], checks: checks, days: ["2026-11-22"], at: now, clock: vienna,
+                                        editedAt: [after.ref: at("2026-11-21T20:00:00+01:00")]) == ChecklistRepair(remove: [tick]))
+    }
+
+    @Test func tonightFollowsAnEditOfTheSteps() {
+        // Both steps and the routine ticked tonight, then a step is added: every surface shows „2 von 3“, so the
+        // routine's tick goes (Thalia and the CSV would still say done).
+        let after = routine(["Laden", "Wecker", "Licht aus"])
+        let steps = after.checklist
+        let now = at("2026-11-21T21:30:00+01:00")
+        let tick = RoutineTick(routine: after.ref, wakeDay: "2026-11-22")
+        let checks = [check(steps[0].id, "2026-11-22", "2026-11-21T21:00:00+01:00"),
+                      check(steps[1].id, "2026-11-22", "2026-11-21T21:01:00+01:00"),
+                      check(after.ref, "2026-11-22", "2026-11-21T21:01:00+01:00")]
+        #expect(RoutineChecklist.repair([after], checks: checks, days: [], at: now, clock: vienna,
+                                        editedAt: [after.ref: now]) == ChecklistRepair(remove: [tick]))
+        // The only open step deleted instead: done now, the routine's tick comes.
+        let shorter = routine(["Laden", "Wecker"])
+        #expect(RoutineChecklist.repair([shorter], checks: Array(checks.prefix(2)), days: [], at: now, clock: vienna,
+                                        editedAt: [shorter.ref: now])
+            == ChecklistRepair(add: [tick: at("2026-11-21T21:01:00+01:00")]))
+    }
+
+    @Test func anEditedRoutinesNightUnderItsOldTimingIsRepairedToo() {
+        // A morning routine ticked this morning (wake day 22); at 14:00 it becomes an evening routine with one step
+        // more. Its current day is now the 23rd; the 22nd is repaired only when asked for (`fully`).
+        let evening = routine(["Arme", "Beine", "Nacken"], title: "Dehnen", timing: .evening)
+        let steps = evening.checklist
+        let now = at("2026-11-22T14:00:00+01:00")
+        let checks = [check(steps[0].id, "2026-11-22", "2026-11-22T07:00:00+01:00"),
+                      check(steps[1].id, "2026-11-22", "2026-11-22T07:01:00+01:00"),
+                      check(evening.ref, "2026-11-22", "2026-11-22T07:01:00+01:00")]
+        let old = RoutineTick(routine: evening.ref, wakeDay: "2026-11-22")
+        #expect(RoutineChecklist.repair([evening], checks: checks, days: [], at: now, clock: vienna,
+                                        editedAt: [evening.ref: now]).isEmpty)
+        #expect(RoutineChecklist.repair([evening], checks: checks, days: [], at: now, clock: vienna,
+                                        editedAt: [evening.ref: now], fully: [old]) == ChecklistRepair(remove: [old]))
+        // Another routine's day in `fully` changes nothing for this one.
+        let other = RoutineTick(routine: "routine-11111111-2222-4333-8444-555555555555", wakeDay: "2026-11-22")
+        #expect(RoutineChecklist.repair([evening], checks: checks, days: [], at: now, clock: vienna,
+                                        editedAt: [evening.ref: now], fully: [other]).isEmpty)
+    }
+
+    @Test func repairLeavesHabitsStepLessRoutinesAndStepsAlone() {
+        let reading = CustomRoutine(id: otherID, title: "Lesen")
+        let phone = routine(["Laden", "Wecker"])
+        let now = at("2026-11-21T21:30:00+01:00")
+        let checks = [check(reading.ref, "2026-11-22", "2026-11-21T21:00:00+01:00"),
+                      check("screens_off", "2026-11-22", "2026-11-21T21:00:00+01:00"),
+                      check(phone.checklist[0].id, "2026-11-22", "2026-11-21T21:00:00+01:00")]
+        #expect(RoutineChecklist.repair([reading, phone], checks: checks, days: ["2026-11-22"], at: now,
+                                        clock: vienna).isEmpty)
+        #expect(RoutineChecklist.repair([phone], checks: [], days: ["2026-11-20", "2026-11-22"], at: now,
+                                        clock: vienna).isEmpty)
+        #expect(RoutineChecklist.repair([], checks: checks, days: ["2026-11-22"], at: now, clock: vienna).isEmpty)
+    }
+
+    @Test func anImportedRoutineTickTicksItsSteps() {
+        let phone = routine(["Laden", "Wecker"])
+        let reading = CustomRoutine(id: otherID, title: "Lesen")
+        let steps = phone.checklist
+        let missing = RoutineChecklist.stepsToTick(withRoutineTick: phone.ref, ticked: [phone.ref, steps[0].id],
+                                                   routines: [phone, reading])
+        #expect(missing == [steps[1].id])
+        #expect(RoutineChecklist.isDone(phone, ticked: missing.union([phone.ref, steps[0].id])))
+        #expect(RoutineChecklist.stepsToTick(withRoutineTick: phone.ref, ticked: Set(steps.map(\.id)),
+                                             routines: [phone]).isEmpty)
+        #expect(RoutineChecklist.stepsToTick(withRoutineTick: reading.ref, ticked: [], routines: [phone, reading]).isEmpty)
+        #expect(RoutineChecklist.stepsToTick(withRoutineTick: "wind_down", ticked: [], routines: [phone]).isEmpty)
+    }
+
+    @Test func theExportSummaryCountsWhatTheFileHolds() {
+        // Three evenings of a two-step routine (6 step ticks, 3 routine ticks) and three other ticks, then tonight
+        // both steps ticked on two devices, its routine tick not written yet.
+        let kit = ImportTestKit()
+        let phone = CustomRoutine(id: SerenaCSV.routineID(forKey: "phone-out"), title: "Handy raus",
+                                  steps: ["Laden", "Wecker"])
+        let steps = phone.checklist
+        var checks: [HabitCheck] = []
+        for (day, evening) in [("2026-11-20", "2026-11-19"), ("2026-11-21", "2026-11-20"), ("2026-11-22", "2026-11-21")] {
+            checks += [check(steps[0].id, day, "\(evening)T21:40:00+01:00"), check(steps[1].id, day, "\(evening)T21:41:00+01:00"),
+                       check(phone.ref, day, "\(evening)T21:41:00+01:00"), check("wind_down", day, "\(evening)T22:00:00+01:00")]
+        }
+        checks += [check(steps[0].id, "2026-11-23", "2026-11-22T21:40:00+01:00"),
+                   check(steps[1].id, "2026-11-23", "2026-11-22T21:41:00+01:00")]
+        let records = SerenaRecords(routines: [phone], habitChecks: checks)
+        let exported = RoutineChecklist.exportRecords(records, at: at("2026-11-22T22:00:00+01:00"), clock: kit.clock)
+        #expect(!exported.habitChecks.contains { HabitCatalog.isStepRef($0.habit) })
+        #expect(exported.habitChecks.count == 7)
+        #expect(SerenaCSV.rows(exported, clock: kit.clock, types: [.habitCheck]).count == exported.habitChecks.count)
+        #expect(exported.habitChecks.contains { $0.habit == phone.ref && $0.wakeDay == "2026-11-23" })
+        #expect(SerenaCSV.export(exported, clock: kit.clock).contains("\(phone.ref),21:41,"))
+        // Everything else as it was.
+        #expect(exported.routines == records.routines)
+        #expect(exported.nights == records.nights)
+        #expect(exported.settings == records.settings)
+        // The file imports again without errors.
+        let back = kit.importing(SerenaCSV.export(exported, clock: kit.clock))
+        #expect(back.errors.isEmpty, "\(kit.messages(back))")
+        #expect(back.records.habitChecks.count == 7)
+    }
+
     @Test func thaliaGetsTheRoutineButNoSteps() {
         let clock = DayClock(timeZone: TimeZone(identifier: "Europe/Vienna")!)
         let phone = routine(["Laden", "Wecker"])

@@ -256,18 +256,22 @@ extension AppModel {
     /// button): saved at once, then a toast with what the morning is now („Samstag: kein Wecker“) and
     /// „Widerrufen“, which puts back only this morning's one-off change (`MorningAlarmDraft.restore`), on the
     /// settings as they are then. No toast when the morning stayed as it was.
-    func changeAlarmMorning(_ wakeDay: String, _ change: (SerenaSettings) -> SerenaSettings) {
+    /// - Returns: the toast's id (`ToastCenter.current`), so the skip button can stay on this morning while its
+    ///   toast shows; nil without a toast.
+    @discardableResult
+    func changeAlarmMorning(_ wakeDay: String, _ change: (SerenaSettings) -> SerenaSettings) -> UUID? {
         let clock = DayClock.current
         let store = settings
         let previous = store.value
         store.alarmsApply(change)
         let current = store.value
         guard previous.overrides.filter({ $0.wakeDay == wakeDay }) != current.overrides.filter({ $0.wakeDay == wakeDay })
-        else { return }
+        else { return nil }
         let text = MorningAlarmDraft.confirmation(wakeDay: wakeDay, settings: current, now: Date(), clock: clock)
         toasts.show(text, symbol: "alarm") {
             store.alarmsApply { MorningAlarmDraft.restore(wakeDay, from: previous, in: $0, now: Date(), clock: clock) }
         }
+        return toasts.current?.id
     }
 }
 
@@ -308,9 +312,20 @@ struct AlarmsSound: Identifiable, Hashable {
 enum AlarmsText {
     /// "Morgen auslassen", "Samstag auslassen", "Diesen Morgen auslassen".
     static func skipTitle(_ wakeDay: String, now: Date, clock: DayClock) -> String {
+        "\(dayName(wakeDay, now: now, clock: clock)) auslassen"
+    }
+
+    /// The skip button right after a skip, while its toast shows: "Morgen wieder wecken", "Samstag wieder wecken",
+    /// "Diesen Morgen wieder wecken".
+    static func bringBackTitle(_ wakeDay: String, now: Date, clock: DayClock) -> String {
+        "\(dayName(wakeDay, now: now, clock: clock)) wieder wecken"
+    }
+
+    /// "Morgen", "Samstag" (`AlarmPlanner.relativeDay`) within the coming week, else "Diesen Morgen".
+    private static func dayName(_ wakeDay: String, now: Date, clock: DayClock) -> String {
         let offset = clock.daysBetween(clock.day(now), wakeDay)
-        guard (0...6).contains(offset) else { return "Diesen Morgen auslassen" }
-        return "\(AlarmPlanner.relativeDay(wakeDay, now: now, clock: clock)) auslassen"
+        guard (0...6).contains(offset) else { return "Diesen Morgen" }
+        return AlarmPlanner.relativeDay(wakeDay, now: now, clock: clock)
     }
 
     /// "Auf diesem iPhone ist der nächste Wecker für Morgen, 06:50 gestellt (3 insgesamt)."

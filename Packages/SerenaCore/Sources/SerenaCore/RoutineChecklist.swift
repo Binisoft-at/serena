@@ -3,7 +3,9 @@ import Foundation
 // Checkable routine steps. Every step of an own routine is ticked on its own: one HabitLog per step, with an id
 // built here from the routine and the step's text, so every device computes the same id from the synced steps.
 // The one rule: a routine with steps counts as done exactly when all its steps are ticked. `RoutineChecklist.toggle`
-// keeps the routine's own tick (`routine-<uuid>`, the one Thalia, the CSV and the counts know) in line with it.
+// keeps the routine's own tick (`routine-<uuid>`, the one Thalia, the CSV and the counts know) in line with it at
+// every tap; `RoutineChecklist.repair` brings it back in line where no tap saw it (ticks from two devices that only
+// meet after the sync, an edit of the steps, an import).
 // Nothing here ticks „Abendroutine“ (wind_down) by itself: that stays the sheet's „Abendroutine erledigt“.
 
 // MARK: Step ids
@@ -230,6 +232,129 @@ public enum RoutineChecklist {
             if !done && has { change.remove.insert(routine.ref) }
         }
         return change
+    }
+}
+
+// MARK: Repair
+
+/// One routine's own tick (`routine-<uuid>`) on one wake day.
+public struct RoutineTick: Hashable, Comparable, Sendable {
+    /// The routine's ref.
+    public let routine: String
+    public let wakeDay: String
+
+    public init(routine: String, wakeDay: String) {
+        self.routine = routine
+        self.wakeDay = wakeDay
+    }
+
+    public static func < (a: RoutineTick, b: RoutineTick) -> Bool {
+        (a.wakeDay, a.routine) < (b.wakeDay, b.routine)
+    }
+}
+
+/// What a reconcile writes over many wake days: routine ticks to add and to remove. Only ever routine ticks of
+/// routines with steps; steps, built-in habits and step-less routines are never touched.
+public struct ChecklistRepair: Equatable, Sendable {
+    /// Insert a HabitLog for each, with this `doneAt`: when the routine's last step was ticked that night.
+    public var add: [RoutineTick: Date]
+    /// Soft-delete every HabitLog of each.
+    public var remove: Set<RoutineTick>
+
+    public init(add: [RoutineTick: Date] = [:], remove: Set<RoutineTick> = []) {
+        self.add = add
+        self.remove = remove
+    }
+
+    public var isEmpty: Bool { add.isEmpty && remove.isEmpty }
+
+    /// `checks` after the repair (every copy of a removed tick goes), for a snapshot that is not written back.
+    public func applied(to checks: [HabitCheck]) -> [HabitCheck] {
+        var result = checks.filter { !remove.contains(RoutineTick(routine: $0.habit, wakeDay: $0.wakeDay)) }
+        for (tick, doneAt) in add.sorted(by: { $0.key < $1.key }) {
+            result.append(HabitCheck(habit: tick.routine, wakeDay: tick.wakeDay, doneAt: doneAt))
+        }
+        return result
+    }
+}
+
+public extension RoutineChecklist {
+    /// The wake day a routine's steps are ticked for at `now` – its timing's night, like every habit
+    /// (`HabitCatalog.wakeDay`): an evening routine's until 12:00 the next day, a morning routine's until 18:00.
+    static func currentDay(of routine: CustomRoutine, at now: Date, clock: DayClock) -> String {
+        HabitCatalog.wakeDay(for: routine.definition, doneAt: now, clock: clock)
+    }
+
+    /// The earlier wake days a reconcile looks at: today and the days before it that Thalia's day files cover
+    /// (`ThaliaExchangeWriter.coveredDays`). Each routine's current day comes on top (`repair`).
+    static func recentDays(at now: Date, clock: DayClock) -> Set<String> {
+        Set(ThaliaExchangeWriter.coveredDays(today: clock.day(now)))
+    }
+
+    /// The routine ticks that bring `routines` back in line with their steps (done exactly when all its steps are
+    /// ticked) on many wake days, for what no single tap saw: ticks two devices wrote at the same time that only
+    /// meet after the iCloud sync, an edit of a routine's steps or timing, an import.
+    ///
+    /// - Each routine's current day (`currentDay`) and the days in `fully` are repaired as they are: a routine
+    ///   tick with a step open goes, a missing one with every step ticked comes.
+    /// - Any other day of `days` only when that night was ticked step by step against the steps as they are now:
+    ///   at least one tick of one of the routine's current steps there, none of a step it no longer has, and the
+    ///   routine not edited after that night's last tick of it. So a tick of the whole routine from before its
+    ///   steps could be ticked (or from an import) stays, and a step reworded, added or removed later never
+    ///   turns past nights done or not done.
+    ///
+    /// - Parameters:
+    ///   - checks: the ticks not in the trash (copies allowed) of at least these days.
+    ///   - editedAt: when each routine (`routine-<uuid>`) was last edited; a routine without one counts as unedited.
+    ///   - fully: further days to repair as they are (an edited routine's current day under its old timing).
+    static func repair(_ routines: [CustomRoutine], checks: [HabitCheck], days: Set<String>, at now: Date,
+                       clock: DayClock, editedAt: [String: Date] = [:], fully: Set<RoutineTick> = []) -> ChecklistRepair {
+        var result = ChecklistRepair()
+        let byDay = Dictionary(grouping: checks, by: \.wakeDay)
+        for routine in routines where routine.hasChecklist {
+            let ref = routine.ref
+            let stepIDs = Set(routine.checklist.map(\.id))
+            let asTheyAre = Set(fully.filter { $0.routine == ref }.map(\.wakeDay))
+                .union([currentDay(of: routine, at: now, clock: clock)])
+            for day in days.union(asTheyAre) {
+                let dayChecks = byDay[day] ?? []
+                if !asTheyAre.contains(day) {
+                    let steps = dayChecks.filter { HabitCatalog.routine(ofStep: $0.habit) == ref }
+                    guard !steps.isEmpty, steps.allSatisfy({ stepIDs.contains($0.habit) }) else { continue }
+                    if let edited = editedAt[ref] {
+                        let last = dayChecks.filter { $0.habit == ref || stepIDs.contains($0.habit) }.map(\.doneAt).max()
+                        guard let last, edited <= last else { continue }
+                    }
+                }
+                let change = reconcile([routine], ticked: Set(dayChecks.map(\.habit)))
+                let tick = RoutineTick(routine: ref, wakeDay: day)
+                if change.add.contains(ref) {
+                    result.add[tick] = dayChecks.filter { stepIDs.contains($0.habit) }.map(\.doneAt).max() ?? now
+                }
+                if change.remove.contains(ref) { result.remove.insert(tick) }
+            }
+        }
+        return result
+    }
+
+    /// The steps an imported tick of a whole routine ticks with it, so the routine counts as done: the CSV carries
+    /// no step ticks (the export leaves them out), and a routine with steps is done exactly when all of them are.
+    /// Empty for built-in habits, step-less routines and when every step is ticked already.
+    static func stepsToTick(withRoutineTick habit: String, ticked: Set<String>,
+                            routines: [CustomRoutine]) -> Set<String> {
+        guard let routine = routineWithSteps(habit, in: routines) else { return [] }
+        return Set(routine.checklist.map(\.id)).subtracting(ticked)
+    }
+
+    /// The records as the CSV export writes them, so its summary counts the same: each routine's tick of its current
+    /// day in line with its steps (as the iPhone's reconcile leaves the store), and no step ticks (the import knows
+    /// no step ids; the routine's own tick stands for the whole routine). Earlier nights stay as the store has them:
+    /// only the store knows when a routine was edited (`repair`'s `editedAt`).
+    static func exportRecords(_ records: SerenaRecords, at now: Date, clock: DayClock) -> SerenaRecords {
+        var result = records
+        let fix = Self.repair(records.routines, checks: records.habitChecks, days: [], at: now, clock: clock)
+        result.habitChecks = fix.applied(to: records.habitChecks).filter { !HabitCatalog.isStepRef($0.habit) }
+        return result
     }
 }
 

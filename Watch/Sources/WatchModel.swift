@@ -386,7 +386,7 @@ final class WatchModel {
     }
 
     // Ticking goes through one path only, the same rule as the iPhone (`SerenaStore.toggleChecklist`): a habit row
-    // with `toggleChecked(_:)`, a routine's step with `toggle(step:of:)` (`WatchModel+Routines`). No tick here
+    // with `toggleChecked(_:)`, a routine's step with `toggle(step:of:wakeDay:)` (`WatchModel+Routines`). No tick here
     // writes a HabitLog by itself, so a routine with steps is never ticked as a whole.
 
     // MARK: Samples

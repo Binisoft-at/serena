@@ -309,9 +309,10 @@ struct TonightDurationText: View {
 
 /// Tonight's habits (and this morning's before noon): tap to tick off; automatic ones Serena ticks itself. Every
 /// tick goes through `SerenaStore.toggleChecklist`, like the „Abendroutine“ sheet and the watch. An own routine
-/// with steps is never ticked as a whole here: it shows as a progress row („1 von 2“, Core's `RoutineChecklist`,
-/// the same rule as everywhere: done exactly when all its steps are), and the evening's opens the „Abendroutine“
-/// sheet, where each step is ticked on its own.
+/// with steps is never ticked as a whole here (Core's `RoutineChecklist`, the same rule as everywhere: done exactly
+/// when all its steps are): an evening one shows as a progress row („1 von 2 ›“) that opens the „Abendroutine“
+/// sheet, where each step is ticked on its own; a morning one shows its steps right here, each ticked on its own
+/// (`RoutineStepsBlock`; no sheet lists morning steps).
 struct TonightHabitsCard: View {
     var now: Date = Date()
     /// After lights-out or during an open night: no haptic.
@@ -395,8 +396,13 @@ struct TonightHabitsCard: View {
             .frame(minHeight: Spacing.touch)
             .accessibilityElement(children: .combine)
         } else if let routine = RoutineChecklist.routineWithSteps(habit.id, in: routines) {
-            stepsRow(habit, progress: RoutineChecklist.progress(routine, ticked: dayTicks),
-                     opensSheet: habit.timing == .evening)
+            if habit.timing == .morning {
+                // Its own query of this morning's ticks; a new day starts a new one.
+                RoutineStepsBlock(routine: routine, wakeDay: wakeDay)
+                    .id(wakeDay)
+            } else {
+                stepsRow(habit, progress: RoutineChecklist.progress(routine, ticked: dayTicks))
+            }
         } else {
             let done = dayTicks.contains(habit.id)
             Button {
@@ -432,53 +438,41 @@ struct TonightHabitsCard: View {
         }
     }
 
-    /// A routine with steps: "Handy raus aus dem Schlafzimmer · 1 von 2 ›". An evening routine opens the
-    /// „Abendroutine“ sheet with its steps; a morning one only shows how far it is (no sheet lists morning
-    /// steps yet), and neither is ever ticked as a whole.
-    @ViewBuilder
-    private func stepsRow(_ habit: HabitDefinition, progress: ChecklistProgress, opensSheet: Bool) -> some View {
-        let content = HStack(spacing: Spacing.item) {
-            Image(systemName: progress.isComplete ? "checkmark.circle.fill" : habit.symbol)
-                .foregroundStyle(progress.isComplete ? Palette.successText : Palette.accent)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            Text(habit.title)
-                .font(.subheadline)
-                .foregroundStyle(Palette.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: Spacing.tight)
-            Text(progress.shortText)
-                .font(.subheadline)
-                .foregroundStyle(progress.isComplete ? Palette.successText : Palette.textSecondary)
-                .monospacedDigit()
-                .lineLimit(1)
-                .layoutPriority(1)
-            if opensSheet {
+    /// An evening routine with steps: "Handy raus aus dem Schlafzimmer · 1 von 2 ›". It opens the „Abendroutine“
+    /// sheet with its steps and is never ticked as a whole.
+    private func stepsRow(_ habit: HabitDefinition, progress: ChecklistProgress) -> some View {
+        Button {
+            app.openEveningRoutine()
+        } label: {
+            HStack(spacing: Spacing.item) {
+                Image(systemName: progress.isComplete ? "checkmark.circle.fill" : habit.symbol)
+                    .foregroundStyle(progress.isComplete ? Palette.successText : Palette.accent)
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+                Text(habit.title)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Spacing.tight)
+                Text(progress.shortText)
+                    .font(.subheadline)
+                    .foregroundStyle(progress.isComplete ? Palette.successText : Palette.textSecondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .layoutPriority(1)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Palette.textSecondary)
                     .accessibilityHidden(true)
             }
+            .padding(.vertical, 4)
+            .frame(minHeight: Spacing.touch)
+            .contentShape(.rect)
         }
-        .padding(.vertical, 4)
-        .frame(minHeight: Spacing.touch)
-        .contentShape(.rect)
-        if opensSheet {
-            Button {
-                app.openEveningRoutine()
-            } label: {
-                content
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(habit.title)
-            .accessibilityValue(progress.spokenText)
-            .accessibilityHint("Öffnet die Abendroutine. Dort hakst du die Schritte einzeln ab.")
-        } else {
-            content
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(habit.title)
-                .accessibilityValue(progress.spokenText)
-        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(habit.title)
+        .accessibilityValue(progress.spokenText)
+        .accessibilityHint("Öffnet die Abendroutine. Dort hakst du die Schritte einzeln ab.")
     }
 }
 

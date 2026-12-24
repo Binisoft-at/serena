@@ -15,18 +15,23 @@ struct AnsweredQuestion: Equatable {
     let phase: BuddyPhase
 }
 
-/// The Buddy's short questions on the iPhone (`BuddyQuestions`): at most one per wake day, never at night,
-/// never a notification, never a wake-up sign. Core decides everything; this keeps the log up to date and writes
-/// the answers.
+/// The Buddy's short questions on the iPhone (`BuddyQuestions`): at most one per wake day and one a calendar day,
+/// never at night, never a notification, never a wake-up sign. Core decides everything; this keeps the log up to
+/// date and writes the answers. iPhone only: the log is device-only and the watch pairs with the iPhone, so an iPad
+/// neither pins nor asks – its answers would never reach the iPhone's log, and the same night would be asked twice.
 ///
 /// - Picking: at each recompute, settings change, new day and opening it prunes the log, settles open pins whose
-///   morning re-check fails and – from 12:00 on the day before – pins tomorrow's question, so the choice never
-///   depends on how that night went (`BuddyQuestions.update`).
+///   re-check fails (earlier days' too, once a check-in or tag from the watch has synced) and – from 12:00 on the
+///   day before – pins tomorrow's question, so the choice never depends on how that night went
+///   (`BuddyQuestions.update`).
 /// - Answers: "Ja" puts the tag on the night (`SerenaStore.addTag`), "Nicht mehr fragen" mutes the question in
 ///   the settings, and every answer goes into the device-only `QuestionLog`. Answers from the watch (`receive`)
 ///   only go into the log – the watch's own store already holds its "Ja" (the single writer) – and a mute from
-///   there is applied here, because the watch writes no settings. The newest act on a night counts: a watch
-///   answer older than an answer or „Rückgängig“ on this iPhone, or one that arrives twice, changes nothing.
+///   there is applied here, because the watch writes no settings. The newest act on a night counts for the log: a
+///   watch answer older than an answer or „Rückgängig“ on this iPhone, or one that arrives twice, changes nothing
+///   there. A mute is a setting, not a night's answer: it counts unless the question was allowed again since the
+///   tap (`QuestionLog.followMutes`).
+/// - The AppLog notes only that something happened – never which question or which answer (a self-report).
 /// - The watch gets the open morning question with the brief (`briefQuestion`), as plain German text. The brief
 ///   goes again when the log changed (`onLogChange`) and at the next moment the clock alone changes the
 ///   question (`nextBriefChange`).
@@ -79,10 +84,14 @@ final class BuddyQuestionService {
     /// The log as it is now.
     var log: QuestionLog { logStore.log }
 
+    /// The questions run on an iPhone only (the same rule as the morning check-in offer and the watch's brief).
+    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
     /// Starts following the analysis, the settings, the day and the app's openings. Call once at launch, after
-    /// the analysis started. Demo launches and the tour need no call: the cards bring the log up to date.
+    /// the analysis started. Demo launches and the tour need no call: the cards bring the log up to date. Nothing on
+    /// an iPad.
     func start() {
-        guard !started else { return }
+        guard !started, isPhone else { return }
         started = true
         let center = NotificationCenter.default
         let names: [Notification.Name] = [.serenaAnalysisChanged, .serenaSettingsChanged, .NSCalendarDayChanged,
@@ -97,20 +106,35 @@ final class BuddyQuestionService {
 
     // MARK: Keeping the log up to date
 
-    /// Prunes the log, settles today's and tomorrow's open pins whose re-check fails and pins tomorrow's question
-    /// when it is time (`BuddyQuestions.update`). Safe to call often: it writes only when something changed.
+    /// Prunes the log, settles open pins whose re-check fails and pins tomorrow's question when it is time
+    /// (`BuddyQuestions.update`), after noting the settings' mutes (`followMutes`). Safe to call often: it writes
+    /// only when something changed. Nothing on an iPad.
     /// - Parameter phase: the part of the day as the caller's screen has it; nil works it out (the Nächte tab's
     ///   rule).
     func refresh(now: Date = Date(), phase: BuddyPhase? = nil) {
+        guard isPhone else { return }
+        followMutes()
         guard let context = context() else { return }
         let phase = phase ?? self.phase(at: now)
         lastUpdate = updateKey(now: now, phase: phase)
         updateLog { log in
             var changed = BuddyQuestions.update(&log, context: context, phase: phase, now: now, clock: clock)
             // Demo data only: a launch before the first unlock keeps the real rule.
-            if isPractice, analysis.isDemo { changed = practicePins(&log, context: context, now: now) || changed }
+            if isPractice, analysis.isDemo {
+                changed = practicePins(&log, context: context, phase: phase, now: now) || changed
+            }
             return changed
         }
+    }
+
+    /// Notes the settings' muted questions in the log at the real time, so it knows when one was allowed again – in
+    /// Settings, by „Rückgängig“ or on another device (`QuestionLog.followMutes`). Only bookkeeping for watch mutes:
+    /// the watch's question doesn't change with it, so `onLogChange` isn't told. Not in demo launches and the tour.
+    private func followMutes() {
+        guard !isPractice else { return }
+        let muted = settings.value.mutedQuestions
+        let now = Date()
+        logStore.update { $0.followMutes(muted, at: now) }
     }
 
     /// From a view: brings the log up to date on the next turn when the analysis, the settings or the part of
@@ -147,12 +171,15 @@ final class BuddyQuestionService {
     }
 
     /// Demo and tour: a question for today's morning and for tonight right away (an evening one for tonight), so
-    /// the cards show without waiting a day. Practice data only.
-    private func practicePins(_ log: inout QuestionLog, context: QuestionContext, now: Date) -> Bool {
+    /// the cards show without waiting a day. In the evening only tonight's: a question of today would hold the
+    /// evening one back (one a calendar day). Practice data only.
+    private func practicePins(_ log: inout QuestionLog, context: QuestionContext, phase: BuddyPhase, now: Date) -> Bool {
         guard context.settings.buddyQuestions else { return false }
         let today = clock.day(now)
+        let tonight = clock.nightDay(for: now)
+        let days = phase == .evening ? [tonight] : Set([today, tonight]).sorted()
         var changed = false
-        for day in Set([today, clock.nightDay(for: now)]).sorted() where log.pinned(for: day) == nil {
+        for day in days where log.pinned(for: day) == nil {
             let candidates = BuddyQuestions.ranked(for: day, log: log, context: context, clock: clock)
             let pick = day == today ? candidates.first : candidates.first { $0.question.evening != nil }
             if let question = pick?.question {
@@ -188,8 +215,10 @@ final class BuddyQuestionService {
     // MARK: Showing
 
     /// The open question for a moment: in the morning and the daytime the one of today's night, in the evening the
-    /// one of the coming night when it has an evening text; never at night (`BuddyQuestions.offer`).
+    /// one of the coming night when it has an evening text and the day had no question yet; never at night
+    /// (`BuddyQuestions.offer`). nil on an iPad.
     func offer(_ moment: QuestionMoment, phase: BuddyPhase, now: Date) -> QuestionOffer? {
+        guard isPhone else { return nil }
         refreshSoonIfDue(now: now, phase: phase)
         guard let context = context() else { return nil }
         return BuddyQuestions.offer(moment, log: logStore.log, context: context, phase: phase, now: now, clock: clock)
@@ -204,9 +233,10 @@ final class BuddyQuestionService {
     }
 
     /// The morning question of `wakeDay` when it is one of the check-in's quick tags – for showing it inside the
-    /// check-in as one highlighted tag ("Heute fragt Serena"). Choosing the tag there settles it.
+    /// check-in as one highlighted tag ("Heute fragt Serena"). Choosing the tag there settles it. nil on an iPad.
     func checkInOffer(wakeDay: String, phase: BuddyPhase, now: Date) -> QuestionOffer? {
-        guard let offer = offer(.morning, phase: phase, now: now), offer.wakeDay == wakeDay, offer.inCheckIn else {
+        guard isPhone, let offer = offer(.morning, phase: phase, now: now), offer.wakeDay == wakeDay,
+              offer.inCheckIn else {
             return nil
         }
         return offer
@@ -217,7 +247,7 @@ final class BuddyQuestionService {
     /// the one pinned for the coming night, so the watch has it next morning even if this iPhone doesn't compute
     /// then. The watch shows it only on its morning. nil in demo launches and the tour.
     func briefQuestion(now: Date = Date()) -> BuddyBrief.Question? {
-        guard !isPractice else { return nil }
+        guard !isPractice, isPhone else { return nil }
         refresh(now: now)
         guard let context = context() else { return nil }
         let phase = phase(at: now)
@@ -261,13 +291,15 @@ final class BuddyQuestionService {
             }
         case .mute:
             settings.update { $0.muteQuestion(offer.questionID) }
+            followMutes()
         case .no, .unsure:
             break
         }
         updateLog { $0.record(answer, questionID: offer.questionID, wakeDay: offer.wakeDay, at: now,
                               moment: offer.moment) }
         answered[offer.moment] = AnsweredQuestion(offer: offer, answer: answer, addedTag: addedTag, phase: phase)
-        AppLog.info("Buddy question \(offer.questionID) answered (\(answer.rawValue))", category: "buddy")
+        // Only that something was answered: the question and the answer are a self-report.
+        AppLog.info("Buddy question answered", category: "buddy")
         return true
     }
 
@@ -283,6 +315,8 @@ final class BuddyQuestionService {
         if done.answer == .mute {
             let id = done.offer.questionID
             settings.update { $0.mutedQuestions.removeAll { $0 == id } }
+            // Allowed again now: a mute tapped on the watch before this never comes back.
+            followMutes()
         }
         updateLog { $0.undo(wakeDay: done.offer.wakeDay) }
         undoneAt[done.offer.wakeDay] = Date()
@@ -294,12 +328,16 @@ final class BuddyQuestionService {
     /// into its own diary already, which reaches this iPhone through iCloud – writing it here again could undo
     /// another tag change of that night. A mute is applied here, because the watch writes no settings.
     ///
-    /// The newest act on the night counts, so a late or repeated event changes nothing: the same answer again,
-    /// a tap older than an answer given on this iPhone since, or older than „Rückgängig“ here. The mute follows
-    /// only an answer the log took – a repeated mute never comes back after the mutes were reset in Settings.
+    /// For the log the newest act on the night counts, so a late or repeated event changes nothing there: the same
+    /// answer again, a tap older than an answer given on this iPhone since, or older than „Rückgängig“ here. A mute
+    /// is decided on its own (`applyWatchMute`): an answer given here since keeps the night, but never undoes the
+    /// person's "Nicht mehr fragen".
     func receive(_ event: WatchEvent) {
-        guard !isPractice, let given = event.answer else { return }
+        guard !isPractice, isPhone, let given = event.answer else { return }
         let day = event.wakeDay
+        if given.answer == .mute {
+            applyWatchMute(given.questionID, tappedAt: event.at)
+        }
         if let undone = undoneAt[day], undone > event.at {
             AppLog.info("Buddy answer from the watch for \(day) is older than an undo here: not noted",
                         category: "buddy")
@@ -310,11 +348,20 @@ final class BuddyQuestionService {
             return log.record(given.answer, questionID: given.questionID, wakeDay: day, at: event.at)
         }
         guard noted else { return }
-        if given.answer == .mute {
-            settings.update { $0.muteQuestion(given.questionID) }
-        }
-        AppLog.info("Buddy question \(given.questionID) answered on the watch (\(given.answer.rawValue))",
-                    category: "buddy")
+        // Only that something was answered: the question and the answer are a self-report.
+        AppLog.info("Buddy question answered on the watch", category: "buddy")
+    }
+
+    /// "Nicht mehr fragen" from the watch goes into the settings, whatever the log keeps for that night – unless the
+    /// question was allowed again on or after the tap (Settings' reset or „Rückgängig“), so a late or repeated event
+    /// never mutes it again (`QuestionLog.acceptsMute`). A question muted already stays as it is.
+    private func applyWatchMute(_ id: String, tappedAt: Date) {
+        // A reset that this run hasn't noted yet counts first.
+        followMutes()
+        guard !settings.value.isQuestionMuted(id), logStore.log.acceptsMute(id, tappedAt: tappedAt) else { return }
+        settings.update { $0.muteQuestion(id) }
+        followMutes()
+        AppLog.info("Buddy question muted from the watch", category: "buddy")
     }
 
     private var store: SerenaStore { SerenaStore(context: analysis.context, clock: analysis.clock) }

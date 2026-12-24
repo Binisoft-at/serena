@@ -328,8 +328,8 @@ struct ReportStepsSection: View {
     }
 }
 
-/// „Was Serena noch lernen möchte“: influences that still need nights before anything can be said, then the open
-/// question of the moment, if there is one.
+/// „Was Serena noch lernen möchte“: influences that still need nights before anything can be said, then – in the
+/// morning and the daytime – the morning's open question when it stands on its own, if there is one.
 struct ReportLearningSection: View {
     let report: TrendReport
     let phase: BuddyPhase
@@ -360,9 +360,10 @@ struct ReportLearningSection: View {
                 }
                 .serenaCard()
             }
-            // The question of the moment: the morning's in the morning and the daytime, tonight's in the evening.
-            if phase != .night {
-                BuddyQuestionCard(moment: phase == .evening ? .evening : .morning, now: now, style: .card)
+            // The morning's question in the morning and the daytime, only one of its own: a quick tag's question is
+            // the check-in's, and the evening's is the Abendroutine's.
+            if phase == .morning || phase == .day {
+                BuddyQuestionCard(moment: .morning, now: now, style: .card, standaloneOnly: true)
             }
         }
     }

@@ -29,7 +29,7 @@ tab; "+" (create) is on Heute only.
   evening start it shows no score at all: it offers "Abendroutine öffnen"; after "Ins Bett" it shows "Gute
   Nacht". Except while a night is open, "Schlafnotiz hinzufügen" adds a note to last night. Neither action
   needs the Buddy. Below: tonight's plan (read-only; the alarm row leads to the Wecker tab), tonight's habits
-  and today's program step.
+  (a morning routine with steps shows its steps there, each ticked on its own) and today's program step.
 - **Nächte (Nights)** – the Schlafwert (sleep score: duration 40, continuity 25, timing 25 including
   wake-time consistency, depth 5, latency 5; see [docs/SCORE.md](docs/SCORE.md)) with a plain-language night
   story. It also has the hypnogram, ratings against your own usual range, sleep vitals (HRV, Schlafpuls,
@@ -46,8 +46,9 @@ tab; "+" (create) is on Heute only.
   with motion and heart rate, gentle haptics, snooze) and an AlarmKit alarm on the iPhone as backup that
   rings even in silent mode. It has a week plan, one-off changes and "skip tomorrow". The Wecker tab is the only
   place on the iPhone where alarms change: a morning is edited in a sheet that applies only with "Fertig", and
-  every one-off change has "Widerrufen" in its toast. Heute and Einstellungen show the next alarm read-only.
-  Tapping the wind-down reminder opens the evening routine.
+  every one-off change has "Widerrufen" in its toast. Right after a skip the button brings that morning back
+  ("Morgen wieder wecken") instead of skipping the next one, so a double tap changes nothing. Heute and
+  Einstellungen show the next alarm read-only. Tapping the wind-down reminder opens the evening routine.
 - **The Buddy** – one small anchor per screen at most: the Buddy row on the Heute card and the empty states.
   It is never in sheets, the tab bar, alarm screens, the player, the watch or widgets. Einstellungen →
   "Buddy-Hinweise": Ausführlich, Kompakt (default) or Leise. Leise hides the figure and its hints, and
@@ -55,8 +56,10 @@ tab; "+" (create) is on Heute only.
   **Bericht** for 7, 30 or 90 days (mean score against the time before, what went better or worse, the
   biggest levers and next steps – from fixed templates, links rather than causes) and says on the report day
   "Dein Wochenbericht ist da.". It asks **at most one short question a day** ("Kurze Fragen", on by default)
-  – inside the morning check-in or in the evening routine, never as a notification – and a "Ja" adds the
-  diary tag, so the insights learn what Apple Health can't see. The score never changes through an answer.
+  – in the morning and the daytime on the iPhone and the watch (inside the check-in for its quick tags), or in
+  the evening routine about the coming night when the day had none yet; never as a notification, never on an
+  iPad – and a "Ja" adds the diary tag, so the insights learn what Apple Health can't see. "Nein" and "Weiß
+  nicht" stay on the iPhone, and no answer appears in the app's log. The score never changes through an answer.
 - **Nachtgeräusche (Night sounds)** – optional snoring/coughing/talking detection with the iPhone
   microphone (SoundAnalysis). Clips are kept only on request, and everything stays on the device.
 - **Import & export** – one CSV for nights, habits, routines, programs, guides, settings and notes,

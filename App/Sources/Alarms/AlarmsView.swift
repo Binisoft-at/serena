@@ -39,9 +39,13 @@ struct AlarmsView: View {
 
 // MARK: - Next alarm
 
-/// The next alarm, big, with the one-tap "Morgen auslassen" (undo in the toast).
+/// The next alarm, big, with the one-tap "Morgen auslassen" (undo in the toast). Right after a skip, while its toast
+/// shows, the button stays on the skipped morning and brings it back („Morgen wieder wecken“, the toast's
+/// „Widerrufen“) instead of moving on to the next alarm, so a double tap never skips two mornings.
 private struct AlarmsNextSection: View {
     @Environment(AppModel.self) private var app
+    /// The morning this button skipped last and the toast that offers its undo.
+    @State private var skipped: AlarmsSkip?
 
     var body: some View {
         let clock = DayClock.current
@@ -73,16 +77,42 @@ private struct AlarmsNextSection: View {
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
-            if let next = app.alarms.nextAlarm {
+            if let skipped, app.toasts.current?.id == skipped.toast {
                 Button {
-                    app.changeAlarmMorning(next.wakeDay) { AlarmPlanner.skip(next.wakeDay, in: $0, now: Date(), clock: clock) }
+                    bringBack(skipped)
                 } label: {
-                    Label("\(AlarmsText.skipTitle(next.wakeDay, now: now, clock: clock))", systemImage: "forward.end")
+                    Label(AlarmsText.bringBackTitle(skipped.wakeDay, now: now, clock: clock),
+                          systemImage: "arrow.uturn.backward")
+                }
+            } else if let next = app.alarms.nextAlarm {
+                Button {
+                    skip(next.wakeDay, clock: clock)
+                } label: {
+                    Label(AlarmsText.skipTitle(next.wakeDay, now: now, clock: clock), systemImage: "forward.end")
                 }
             }
         }
         .listRowBackground(Palette.surface)
     }
+
+    /// Skips the morning and remembers its toast.
+    private func skip(_ wakeDay: String, clock: DayClock) {
+        let toast = app.changeAlarmMorning(wakeDay) { AlarmPlanner.skip(wakeDay, in: $0, now: Date(), clock: clock) }
+        skipped = toast.map { AlarmsSkip(wakeDay: wakeDay, toast: $0) }
+    }
+
+    /// The toast's „Widerrufen“ for the skip (it restores only that morning); nothing once the toast is gone.
+    private func bringBack(_ skip: AlarmsSkip) {
+        skipped = nil
+        guard app.toasts.current?.id == skip.toast else { return }
+        app.toasts.performUndo()
+    }
+}
+
+/// A skip made with the next-alarm button: the morning and the id of the toast with its undo.
+private struct AlarmsSkip: Equatable {
+    let wakeDay: String
+    let toast: UUID
 }
 
 // MARK: - Status

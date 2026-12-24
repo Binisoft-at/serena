@@ -33,8 +33,11 @@ struct ImportExportFile: Equatable {
     let summary: String
 
     /// Writes Serena's data in the import format (SerenaCore's export); nil when the file couldn't be written.
+    /// The summary counts what the file holds: both come from the same records (`RoutineChecklist.exportRecords` –
+    /// no step ticks, each routine's tick of its current night in line with its steps).
     static func write(_ records: SerenaRecords, clock: DayClock, now: Date = Date()) async -> ImportExportFile? {
         let name = "serena-export-\(clock.day(now)).csv"
+        let records = RoutineChecklist.exportRecords(records, at: now, clock: clock)
         let summary = describe(records)
         return await Task.detached(priority: .utility) { () -> ImportExportFile? in
             let csv = SerenaCSV.export(records, clock: clock)
@@ -52,14 +55,15 @@ struct ImportExportFile: Equatable {
         }.value
     }
 
-    /// What the export holds, in words.
+    /// What the export holds, in words. Step ticks are not counted: the export doesn't write them.
     static func describe(_ records: SerenaRecords) -> String {
         var parts: [String] = []
         func add(_ count: Int, _ one: String, _ many: String) {
             if count > 0 { parts.append(SerenaFormat.plural(count, one, many)) }
         }
         add(records.nights.count, "Nacht", "Nächte")
-        add(records.habitChecks.count, "abgehakte Gewohnheit", "abgehakte Gewohnheiten")
+        add(records.habitChecks.filter { !HabitCatalog.isStepRef($0.habit) }.count,
+            "abgehakte Gewohnheit", "abgehakte Gewohnheiten")
         add(records.routines.count, "Routine", "Routinen")
         add(records.programs.count, "Programm", "Programme")
         add(records.guides.count, "Anleitung", "Anleitungen")

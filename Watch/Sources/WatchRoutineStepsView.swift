@@ -3,10 +3,29 @@ import SwiftData
 import WatchKit
 import SerenaCore
 
-/// One routine's steps, each ticked on its own (from Gewohnheiten). Its ticks come from a query of the routine's
-/// night only; the routine follows its steps (`WatchModel.toggle(step:of:)`). A quiet click on a tick; a morning
-/// routine gets the success haptic once, when its last step is ticked. Dark, static, no animation.
+/// One routine's steps, each ticked on its own (from Gewohnheiten). The page stays on the night it opened on
+/// (`WatchModel.routineDay` then): its list shows that night's ticks and every tick goes to it, also when the page is
+/// still open across 12:00 (evening) or 18:00 (morning) and Gewohnheiten moves on to the next night. The routine
+/// follows its steps (`WatchModel.toggle(step:of:wakeDay:)`).
 struct WatchRoutineStepsView: View {
+    let routine: CustomRoutine
+    /// The night the page opened on; a later night handed in by a redrawn Gewohnheiten doesn't move it.
+    @State private var night: String
+
+    /// `wakeDay`: the routine's night (`WatchModel.routineDay`).
+    init(routine: CustomRoutine, wakeDay: String) {
+        self.routine = routine
+        _night = State(initialValue: wakeDay)
+    }
+
+    var body: some View {
+        WatchRoutineStepsList(routine: routine, wakeDay: night)
+    }
+}
+
+/// The steps of one night. Its ticks come from a query of that night only. A quiet click on a tick; a morning
+/// routine gets the success haptic once, when its last step is ticked. Dark, static, no animation.
+private struct WatchRoutineStepsList: View {
     let routine: CustomRoutine
     let wakeDay: String
 
@@ -16,7 +35,6 @@ struct WatchRoutineStepsView: View {
     @Query(filter: #Predicate<Routine> { $0.deletedAt == nil })
     private var routines: [Routine]
 
-    /// `wakeDay`: the routine's night (`WatchModel.routineDay`).
     init(routine: CustomRoutine, wakeDay: String) {
         self.routine = routine
         self.wakeDay = wakeDay
@@ -49,7 +67,8 @@ struct WatchRoutineStepsView: View {
     }
 
     private func toggle(_ step: RoutineStep, of routine: CustomRoutine) {
-        let change = model.toggle(step: step, of: routine)
+        // To the night this page shows.
+        let change = model.toggle(step: step, of: routine, wakeDay: wakeDay)
         guard change.add.contains(step.id) else { return }
         let completesMorning = routine.timing == .morning && change.add.contains(routine.ref)
         WKInterfaceDevice.current().play(completesMorning ? .success : .click)

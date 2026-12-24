@@ -178,10 +178,14 @@ public struct ScoreOverview: Codable, Equatable, Sendable {
     /// `TrendChange.sentence`: "Schlafwert in den letzten 7 Tagen: 78 im Durchschnitt, ähnlich wie in den 7
     /// Tagen davor."; nil when a side has fewer than 3 nights.
     public var sentence: String?
+    /// Some scored night lies before the window, so a window without a chart is a quiet stretch, not a young
+    /// history (`emptyStateText`).
+    public var hasOlderNights: Bool
 
     public init(kind: ScorePeriodKind, from: String, to: String, bars: [ScorePeriodBar], averageScore: Double?,
                 nights: Int, averageAsleep: Double?, averageBedtime: Int?, averageWake: Int?,
-                previousAverageScore: Double?, difference: Double?, isImprovement: Bool?, sentence: String?) {
+                previousAverageScore: Double?, difference: Double?, isImprovement: Bool?, sentence: String?,
+                hasOlderNights: Bool = false) {
         self.kind = kind
         self.from = from
         self.to = to
@@ -195,16 +199,29 @@ public struct ScoreOverview: Codable, Equatable, Sendable {
         self.difference = difference
         self.isImprovement = isImprovement
         self.sentence = sentence
+        self.hasOlderNights = hasOlderNights
     }
 
     public static let title = "Verlauf"
     public static let subtitle = "Dein Schlafwert über die Zeit"
     /// The chart needs this many scored nights in the window.
     public static let minimumNights = 2
+    /// The first-use text: fewer than two scored nights so far.
     public static let emptyText = "Ab zwei Nächten siehst du hier deinen Verlauf."
 
-    /// Enough scored nights for a chart; else the card shows `emptyText`.
+    /// Enough scored nights for a chart; else the card shows `emptyStateText`.
     public var showsChart: Bool { nights >= Self.minimumNights }
+
+    /// In place of the chart: `emptyText` for a young history; with older scored nights the window by name –
+    /// "In den letzten 7 Tagen hat nur eine Nacht einen Schlafwert." or "In den letzten 30 Tagen hat keine
+    /// Nacht einen Schlafwert.", so it never reads as if Serena had no history.
+    public var emptyStateText: String {
+        guard hasOlderNights else { return Self.emptyText }
+        let window = "In den letzten \(kind.windowDays) Tagen"
+        return nights == 1
+            ? "\(window) hat nur eine Nacht einen Schlafwert."
+            : "\(window) hat keine Nacht einen Schlafwert."
+    }
 
     /// "Ø 78".
     public var averageText: String? { averageScore.map { "Ø \(InsightText.whole($0))" } }
@@ -273,11 +290,15 @@ public struct ScoreOverview: Codable, Equatable, Sendable {
 
         let stats = Stats(inWindow)
         let change = Trends.change(outcomes, metric: .sleepScore, period: kind.period, today: today, clock: clock)
+        let hasOlderNights = outcomes.contains {
+            BinisoftExchange.isDay($0.wakeDay) && $0.wakeDay < window.from
+                && OutcomeMetric.sleepScore.value(in: $0) != nil
+        }
         return ScoreOverview(kind: kind, from: window.from, to: window.to, bars: bars, averageScore: stats.score,
                              nights: stats.nights, averageAsleep: stats.asleep, averageBedtime: stats.bedtime,
                              averageWake: stats.wake, previousAverageScore: change.previous.mean,
                              difference: change.difference, isImprovement: change.isImprovement,
-                             sentence: change.difference == nil ? nil : change.sentence)
+                             sentence: change.difference == nil ? nil : change.sentence, hasOlderNights: hasOlderNights)
     }
 
     // MARK: Internals

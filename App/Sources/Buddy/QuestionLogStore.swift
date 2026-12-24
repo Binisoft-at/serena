@@ -4,8 +4,8 @@ import SerenaCore
 
 /// Where the Buddy's question history lives on this iPhone (`QuestionLog`): UserDefaults `QuestionLog.storageKey`
 /// as JSON – device-only, never iCloud, key-value storage or the CSV. It holds question ids, wake days and the
-/// answers "Nein", "Weiß nicht" and the offers (a "Ja" is also a diary tag); no Health value. Lost on reinstall,
-/// which only resets the back-off.
+/// answers "Nein", "Weiß nicht" and the offers (a "Ja" is also a diary tag), when a pin was settled and when a muted
+/// question was allowed again; no Health value. Lost on reinstall, which only resets the back-off.
 ///
 /// Demo launches, the tour's practice page and a launch before the first unlock use an in-memory copy
 /// (`practice`), so nothing done there reaches the real log.

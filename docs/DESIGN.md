@@ -234,30 +234,42 @@ incomplete night and every save result appear as normal UI text without the figu
 
 ### Short questions („Kurze Fragen“)
 
-The Buddy asks **at most one short question a day**, so the insights learn what Apple Health can't see. The
-bank is fixed in Core (`BuddyQuestions`, 11 questions about diary tags: late caffeine, alcohol, a late meal,
-screens in bed, stress, worry, a warm room, noise, light, a nap, late training). Answers: „Ja“ · „Nein“ · „Weiß
-nicht“ · „Nicht mehr fragen“.
+The Buddy asks **at most one short question a day** – one per calendar day and one per night –, so the insights
+learn what Apple Health can't see. The bank is fixed in Core (`BuddyQuestions`, 11 questions about diary tags:
+late caffeine, alcohol, a late meal, screens in bed, stress, worry, a warm room, noise, light, a nap, late
+training). Answers: „Ja“ · „Nein“ · „Weiß nicht“ · „Nicht mehr fragen“.
 
 - **What an answer does.** „Ja“ puts the question's tag on that night – a self-report, the same tag a check-in
   sets, never derived from Health – and it feeds „Was deinen Schlaf beeinflusst“ like any tag. „Nein“ and „Weiß
   nicht“ go only into the iPhone's own log (`QuestionLog`, device-only). „Nicht mehr fragen“ mutes the question;
-  Einstellungen › Buddy allows it again. The Schlafwert never changes through an answer.
+  Einstellungen › Buddy allows it again. A mute is a setting, not one night's answer: tapped on the watch, the
+  iPhone applies it even when that night was answered on the iPhone since – but never once the question was
+  allowed again after the tap. The Schlafwert never changes through an answer.
 - **Chosen the day before.** The question for a night is pinned from 12:00 the day before, so it never depends on
   how that night went. The morning only drops it: the tag is already on the night, Apple Health measured it,
   a check-in settled it, or it was switched off or muted. Not asked at night, not within 3 days of the last time,
   not when Health measured it on the day before the night or tracks it on 5 of the 14 days before. Pauses come
   from the answers: 8 „Nein“ in a row (and no „Ja“ for 60 days) – 30 days; 3 „Weiß nicht“ – 14 days; 3 nights
-  in a row left unanswered – all questions for 7 days.
+  in a row left unanswered – all questions for 7 days. A pin of an earlier night that a check-in or its tag settled
+  only later (a watch check-in that synced after midnight) is settled then too – by the data, never by the
+  settings –, so it never counts as left unanswered.
 - **One prompt at a time.** A question about one of the check-in's quick tags (`NightTag.quickCheckInIDs`: late
   caffeine, alcohol, late meal, late training, stress, worry, screens in bed, noise) is asked **inside the morning
   check-in** on the iPhone and the watch: one highlighted row „Heute fragt Serena“ with the question and its tag,
   first among the tags. The tag chosen is „Ja“; a check-in saved with a rating or the energy but without the tag
-  settles the question without an answer – never as „Nein“. The other questions (a warm room, light, a nap)
-  stand on their own: on Heute inside „Dein Gefühl“ once the check-in is saved (never beside its button), on the
-  watch's home as the one prompt row after the check-in, and in the Bericht. In the evening the Abendroutine asks
-  about the coming night, after the steps, only questions about the day itself (an evening text such as „Hast du
-  heute Alkohol getrunken?“).
+  settles the question without an answer – never as „Nein“. With „Morgen-Check-in“ off there is no check-in to
+  fold it into, so a quick-tag question stands on its own like the others (`QuestionOffer.inCheckIn` is false).
+  The other questions (a warm room, light, a nap) stand on their own: on Heute inside „Dein Gefühl“ once the check-in is saved (never beside its button; with
+  „Morgen-Check-in“ off in the button's place, which comes back once the question and its „Danke“ are gone), on
+  the watch's home as the one prompt row after the check-in (or when it is off), and in the Bericht in the
+  morning and the daytime (never a quick-tag question there). In the evening the Abendroutine asks about the
+  coming night, after the steps, only questions about the day itself (an evening text such as „Hast du heute
+  Alkohol getrunken?“) – and only when the day had no question of its own: one still open, answered that day or
+  settled by that day's check-in or tag keeps the evening's question for its morning. One answered the evening
+  before, or settled by Apple Health or the settings, leaves room.
+- **iPhone and watch only.** The log lives on the iPhone, so an iPad neither pins nor asks (its answers would
+  never reach that log, and the same night would be asked twice). The app's diagnostics log („Protokoll
+  kopieren“) notes only that a question was answered or muted – never which question or which answer.
 - **The card** (iPhone): „Kurze Frage“ (evening: „Noch eine kurze Frage“), the question, „Ja“ and „Nein“, a menu
   „Weitere Antworten“ with „Weiß nicht“ and „Nicht mehr fragen“, and „Warum diese Frage?“ with one line on why
   („Es fehlen noch 3 Tage mit Alkohol, um einen Zusammenhang mit deinem Schlaf prüfen zu können.“; in the evening
@@ -370,19 +382,25 @@ alarm control on Heute**: nothing here changes a setting.
   „Schlafschuld (14 Nächte)“ in `textSecondary` from 15 min (→ the need breakdown); **„Dein Gefühl“** – the
   check-in's values („Schlafqualität 4 von 5 · Energie 3 von 5“), or for this morning's unrated night the
   button „Wie hast du geschlafen?“, and once the night is rated the Buddy's short question about it, if there
-  is one (§3; never beside the check-in button); „Notiert“ with the night's tags; and one calm tip **„Für heute
-  Nacht“** – the coach's top step (`HomeScore.tip`, the same coaching as the evening line), else the advice of a
+  is one (§3; never beside the check-in button – with „Morgen-Check-in“ off, a question of its own takes the
+  button's place until it and its „Danke“ are gone); „Notiert“ with the night's tags; and one calm tip **„Für
+  heute Nacht“** – the coach's top step (`HomeScore.tip`, the same coaching as the evening line), else the advice of a
   part under 70 – always with „Wenn du noch nicht müde bist, darf es auch etwas später werden.“
 - **„Verlauf“** (`TonightTrendCard`, subtitle „Dein Schlafwert über die Zeit“; Core's `ScoreOverview`): the
   segments „Tage“ · „Wochen“ · „Monate“ – the last 7 days by day, the last 30 days by ISO week („KW 51“), the last
   90 days by month –, always named with their window („Schlafwert · 30 Tage · 12 Nächte“). The header shows the
-  window's average („Ø 78“), or the selected bar („KW 51 · 14.–20. Dez.“, „Ø 81 · 6 Nächte“). Bars start at the
-  first period with a scored night; an empty period keeps its place with no bar (never a 0); a dashed line marks
-  the average. Below: the comparison with the window before (Core's trend sentence, from 3 nights on each side),
+  window's average („Ø 78“), or the selected bar („KW 51 · 14.–20. Dez.“, „Ø 81 · 6 Nächte“): a tap selects a
+  bar and it stays selected after the finger lifts (a selection haptic), a second tap on it or another segment
+  clears it, and on „Tage“ „In Nächte ansehen“ then opens that day. Bars start at the first period with a
+  scored night; an empty period keeps its place with no bar (never a 0); a dashed line marks the average. Below:
+  the comparison with the window before (Core's trend sentence, from 3 nights on each side),
   „Geschlafen Ø 7 h 12 min“, „Eingeschlafen Ø 23:15“, „Aufgewacht Ø 06:50“, the link „In Nächte ansehen ›“
   (Tage), „Alle Nächte nach Wochen ›“ or „… nach Monaten ›“, and „Bericht ansehen · 30 Tage ›“ – the Bericht for
-  the same window. Under two nights: „Ab zwei Nächten siehst du hier deinen Verlauf.“ The chosen segment stays on
-  this iPhone.
+  the same window. „Alle Nächte nach …“ is pushed onto Heute's own stack and stays open when the score cards leave
+  at the evening start. Under two scored nights in the window: „Ab zwei Nächten siehst du hier deinen Verlauf.“
+  for a young history; with older scored nights the window by name („In den letzten 7 Tagen hat nur eine Nacht
+  einen Schlafwert.“, „In den letzten 30 Tagen hat keine Nacht einen Schlafwert.“), on Heute and in the Bericht.
+  The chosen segment stays on this iPhone.
 - **Tonight's plan** (`TonightPlanCard`, „Dein Plan für heute Nacht“, „Nacht auf Mittwoch“), read-only: the tiles
   „Abendroutine“ and „Licht aus“; „Wecker um 06:45 · Weckfenster 06:15–06:45 ›“ (or „Aufwachen um 06:45 · Wecker
   aus“), which only opens the Wecker tab (hint „Öffnet den Wecker. Dort änderst du die Weckzeit.“); „Schlafbedarf
@@ -391,7 +409,8 @@ alarm control on Heute**: nothing here changes a setting.
 - **Tonight's habits** (`TonightHabitsCard`): a tap ticks a habit (light haptic, none at night); automatic
   habits Serena ticks itself. An own routine with steps is one progress row („Handy raus aus dem Schlafzimmer ·
   1 von 2 ›“) that opens the Abendroutine, where each step is ticked; it is never ticked as a whole here. A
-  morning routine with steps shows its progress only (its steps are ticked on the watch).
+  morning routine with steps shows its steps right on Heute under its title and „1 von 2“ (no sheet lists
+  morning steps), each ticked on its own for this morning, through the same rule.
 
 ### Nächte (nights)
 
@@ -479,7 +498,8 @@ shows), then the window („15.–21. Dez.“) and, top to bottom:
 7. **„Nächste Schritte“** (at most 3): the coach's action or the influence's advice, with „Zur Abendroutine
    hinzufügen“ when a built-in habit fits and isn't on yet („In deiner Abendroutine“ once it is).
 8. **„Was Serena noch lernen möchte“**: influences that still need nights („Alkohol: noch 3 Tage mit und 2
-   ohne“), then the open short question (§3).
+   ohne“), then – in the morning and the daytime – the morning's short question when it stands on its own (§3;
+   a quick-tag question is the check-in's, and the evening's question stays in the Abendroutine).
 9. The footer „Zusammenhänge, keine Ursachen: Serena vergleicht deine eigenen Nächte miteinander. …“
 
 Under three scored nights in the window: „Noch zu wenige Nächte“ and how many are missing. In the evening and
@@ -524,7 +544,11 @@ lights-out, wake-up), then a checklist in sections (Core's `EveningChecklist`):
   the first one taken back. There is no tick for the routine as a whole while it has steps.
 - The same rule on every surface (Heute, this sheet, the watch): one change, one save
   (`SerenaStore.toggleChecklist`). Ticks belong to the coming night (`DayClock.nightDay`), so a list ticked after
-  midnight stays on the same evening. A light haptic for a tick – none for taking one back, none after lights-out.
+  midnight stays on the same evening. What no tap sees is brought back in line too – steps ticked on two devices
+  at once that only meet after the iCloud sync (by the iPhone), an edit of a routine's steps or timing and an
+  import (by the device that makes it; an imported tick of a whole routine ticks its steps) –, so the routine's
+  own tick, which Thalia, the export and the counts read, agrees with what the list shows. A light haptic for a
+  tick – none for taking one back, none after lights-out.
 - The Buddy's short question about the coming night, after the steps, while there is one (§3).
 - „Zur Ruhe kommen“: a calm guide and a sound with a sleep timer.
 - At the end „Abendroutine erledigt“ (caption „Was noch offen ist, darf heute offen bleiben.“), which ticks the
@@ -549,8 +573,10 @@ ist noch da.“ with „Erneut speichern“. With a change, swiping down doesn't
 **The only place on the iPhone where alarms and wake times change** (on the watch: its alarm screen). Heute's
 plan card, Einstellungen and the watch's home show the next alarm read-only and lead here.
 
-- The next alarm at the top with one tap to skip it („Morgen auslassen“, „Samstag auslassen“); the week's
-  mornings below. A tap on a
+- The next alarm at the top with one tap to skip it („Morgen auslassen“, „Samstag auslassen“). While the
+  skip's toast shows, the button stays on that morning and brings it back („Morgen wieder wecken“, the toast's
+  „Widerrufen“), so a second tap never skips the next morning too; once the toast is gone it skips the next
+  alarm again. The week's mornings below. A tap on a
   morning opens **that morning's alarm** (sheet, `AlarmsMorningEditor`): „Wecker“ on or off, „Weckzeit“, and
   „Wie im Wochenplan“ to drop the one-off change. Nothing applies until **„Fertig“**; **„Abbrechen“** with a
   change asks „Änderungen verwerfen?“ („Verwerfen“ / „Weiter bearbeiten“, „Der Wecker für diesen Morgen bleibt,
@@ -573,9 +599,9 @@ Wochenplan, smartes Wecken und Weckton änderst du im Tab „Wecker“ – so ve
 (there is no schedule or waking section here any more); evening, morning, habits, night sounds, Apple Health,
 voice, Thalia („An Thalia liefern“), Hera („An Hera liefern“, with its status and the footer from
 [HERA.md](HERA.md)), appearance; **Buddy** – „Buddy-Hinweise“, „Kurze Fragen“ (on by default; footer
-„Höchstens eine kurze Frage am Tag, morgens beim Check-in oder abends in der Abendroutine. …“), „Stummgeschaltete
-Fragen wieder erlauben“ while one is muted, and „Wochenbericht am“ (a weekday, Sonntag by default: the day the
-Buddy says „Dein Wochenbericht ist da.“); sync, help (Serena-Tour), about.
+„Höchstens eine kurze Frage am Tag – morgens und tagsüber auf dem iPhone und der Apple Watch, abends in der
+Abendroutine. …“), „Stummgeschaltete Fragen wieder erlauben“ while one is muted, and „Wochenbericht am“ (a
+weekday, Sonntag by default: the day the Buddy says „Dein Wochenbericht ist da.“); sync, help (Serena-Tour), about.
 
 ### Apple Watch, widgets, complications
 
@@ -672,7 +698,8 @@ first under „Am Abend davor“ as the highlighted tag „Heute fragt Serena“
 „Ja“, and a check-in saved with a rating or the energy but without it settles the question, never as „Nein“);
 habits – a routine with steps is a row with its progress („Morgenroutine · 1 von 3“, hint „Öffnet die
 Schritte.“) that opens its steps, each ticked on its own (a quiet click; „Alles erledigt.“ when all are done; a
-morning routine gets the success haptic once, with its last step); the alarm screen – the one place on the
+morning routine gets the success haptic once, with its last step) – the page stays on the night it opened on,
+also across 12:00 or 18:00, and every tick goes to that night; the alarm screen – the one place on the
 watch where the alarm changes: the wake time for that morning in 5-minute steps, applied only with „Um 06:30
 wecken“, „Wie im Wochenplan“, the „Wecker an“ switch, and the footer „Weckzeiten für jeden Tag und das smarte
 Wecken stellst du am iPhone im Tab „Wecker“ ein.“; the wake screen („Stopp“, „Schlummern“) with a slow haptic
@@ -917,6 +944,7 @@ VoiceOver, iPad sidebar):
       no dial or alarm control on Heute; „Warum NN?“ rows add up to the score.
 - [ ] Alarms change only in the Wecker tab; every one-off change shows „Widerrufen“; „Abbrechen“ in a morning's
       alarm changes nothing.
-- [ ] A routine with steps is done exactly when all its steps are; nothing ticks a step or „Abendroutine“ by
-      itself.
-- [ ] At most one short question a day, never at night, never a notification; „Ja“ only from a tap.
+- [ ] A routine with steps is done exactly when all its steps are, also after a sync, an edit or an import;
+      nothing ticks a step or „Abendroutine“ by itself; a morning routine's steps can be ticked on Heute.
+- [ ] At most one short question a day (also counting the Abendroutine's), never at night, never a notification,
+      never on an iPad; „Ja“ only from a tap; no question id or answer in the app's log.

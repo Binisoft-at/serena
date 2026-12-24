@@ -232,6 +232,47 @@ struct ScoreOverviewTests {
         #expect(one.nights == 1)
         #expect(!one.showsChart)
         #expect(one.caption == "Schlafwert · 7 Tage · 1 Nacht")
+        // A young history: the first-use text.
+        #expect(!one.hasOlderNights)
+        #expect(one.emptyStateText == ScoreOverview.emptyText)
+        for kind in ScorePeriodKind.allCases {
+            let overview = ScoreOverview.make([], kind: kind, today: "2026-12-24", clock: clock)
+            #expect(overview.emptyStateText == ScoreOverview.emptyText)
+        }
+    }
+
+    @Test func aQuietWindowWithOlderNightsNamesTheWindow() {
+        let today = "2026-12-24"
+        // One scored night in the last 7 days and many before them (the watch was forgotten for a week).
+        let outcomes = nights(endingOn: today, offsets: [0] + Array(8..<300))
+        let days = ScoreOverview.make(outcomes, kind: .days, today: today, clock: clock)
+        #expect(days.nights == 1)
+        #expect(!days.showsChart)
+        #expect(days.hasOlderNights)
+        #expect(days.emptyStateText == "In den letzten 7 Tagen hat nur eine Nacht einen Schlafwert.")
+        // The weeks still have their chart.
+        let weeks = ScoreOverview.make(outcomes, kind: .weeks, today: today, clock: clock)
+        #expect(weeks.showsChart)
+        #expect(weeks.hasOlderNights)
+
+        // No scored night in the window at all.
+        let none = ScoreOverview.make(nights(endingOn: today, offsets: Array(31..<60)), kind: .weeks, today: today,
+                                      clock: clock)
+        #expect(none.nights == 0)
+        #expect(none.emptyStateText == "In den letzten 30 Tagen hat keine Nacht einen Schlafwert.")
+        let months = ScoreOverview.make(nights(endingOn: today, offsets: [95]), kind: .months, today: today,
+                                        clock: clock)
+        #expect(months.emptyStateText == "In den letzten 90 Tagen hat keine Nacht einen Schlafwert.")
+
+        // Older nights without a score, broken ones and nights after today don't count as a history.
+        let unscored = [outcome(today, score: 80), outcome("2026-12-01", score: nil),
+                        outcome("2026-12-02", score: .nan), outcome("not-a-day", score: 70),
+                        outcome("2026-12-30", score: 75)]
+        let young = ScoreOverview.make(unscored, kind: .days, today: today, clock: clock)
+        #expect(!young.hasOlderNights)
+        #expect(young.emptyStateText == ScoreOverview.emptyText)
+        // An invalid day has no window and no history.
+        #expect(!ScoreOverview.make(outcomes, kind: .days, today: "kaputt", clock: clock).hasOlderNights)
     }
 
     @Test func brokenValuesDontCount() {

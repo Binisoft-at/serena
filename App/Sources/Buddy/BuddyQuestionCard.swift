@@ -3,10 +3,11 @@ import BinisoftKit
 import SerenaCore
 
 /// The Buddy's short question on the iPhone (`BuddyQuestionService`): "Kurze Frage" in the morning and the
-/// daytime (Heute's „Dein Gefühl“ once the check-in is saved, the Bericht), "Noch eine kurze Frage" in the
-/// Abendroutine. The question, „Ja“ and „Nein“, a menu with „Weiß nicht“ and „Nicht mehr fragen“, and „Warum diese
-/// Frage?“. After an answer "Danke, ist notiert." with „Rückgängig“ until the part of the day changes – except for
-/// a „Ja“ given inside the morning check-in (`AnsweredQuestion.isCheckInAnswer`), which the check-in confirms.
+/// daytime (Heute's „Dein Gefühl“ once the check-in is saved; the Bericht with `standaloneOnly`), "Noch eine kurze
+/// Frage" in the Abendroutine. The question, „Ja“ and „Nein“, a menu with „Weiß nicht“ and „Nicht mehr fragen“,
+/// and „Warum diese Frage?“. After an answer "Danke, ist notiert." with „Rückgängig“ until the part of the day
+/// changes – except for a „Ja“ given inside the morning check-in (`AnsweredQuestion.isCheckInAnswer`), which the
+/// check-in confirms.
 ///
 /// A plain card: no Buddy figure, no animation, no points, nothing at night (Core offers no question then). Draws
 /// nothing when there is no question. `.plain` has no background of its own (inside a card or a list row),
@@ -23,6 +24,9 @@ struct BuddyQuestionCard: View {
     /// The time the screen shows (a minute timeline's date); nil: `app.now`.
     var now: Date?
     var style: Style = .plain
+    /// Only a question of its own: never one of the check-in's quick tags (`QuestionOffer.inCheckIn`), which the
+    /// morning check-in asks (the Bericht).
+    var standaloneOnly = false
 
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -41,7 +45,7 @@ struct BuddyQuestionCard: View {
                 if !done.isCheckInAnswer {
                     framed(thanks(done))
                 }
-            } else if let offer = service.offer(moment, phase: phase, now: now) {
+            } else if let offer = service.offer(moment, phase: phase, now: now), !(standaloneOnly && offer.inCheckIn) {
                 framed(question(offer, phase: phase, now: now))
             }
         }

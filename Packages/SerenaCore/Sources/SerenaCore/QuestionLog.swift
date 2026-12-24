@@ -58,10 +58,10 @@ public struct QuestionStats: Equatable, Sendable {
 }
 
 /// The Buddy's question history on this iPhone: which question was pinned for which wake day and how it was
-/// answered. Device-only (UserDefaults `storageKey`, never iCloud, KVS or CSV) – it holds question ids and
-/// answers, no Health value. Lost on reinstall, which only resets the back-off. Decoding is lenient (an
-/// entry this build can't read is skipped; an unknown answer reads as unanswered), and the log keeps
-/// `keepDays` days.
+/// answered, and when a muted question was allowed again. Device-only (UserDefaults `storageKey`, never iCloud,
+/// KVS or CSV) – it holds question ids, answers and times, no Health value. Lost on reinstall, which only resets
+/// the back-off. Decoding is lenient (an entry this build can't read is skipped; an unknown answer reads as
+/// unanswered; a log without the mute fields reads as one without mutes), and the log keeps `keepDays` days.
 ///
 /// One entry per wake day: the question for night W is pinned on W−1 (`BuddyQuestions.pick`) and never
 /// swapped, so answers don't gather on bad nights.
@@ -83,11 +83,14 @@ public struct QuestionLog: Codable, Equatable, Sendable {
         public var moment: QuestionMoment?
         /// Settled without an answer by the morning re-check.
         public var dropped: QuestionDrop?
+        /// When the drop was stored (nil for a drop stored without a time).
+        public var droppedAt: Date?
 
         public var id: String { wakeDay }
 
         public init(questionID: String, wakeDay: String, pinnedOn: String, answer: QuestionAnswer? = nil,
-                    answeredAt: Date? = nil, moment: QuestionMoment? = nil, dropped: QuestionDrop? = nil) {
+                    answeredAt: Date? = nil, moment: QuestionMoment? = nil, dropped: QuestionDrop? = nil,
+                    droppedAt: Date? = nil) {
             self.questionID = questionID
             self.wakeDay = wakeDay
             self.pinnedOn = pinnedOn
@@ -95,6 +98,7 @@ public struct QuestionLog: Codable, Equatable, Sendable {
             self.answeredAt = answeredAt
             self.moment = moment
             self.dropped = dropped
+            self.droppedAt = droppedAt
         }
 
         /// Pinned and still waiting: no answer and not dropped.
@@ -105,7 +109,7 @@ public struct QuestionLog: Codable, Equatable, Sendable {
         public var wasAsked: Bool { answer != nil || dropped == nil || dropped == .tagged || dropped == .checkIn }
 
         private enum CodingKeys: String, CodingKey {
-            case questionID, wakeDay, pinnedOn, answer, answeredAt, moment, dropped
+            case questionID, wakeDay, pinnedOn, answer, answeredAt, moment, dropped, droppedAt
         }
 
         public init(from decoder: Decoder) throws {
@@ -117,28 +121,39 @@ public struct QuestionLog: Codable, Equatable, Sendable {
             answeredAt = (try? c.decodeIfPresent(Date.self, forKey: .answeredAt)) ?? nil
             moment = ((try? c.decodeIfPresent(String.self, forKey: .moment)) ?? nil).flatMap(QuestionMoment.init(rawValue:))
             dropped = ((try? c.decodeIfPresent(String.self, forKey: .dropped)) ?? nil).flatMap(QuestionDrop.init(rawValue:))
+            droppedAt = dropped == nil ? nil : (try? c.decodeIfPresent(Date.self, forKey: .droppedAt)) ?? nil
         }
     }
 
     /// By wake day, oldest first, at most one per wake day.
     public private(set) var entries: [Entry]
+    /// The settings' muted questions the last time this iPhone looked (`followMutes`), sorted.
+    public private(set) var knownMutes: [String] = []
+    /// When this iPhone last saw each question allowed again after a mute (`followMutes`).
+    public private(set) var mutesLifted: [String: Date] = [:]
 
     public init(entries: [Entry] = []) {
         self.entries = Self.normalized(entries)
     }
 
-    private enum CodingKeys: String, CodingKey { case entries }
+    private enum CodingKeys: String, CodingKey { case entries, knownMutes, mutesLifted }
 
-    /// Lenient: entries that don't decode (no id, no valid day) are skipped, the rest stays.
+    /// Lenient: entries that don't decode (no id, no valid day) are skipped, the rest stays; missing or unreadable
+    /// mute fields read as none.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let raw = (try? c.decodeIfPresent([Lenient].self, forKey: .entries)) ?? nil
         entries = Self.normalized((raw ?? []).compactMap(\.entry))
+        knownMutes = Self.muteIDs(((try? c.decodeIfPresent([String].self, forKey: .knownMutes)) ?? nil) ?? [])
+        let lifted = ((try? c.decodeIfPresent([String: Date].self, forKey: .mutesLifted)) ?? nil) ?? [:]
+        mutesLifted = lifted.filter { !$0.key.isEmpty }
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(entries, forKey: .entries)
+        try c.encode(knownMutes, forKey: .knownMutes)
+        try c.encode(mutesLifted, forKey: .mutesLifted)
     }
 
     private struct Lenient: Decodable {
@@ -258,6 +273,7 @@ public struct QuestionLog: Codable, Equatable, Sendable {
         entry.answeredAt = date
         entry.moment = moment
         entry.dropped = nil
+        entry.droppedAt = nil
         replace(entry)
         return true
     }
@@ -274,12 +290,13 @@ public struct QuestionLog: Codable, Equatable, Sendable {
         return true
     }
 
-    /// Settles the open pin of `wakeDay` without an answer (`BuddyQuestions.update`). Returns true when the
-    /// log changed.
+    /// Settles the open pin of `wakeDay` without an answer (`BuddyQuestions.update`), noting when (`date`). Returns
+    /// true when the log changed.
     @discardableResult
-    public mutating func drop(wakeDay: String, because reason: QuestionDrop) -> Bool {
+    public mutating func drop(wakeDay: String, because reason: QuestionDrop, at date: Date? = nil) -> Bool {
         guard var entry = pinned(for: wakeDay), entry.isOpen else { return false }
         entry.dropped = reason
+        entry.droppedAt = date
         replace(entry)
         return true
     }
@@ -296,6 +313,39 @@ public struct QuestionLog: Codable, Equatable, Sendable {
 
     private mutating func replace(_ entry: Entry) {
         entries = Self.normalized(entries.filter { $0.wakeDay != entry.wakeDay } + [entry])
+    }
+
+    // MARK: Mutes
+
+    /// Follows the settings' muted questions (`SerenaSettings.mutedQuestions`) as this iPhone sees them at `date`: a
+    /// question muted at the last look and not any more was allowed again at `date` – a reset in Settings,
+    /// „Rückgängig“ or a change from another device (seen when it arrives, so a little later than it happened).
+    /// Returns true when the log changed.
+    @discardableResult
+    public mutating func followMutes(_ muted: [String], at date: Date) -> Bool {
+        let current = Self.muteIDs(muted)
+        guard current != knownMutes else { return false }
+        for id in Set(knownMutes).subtracting(current) {
+            mutesLifted[id] = max(date, mutesLifted[id] ?? date)
+        }
+        knownMutes = current
+        return true
+    }
+
+    /// A „Nicht mehr fragen“ tapped at `date` on another device (the watch, which writes no settings) still goes
+    /// into the settings: this iPhone hasn't seen the question allowed again since that tap. A mute is a setting,
+    /// not one night's answer, so a newer answer for that night doesn't matter here – but a late or repeated
+    /// event never mutes a question again after the mutes were lifted.
+    public func acceptsMute(_ questionID: String, tappedAt date: Date) -> Bool {
+        let id = questionID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return false }
+        guard let lifted = mutesLifted[id] else { return true }
+        return date > lifted
+    }
+
+    /// Muted ids as the log keeps them: the settings' rule (trimmed, no blanks or repeats), sorted.
+    static func muteIDs(_ ids: [String]) -> [String] {
+        SerenaSettings.questionIDs(ids).sorted()
     }
 
     // MARK: Storage

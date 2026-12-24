@@ -330,12 +330,16 @@ struct RoutineEditorView: View {
         guard !name.isEmpty else { return }
         let cleanSteps = steps.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         if let routine {
+            let timingBefore = routine.timing
             routine.title = name
             routine.symbol = symbol
             routine.timing = timing
             routine.steps = cleanSteps
             routine.isActive = isActive
             app.store.touch(routine)
+            // Tonight's routine tick follows the new steps (done exactly when all are ticked), also on the night of
+            // its old timing. Nothing in the demo or the tour (in-memory stores).
+            app.store.reconcileEdited(routine, timingBefore: timingBefore)
         } else {
             let created = app.store.addRoutine(title: name, symbol: symbol, timing: timing, steps: cleanSteps)
             if !isActive {

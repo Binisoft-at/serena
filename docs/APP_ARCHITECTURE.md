@@ -33,7 +33,7 @@ never in `Shared/`. No Mac app in 1.0.
 | The watch's Apple Health reads (`WatchHealthReader`: sleep of yesterday and today as `HealthDayRecord`) | memory only, on the watch | never |
 | Night recordings (`NightRecording`, clips in Application Support/NightAudio, excluded from backup) | device-only | never |
 | Buddy memory (`BuddyMemory`: closed hints, last gesture, last app opening; the day the report was opened, `serena.buddy.reportSeen`; the day's trend notice as "<day>\|<kind>", no number, `serena.buddy.notice`) | UserDefaults | never |
-| The Buddy's question log (`QuestionLog`: per wake day the pinned question id, the answer or why it was dropped, 180 days; no Health value) | iPhone UserDefaults `serena.buddy.questions` | never |
+| The Buddy's question log (`QuestionLog`: per wake day the pinned question id, the answer or why and when it was dropped, 180 days; the muted ids last seen and when each was allowed again; no Health value). iPhone only: an iPad neither pins nor asks | iPhone UserDefaults `serena.buddy.questions` | never |
 | The question answered on the watch ("<id>\|<wakeDay>") | watch UserDefaults `serena.watch.answered` | never |
 | Heute's „Verlauf“ segment (`ScorePeriodKind` raw value, a UI preference) | iPhone UserDefaults `serena.home.trendRange` | never |
 | Brief for widgets/complications (`SerenaBrief.forWidgets(on:)`: score, word, time asleep, tonight's plan without its need, the open night; on the iPhone also the headline, on the watch the wake-up, basis and `healthIsUsual`) | App Group `group.at.binisoft.shared/Serena/brief.json` (the group is shared with the sibling apps), one file on the iPhone and one on the watch, excluded from backup after every write | never |
@@ -82,6 +82,9 @@ Diary (SwiftData) ─────────────▶ NightLog (aligned b
 
 Diary + habits + programs ──ThaliaDelivery (ThaliaFeed)──▶ Binisoft exchange (no Health values)
 
+iCloud import end, foreground, new day, start of each Thalia pass (iPhone, real store)
+   ──RoutineReconciler (SerenaStore.reconcileRoutines, Core's RoutineChecklist.repair)──▶ routine ticks
+
 Wake-up signs (alarm stop intent, watch events, „Ich bin wach“, check-in, opening, nights closed elsewhere)
    ──WakeService (WakeRules)──▶ WakeState ──.serenaWakeChanged──▶ HeraDelivery (wake.json, iPhone)
                                                              └──▶ NightMessenger (serena.night.<day>, iPhone)
@@ -104,8 +107,9 @@ SerenaBrief.merged(iPhone brief, ownBrief) ──WatchBriefPatch──▶ home (
 import end and Health observer callbacks; it then publishes the brief and posts `.serenaAnalysisChanged`.
 `HeraDelivery` follows that notification (2 s of quiet, on foreground, 5 s after launch) and writes the
 files off the main thread; a wake-up sign or clear (`.serenaWakeChanged`) passes at once. `ThaliaDelivery`
-follows the store and the settings. `NightMessenger` follows the wake state, the analysis and the settings and
-decides whether Serena posts her own message about the night ([NIGHT-MESSAGE.md](NIGHT-MESSAGE.md)).
+follows the store and the settings; each pass first runs the routine reconcile (`beforePass`), so it never reads a
+routine's own tick out of line with its steps. `NightMessenger` follows the wake state, the analysis and the
+settings and decides whether Serena posts her own message about the night ([NIGHT-MESSAGE.md](NIGHT-MESSAGE.md)).
 
 On the watch, `WatchScoreEngine` scores this morning's night itself from the watch's Apple Health and the
 iPhone's `ScoreBasis` ([SCORE.md](SCORE.md#6-the-same-score-on-the-watch-scorebasis-watchscore)), so the score is
@@ -184,8 +188,8 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
 - `AppModel` (`App/Sources/AppModel.swift`): `init(container:mode:launch:isSandbox:isLockedLaunch:)`,
   `container`, `mode`, `toasts`, `launch`, `isSandbox`, `isLockedLaunch`,
   `settings: SettingsStore`, `analysis: AnalysisStore`, `alarms: AlarmService`,
-  `recorder: NightRecorder`, `player: SoundPlayer`, `thalia: ThaliaDelivery`, `hera: HeraDelivery`,
-  `wake: WakeService`, `nightMessenger: NightMessenger`,
+  `recorder: NightRecorder`, `player: SoundPlayer`, `thalia: ThaliaDelivery`,
+  `routineReconciler: RoutineReconciler`, `hera: HeraDelivery`, `wake: WakeService`, `nightMessenger: NightMessenger`,
   `watch: WatchLink`, `tab: AppTab`, `sheet: AppSheet?`, `sleepDay: String?`, `store: SerenaStore`,
   `demoNow: Date?`, `now: Date` (`demoNow ?? Date()`), `goingToBed()`, `wakeUp()`, `startTour()`,
   `pendingImport: URL?`, `startServices()`, `handle(_ event: WatchEvent)`,
@@ -199,10 +203,10 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
   - `openNightDetail(_ wakeDay: String?)` – the night detail from a tapped night message; nil means the latest
     night; waits for the window, does nothing while the tour is open;
   - `openReport(_ range: ScorePeriodKind = .days)` – the „Bericht“ sheet (`BuddyReports.swift`);
-  - `changeAlarmMorning(_ wakeDay: String, _ change: (SerenaSettings) -> SerenaSettings)` – the one way a
-    one-off change of a morning is made (`AlarmsDayViews.swift`): applies it, then shows
+  - `@discardableResult changeAlarmMorning(_ wakeDay: String, _ change: (SerenaSettings) -> SerenaSettings) ->
+    UUID?` – the one way a one-off change of a morning is made (`AlarmsDayViews.swift`): applies it, then shows
     `MorningAlarmDraft.confirmation` as a toast with „Widerrufen“, which puts that morning's override back as it
-    was (`MorningAlarmDraft.restore`).
+    was (`MorningAlarmDraft.restore`); returns the toast's id (nil when the morning stayed as it was).
 
   It also holds the Buddy's services: `buddyQuestions: BuddyQuestionService` and `reports: BuddyReports`. Views
   read it with `@Environment(AppModel.self)`.
@@ -273,7 +277,23 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
     and `@discardableResult toggleChecklist(_ id:wakeDay:routines:at:) -> ChecklistChange` – the one way a habit,
     a routine or a routine step is ticked on any surface (Heute, the Abendroutine, the watch). It applies Core's
     `RoutineChecklist.toggle` (a step flips and its routine follows: ticked with the last step, unticked with the
-    first one taken back) and writes the whole change in one save.
+    first one taken back) and writes the whole change in one save. Not on the watch (`#if !os(watchOS)`) and a
+    no-op on an in-memory store (`isPersistentStore`): `@discardableResult reconcileRoutines(wakeDays:only:fully:at:)
+    -> Bool` – Core's `RoutineChecklist.repair` in one save, only routine ticks written: each routine's current
+    night (`RoutineChecklist.currentDay`) and `fully` as they are, the earlier nights (default: today and
+    Thalia's window, `RoutineChecklist.recentDays`) only where they were ticked step by step against today's steps
+    and the routine's `modifiedAt` is not later than that night's last tick; `reconcileEdited(_:timingBefore:at:)`
+    (after an edit in `RoutineEditorView`: the current night under the new and the old timing); and
+    `writeRepair(_:over:)` (writes a repair without saving; the import uses it inside its own save).
+- `RoutineReconciler` (`App/Sources/AppModel.swift`): the one writer that repairs on its own, iPhone and the real
+  store only (never the watch, an iPad, the demo, the tour, a locked launch or an in-memory store): `start()`
+  (after each CloudKit import end, on `NSCalendarDayChanged` and once at launch, 1 s debounce), `runSoon()`
+  (also when Serena comes to the front) and `run(at:)` (synchronous, `ThaliaDelivery.beforePass`).
+- The import (`App/Sources/Import/ImportApply.swift`, `applyImport`) keeps the rule in its own save: an imported
+  tick of a whole routine with steps also ticks the steps it lacks (`RoutineChecklist.stepsToTick`; the CSV has
+  no step ticks), then the routines the file changed or ticked are repaired (current night, the night under an
+  old timing, the file's nights), all with undo. The export (`ImportExportFile.write`) writes and counts the same
+  records (`RoutineChecklist.exportRecords`: no step ticks, each routine's current night in line).
 - `SleepNoteView(wakeDay:)`: a note and tags for one night. It confirms „Deine Schlafnotiz ist
   gespeichert.“ only after `saveNote` returned true; otherwise it keeps the input and offers „Erneut
   speichern“.
@@ -285,10 +305,16 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
 - `TonightView()` – Heute, in this order: `TonightNowCard` (the score hero in the morning and the daytime,
   `HomeScoreStyle`), the Apple Health hint, `TonightScoreWhyCard` („Warum 82?“, `SleepScore.parts`),
   `TonightNightTopicsCard` („Deine Nacht“, `NightTopics`, with the tip `HomeScore.tip` and the Buddy's question
-  for today's night), `TonightLastNightCard` (only while this morning's night is incomplete), `TonightTrendCard`
-  („Verlauf“, `ScoreOverview`; scroll anchor `tonight-trend`; its segment in `serena.home.trendRange`, in memory
-  in demo and sandbox launches), `TonightPlanCard` (read-only; the alarm row calls `showAlarms()`),
-  `TonightHabitsCard`, `TonightProgramCard`. No score card from the evening start, at night or in an open night.
+  for today's night; `questionReplacesCheckIn` when „Morgen-Check-in“ is off and the question is not a quick tag:
+  it then takes the check-in button's place), `TonightLastNightCard` (only while this morning's night is
+  incomplete), `TonightTrendCard` („Verlauf“, `ScoreOverview`; scroll anchor `tonight-trend`; its segment in
+  `serena.home.trendRange`, in memory in demo and sandbox launches; a tap selects a bar through `chartGesture` and
+  `ChartProxy.selectXValue(at:)` and the selection stays until a second tap or another segment; the empty state is
+  `ScoreOverview.emptyStateText`), `TonightPlanCard` (read-only; the alarm row calls `showAlarms()`),
+  `TonightHabitsCard` (a morning routine with steps as `RoutineStepsBlock(routine:wakeDay:)`, `.id(wakeDay)`;
+  an evening one as a row that opens the Abendroutine), `TonightProgramCard`. No score card from the evening
+  start, at night or in an open night. „Alle Nächte nach Wochen/Monaten“ is a value link (`TrendGrouping`) whose
+  `navigationDestination` sits on `TonightView` itself, so the pushed `HistoryView` stays when the cards leave.
 - The Heute card builds a Core `BuddyContext` (plan times, the open night, the last wake-up,
   `lastRefresh`, the days since the last opening, the coach's `eveningText`, whether the wind-down habit
   is ticked, `reportLine` = `reports.buddyLine(phase:now:)`) and shows `BuddyMessage.message(for:presence:)`.
@@ -303,16 +329,22 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
   `isReportDay(now:)`, `weekGlance(now:) -> BuddyBrief.Week?` (for the watch). `ReportView(range:)` – the
   „Bericht“ sheet (`App/Sources/Report`); opening it calls `markSeen`.
 - `BuddyQuestionService` (`App/Sources/Buddy/BuddyQuestionService.swift`), the one owner of `QuestionLog` on
-  the iPhone (`QuestionLogStore`, `serena.buddy.questions`): `start()`, `refresh(now:phase:)` (pins tomorrow's
-  question from 12:00 and drops today's by Core's rules – after recomputes, settings changes and phase changes),
+  the iPhone (`QuestionLogStore`, `serena.buddy.questions`); on an iPad every entry point does nothing or returns
+  nil: `start()`, `refresh(now:phase:)` (notes the settings' mutes, `QuestionLog.followMutes`; pins tomorrow's
+  question from 12:00 and drops today's by Core's rules, and earlier days' open pins the data settle by now – after
+  recomputes, settings changes and phase changes),
   `offer(_ moment:phase:now:) -> QuestionOffer?`, `answered(_ moment:phase:now:)` (this run's „Danke“),
   `checkInOffer(wakeDay:phase:now:)` (the check-in's highlighted tag), `answer(_:to:phase:now:) -> Bool`
   („Ja“ → `store.addTag`, „Nicht mehr fragen“ → `mutedQuestions`, then the log), `undo(_ moment:) -> Bool`,
-  `receive(_ event: WatchEvent)` (a watch answer: logged, a mute applied, the newest act wins; it never writes
-  the tag again – the watch did), `briefQuestion(now:)` and `nextBriefChange(after:)` (for the watch), and
+  `receive(_ event: WatchEvent)` (a watch answer: logged, the newest act on the night wins; a mute goes into the
+  settings on its own unless the question was allowed again since the tap, `QuestionLog.acceptsMute`; it never
+  writes the tag again – the watch did), `briefQuestion(now:)` and `nextBriefChange(after:)` (for the watch), and
   `onLogChange` (→ `publishBrief`). Demo, tour and a locked launch use a practice log in memory and send nothing.
-- `BuddyQuestionCard(moment:now:style:)` and `BuddyQuestionSection(moment:now:)` – the question as a card (Heute,
-  Bericht) or a list section (the Abendroutine); `CheckInView` shows the check-in question as its own row
+  Its AppLog lines (and the watch's) name neither the question nor the answer.
+- `BuddyQuestionCard(moment:now:style:standaloneOnly:)` and `BuddyQuestionSection(moment:now:)` – the question as a
+  card (Heute; the Bericht in the morning and the daytime with `standaloneOnly`, never a quick-tag question) or a
+  list section (the Abendroutine; Core offers the evening's question only when the day had none of its own,
+  `BuddyQuestions.dayHadQuestion`); `CheckInView` shows the check-in question as its own row
   (`CheckInQuestionRow`, „Heute fragt Serena“) and answers „Ja“ after the save when its tag was chosen. A
   check-in saved with a rating or the energy without it settles the question by Core's drop rule; it is never
   logged as „Nein“.
@@ -367,7 +399,9 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
   `hasChanges`, `apply`, `restore`, `confirmation`, `useRegular`) and writes only on „Fertig“, through
   `changeAlarmMorning`; „Abbrechen“ with a change asks first, and `interactiveDismissDisabled` holds it while
   there is one. The skip button and the row swipes use `changeAlarmMorning` too, so every one-off change has the
-  undo toast. `AlarmsWeekdayView` holds „Für alle … übernehmen“. Heute (`TonightPlanCard`), the bottom
+  undo toast. While the skip's toast is current (`ToastCenter.current?.id`), the skip button stays on that
+  morning as „… wieder wecken“ and runs the toast's undo (`performUndo`), so a double tap never skips two
+  mornings. `AlarmsWeekdayView` holds „Für alle … übernehmen“. Heute (`TonightPlanCard`), the bottom
   accessory and Einstellungen only call `showAlarms()`.
 
 ### Sound (App/Sources/Services, App/Sources/Sound)
@@ -385,7 +419,8 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
   (Keychain, shared access group `$(AppIdentifierPrefix)at.binisoft.shared`).
 - `@MainActor @Observable final class ThaliaDelivery`: `init(container: ModelContainer, settings:
   SettingsStore, isEnabled: Bool)`, `start()`, `isOn: Bool`, `canWrite: Bool`, `lastWritten: Date?`,
-  `hasNoFolder: Bool`, `statusText: String` (see [THALIA.md](THALIA.md)). It passes the diary, habits,
+  `hasNoFolder: Bool`, `statusText: String` (see [THALIA.md](THALIA.md)), `beforePass: (() -> Void)?` (the routine
+  reconcile, run on the main actor before a delivering pass reads the store). It passes the diary, habits,
   routines and programs (`ThaliaFeed.ProgramInput`) into the feed, with all extras on.
 - `@MainActor @Observable final class HeraDelivery`: `init(analysis: AnalysisStore, settings:
   SettingsStore, container: ModelContainer, wake: WakeService? = nil, isEnabled: Bool)`, `start()`, `isOn: Bool`,
@@ -398,14 +433,14 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
   (`write(_:wake:)`; the iPad always removes it). `start()` refuses before the first unlock and may be called
   again later.
 - `SettingsHeraSection` (`App/Sources/Settings/SettingsHera.swift`): the switch „An Hera liefern“ and its
-  status, next to the Thalia section in `SettingsView`.
+  status, next to the Thalia section in `SettingsView`. On the iPhone its footer also names the wake-up and
+  the next alarm (wake.json).
 - `SettingsBuddySection` (`App/Sources/Settings/SettingsBuddy.swift`): the „Buddy-Hinweise“ picker (Ausführlich /
   Kompakt / Leise, `SerenaSettings.buddyPresence`), „Kurze Fragen“ (`buddyQuestions`), „Stummgeschaltete Fragen
   wieder erlauben“ (clears `mutedQuestions`) and „Wochenbericht am“ (`reportWeekday`, ISO 1–7, 7 = Sonntag).
 - `SettingsAlarmsLinkSection` (private in `SettingsView.swift`, „Wecker und Zeitplan“): „Nächster Wecker“
   read-only and „Im Tab „Wecker“ ändern“ → `showAlarms()`. Settings has no schedule, waking or alarm-sound
-  section of its own any more. On the iPhone its footer also names the wake-up and
-  the next alarm (wake.json).
+  section of its own any more.
 - The „Morgen“ section of `SettingsView`: „Morgen-Check-in“ and, on the iPhone only, „Mitteilung zur Nacht“
   (`SerenaSettings.nightMessage`) with `nightMessenger.statusText` below it while it is on. Turning it on calls
   `nightMessenger.requestFullPermission()`.
@@ -575,10 +610,11 @@ The watch shows last night's Schlafwert without the iPhone. The number:
   report day, morning and daytime only). A question shows only for today's night (`checkInDay`) in the morning
   and the daytime, with „Kurze Fragen“ on and the question not muted, not answered here and its tag not on the
   night. Nothing is shown, written or sent in demo launches and previews; nothing posts a notification.
-- **Routine steps on the watch** (`WatchModel+Routines.swift`): `routineDay(_:)`, `toggle(step:of:) ->
-  ChecklistChange` and `toggleChecked(_ habit:)`, both through `store.toggleChecklist` (the iPhone's rule; the
-  watch writes only the synced store). `WatchHabitsView` links a routine with steps to `WatchRoutineStepsView`
-  (a plain `NavigationLink`, not a route).
+- **Routine steps on the watch** (`WatchModel+Routines.swift`): `routineDay(_:)`, `toggle(step:of:wakeDay:) ->
+  ChecklistChange` (to the night the page shows) and `toggleChecked(_ habit:)`, both through
+  `store.toggleChecklist` (the iPhone's rule; the watch writes only the synced store and never reconciles).
+  `WatchHabitsView` links a routine with steps to `WatchRoutineStepsView` (a plain `NavigationLink`, not a route),
+  which keeps the night it opened on in `@State`, so its query and its ticks stay on that night.
 - `WatchRoute`: `.checkIn(day)`, `.habits`, `.alarm`, `.night(day)` (`WatchNightView`), `.week`
   (`WatchReportView`), `.otherAnswer` (`WatchQuestionAnswersView`). `WatchHomeView`'s `navigationDestination` and
   `WatchModel.holdsInput(_:)` switch over every case, so a new route must be added to both (`.week` and
@@ -637,7 +673,8 @@ the Health card, the Buddy's question and the week never show.
   question), never from an Apple Health value. A question's answer never changes the Schlafwert, and a question
   is never a notification or a wake-up sign. The question log (`serena.buddy.questions`), `serena.watch.answered`,
   the report and notice days are device-only UserDefaults; the Buddy's settings (`buddyQuestions`,
-  `mutedQuestions`, `reportWeekday`) are synced settings without any Health value.
+  `mutedQuestions`, `reportWeekday`) are synced settings without any Health value. The app's log never names a
+  question or an answer (a self-report).
 - Apple Health values never go to iCloud, the Thalia exchange or the diary. The wake-up state, the stop intent's
   inbox, the night message's record, `wake.json` and the key-value store never hold an Apple Health value. Known
   exceptions, all on the person's own devices (between the iPhone and the watch only over WatchConnectivity):

@@ -4,10 +4,11 @@ import BinisoftKit
 import SerenaCore
 
 /// Heute's „Verlauf“: the Schlafwert over the last 7 days (by day), 30 days (by ISO week) or 90 days (by month),
-/// from Core's `ScoreOverview` – the same windows, bars and sentence as the Buddy report. A bar shows its period
-/// above the chart when selected; the link opens the nights (Tage: the Nächte tab, Wochen and Monate: all nights
-/// grouped that way), and „Bericht ansehen“ the Bericht for the same window. Morning and daytime only
-/// (`HomeScoreStyle.full`).
+/// from Core's `ScoreOverview` – the same windows, bars and sentence as the Buddy report. A tap on a bar selects it
+/// (its period shows above the chart) until a second tap or another segment; the link opens the nights (Tage: the
+/// Nächte tab, at the selected day; Wochen and Monate: all nights grouped that way, pushed by value onto Heute's
+/// stack – `TonightView` holds the destination, so the list stays open when this card leaves at the evening
+/// start), and „Bericht ansehen“ the Bericht for the same window. Morning and daytime only (`HomeScoreStyle.full`).
 struct TonightTrendCard: View {
     /// The chosen segment (a UI preference on this iPhone, not synced, no Health value).
     static let storageKey = "serena.home.trendRange"
@@ -52,7 +53,8 @@ struct TonightTrendCard: View {
                 TonightTrendContent(overview: overview, clock: clock)
                     .id(kind)
             } else {
-                Text(ScoreOverview.emptyText)
+                // The first-use text, or the window by name when older nights exist.
+                Text(overview.emptyStateText)
                     .font(.subheadline)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -69,11 +71,12 @@ struct TonightTrendCard: View {
 }
 
 /// The chart with its header, the comparison sentence, the averages and the link. Holds the bar selection, so
-/// moving over the bars doesn't rebuild the overview.
+/// tapping the bars doesn't rebuild the overview.
 private struct TonightTrendContent: View {
     let overview: ScoreOverview
     let clock: DayClock
-    /// The selected bar's id.
+    /// The selected bar's id: set by a tap and kept after the finger lifts, so the link can open that day; a
+    /// second tap on the same bar clears it, and a new segment starts without one (`.id(kind)`).
     @State private var selection: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -93,7 +96,8 @@ private struct TonightTrendContent: View {
             figures
             TonightTrendLink(kind: overview.kind, day: selected?.kind == .days ? selected?.start : nil)
         }
-        .sensoryFeedback(.selection, trigger: selection)
+        // Only when a bar gets selected, not when the selection clears.
+        .sensoryFeedback(.selection, trigger: selection) { _, new in new != nil }
     }
 
     /// The window's average („Ø 78“, „Schlafwert · 30 Tage · 12 Nächte“), or the selected bar
@@ -154,7 +158,19 @@ private struct TonightTrendContent: View {
                 }
             }
         }
+        // A tap selects and the selection stays (the default gesture drops it again when the finger lifts); a
+        // second tap on the selected bar clears it.
         .chartXSelection(value: $selection)
+        .chartGesture { proxy in
+            SpatialTapGesture()
+                .onEnded { tap in
+                    let before = selection
+                    proxy.selectXValue(at: tap.location.x)
+                    if before != nil, selection == before {
+                        selection = nil
+                    }
+                }
+        }
     }
 
     private func color(_ bar: ScorePeriodBar, selected: ScorePeriodBar?) -> Color {
@@ -212,7 +228,7 @@ private struct TonightReportLink: View {
 }
 
 /// „In Nächte ansehen ›“ (the Nächte tab, at the selected day), „Alle Nächte nach Wochen ›“ or „… nach
-/// Monaten ›“ (the full history on Heute's own stack).
+/// Monaten ›“ (the full history on Heute's own stack: a value link, its destination is `TonightView`'s).
 private struct TonightTrendLink: View {
     let kind: ScorePeriodKind
     /// The selected day (Tage only).
@@ -221,9 +237,7 @@ private struct TonightTrendLink: View {
 
     var body: some View {
         if let grouping = kind.historyGrouping {
-            NavigationLink {
-                HistoryView(grouping: grouping)
-            } label: {
+            NavigationLink(value: grouping) {
                 TonightLinkLabel(symbol: "list.bullet.rectangle", title: kind.linkTitle)
             }
             .buttonStyle(.plain)

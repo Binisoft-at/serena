@@ -295,9 +295,159 @@ struct BuddyQuestionsTests {
         worry.pin("worry", for: "2026-12-23", on: "2026-12-22")
         #expect(BuddyQuestions.offer(.evening, log: worry, context: context, phase: .evening,
                                      now: bqAt("2026-12-22T21:00:00+01:00"), clock: bqClock) == nil)
+        // With "Morgen-Check-in" off, a quick tag is asked as a question of its own.
+        var noCheckIn = SerenaSettings()
+        noCheckIn.morningCheckIn = false
+        let standalone = try #require(BuddyQuestions.offer(.morning, log: log, context: QuestionContext(settings: noCheckIn),
+                                                           phase: .morning, now: bqAt("2026-12-23T07:30:00+01:00"),
+                                                           clock: bqClock))
+        #expect(standalone.questionID == "alcohol")
+        #expect(!standalone.inCheckIn)
         let room = QuestionLog(entries: [.init(questionID: "warm_room", wakeDay: "2026-12-23", pinnedOn: "2026-12-22")])
         #expect(BuddyQuestions.offer(.morning, log: room, context: context, phase: .morning,
                                      now: bqAt("2026-12-23T07:30:00+01:00"), clock: bqClock)?.inCheckIn == false)
+    }
+
+    /// At most one question a calendar day: Monday's own morning question holds Monday evening's back, so the
+    /// evening question of Tuesday's night waits for Tuesday morning.
+    @Test func oneQuestionPerCalendarDay() throws {
+        let plain = QuestionContext(settings: SerenaSettings())
+        let mondayMorning = bqAt("2026-12-21T08:00:00+01:00")
+        let mondayEvening = bqAt("2026-12-21T21:00:00+01:00")
+        var log = QuestionLog()
+        log.pin("caffeine_late", for: "2026-12-21", on: "2026-12-20")
+        log.pin("alcohol", for: "2026-12-22", on: "2026-12-21")
+        func evening(_ log: QuestionLog, context: QuestionContext = plain, at now: Date = mondayEvening) -> QuestionOffer? {
+            BuddyQuestions.offer(.evening, log: log, context: context, phase: .evening, now: now, clock: bqClock)
+        }
+        #expect(BuddyQuestions.offer(.morning, log: log, context: plain, phase: .morning, now: mondayMorning,
+                                     clock: bqClock)?.questionID == "caffeine_late")
+        // Still open in the evening: it was the day's question, so none in the evening.
+        #expect(evening(log) == nil)
+        #expect(BuddyQuestions.dayHadQuestion("2026-12-21", log: log, context: plain, clock: bqClock))
+
+        // Answered on Monday morning (here or on the watch): no Monday evening question, also after midnight.
+        var answered = log
+        answered.record(.no, questionID: "caffeine_late", wakeDay: "2026-12-21", at: mondayMorning.addingTimeInterval(300),
+                        moment: .morning)
+        #expect(evening(answered) == nil)
+        #expect(evening(answered, at: bqAt("2026-12-22T00:30:00+01:00")) == nil)
+        var watch = log
+        watch.record(.yes, questionID: "caffeine_late", wakeDay: "2026-12-21", at: mondayMorning)
+        #expect(evening(watch) == nil)
+        var muted = log
+        muted.record(.mute, questionID: "caffeine_late", wakeDay: "2026-12-21", at: mondayMorning, moment: .morning)
+        #expect(evening(muted) == nil)
+        // … and Tuesday morning asks Tuesday's question as usual.
+        #expect(BuddyQuestions.offer(.morning, log: answered, context: plain, phase: .morning,
+                                     now: bqAt("2026-12-22T07:30:00+01:00"), clock: bqClock)?.questionID == "alcohol")
+
+        // No morning question on Monday: the evening one comes.
+        var tuesdayOnly = QuestionLog()
+        tuesdayOnly.pin("alcohol", for: "2026-12-22", on: "2026-12-21")
+        let offer = try #require(evening(tuesdayOnly))
+        #expect(offer.text == "Hast du heute Alkohol getrunken?")
+        #expect(offer.wakeDay == "2026-12-22")
+        #expect(!BuddyQuestions.dayHadQuestion("2026-12-21", log: tuesdayOnly, context: plain, clock: bqClock))
+        // The same after midnight, while it is still the evening: the day is still Monday.
+        #expect(evening(tuesdayOnly, at: bqAt("2026-12-22T00:30:00+01:00"))?.wakeDay == "2026-12-22")
+
+        // Monday's question answered the evening before (Sunday's Abendroutine, even past midnight) leaves room.
+        for at in [bqAt("2026-12-20T21:30:00+01:00"), bqAt("2026-12-21T00:20:00+01:00")] {
+            var sunday = log
+            sunday.record(.no, questionID: "caffeine_late", wakeDay: "2026-12-21", at: at, moment: .evening)
+            #expect(evening(sunday)?.questionID == "alcohol")
+        }
+
+        // Health measured Monday's question, or it was switched off: room for the evening.
+        var measured = log
+        measured.drop(wakeDay: "2026-12-21", because: .measured, at: mondayMorning)
+        #expect(evening(measured)?.questionID == "alcohol")
+        let caffeine = QuestionContext(settings: SerenaSettings(),
+                                       healthFactors: ["2026-12-20": DayFactors(day: "2026-12-20", caffeineMg: 80)])
+        #expect(evening(log, context: caffeine)?.questionID == "alcohol")
+        var off = log
+        off.drop(wakeDay: "2026-12-21", because: .off, at: mondayMorning)
+        #expect(evening(off)?.questionID == "alcohol")
+
+        // Settled by Monday's check-in (stored, or found by the re-check only now): it was in front of the person.
+        var checkedIn = log
+        checkedIn.drop(wakeDay: "2026-12-21", because: .checkIn, at: mondayMorning)
+        #expect(evening(checkedIn) == nil)
+        let rated = QuestionContext(settings: SerenaSettings(),
+                                    diary: ["2026-12-21": NightLog(wakeDay: "2026-12-21", quality: 4)])
+        #expect(evening(log, context: rated) == nil)
+        // A tag set on Sunday evening (a Schlafnotiz) settled it before Monday: room for the evening.
+        var tagged = log
+        tagged.drop(wakeDay: "2026-12-21", because: .tagged, at: bqAt("2026-12-20T22:00:00+01:00"))
+        #expect(evening(tagged)?.questionID == "alcohol")
+        var taggedToday = log
+        taggedToday.drop(wakeDay: "2026-12-21", because: .tagged, at: mondayMorning)
+        #expect(evening(taggedToday) == nil)
+        // A drop stored without a time counts as that day's (the cautious side).
+        var untimed = log
+        untimed.drop(wakeDay: "2026-12-21", because: .checkIn)
+        #expect(evening(untimed) == nil)
+    }
+
+    /// Open pins of earlier days that a late check-in, tag or Health settles are dropped, so they never count as
+    /// ignored; a setting changed since never rewrites them, and a pin nothing settled stays open.
+    @Test func updateSettlesPastPins() {
+        var log = QuestionLog()
+        for day in ["2026-12-20", "2026-12-21", "2026-12-22"] {
+            log.pin("alcohol", for: day, on: bqClock.day(day, adding: -1))
+        }
+        log.pin("noise", for: "2026-12-19", on: "2026-12-18")
+        log.pin("warm_room", for: "2026-12-18", on: "2026-12-17")
+        log.pin("stress", for: "2026-12-17", on: "2026-12-16")
+        // Rated on the watch without the tag; the diary reached this iPhone only later.
+        var diary: [String: NightLog] = [:]
+        for day in ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-18"] {
+            diary[day] = NightLog(wakeDay: day, quality: 4, energy: 3)
+        }
+        diary["2026-12-19"] = NightLog(wakeDay: "2026-12-19", tags: ["noise"])
+        // Muted since: the past days still settle by their data, never as "off".
+        var settings = SerenaSettings()
+        settings.muteQuestion("alcohol")
+        let context = QuestionContext(settings: settings, diary: diary)
+        #expect(log.globalResumesOn(today: "2026-12-23") == "2026-12-29")
+        let now = bqAt("2026-12-23T09:00:00+01:00")
+        do {
+            let changed = BuddyQuestions.update(&log, context: context, phase: .morning, now: now, clock: bqClock)
+            #expect(changed)
+        }
+        for day in ["2026-12-20", "2026-12-21", "2026-12-22"] {
+            #expect(log.pinned(for: day)?.dropped == .checkIn, "\(day)")
+            #expect(log.pinned(for: day)?.droppedAt == now, "\(day)")
+        }
+        #expect(log.pinned(for: "2026-12-19")?.dropped == .tagged)
+        // A question outside the check-in stays open after a check-in; nothing settles stress on the 17th.
+        #expect(log.pinned(for: "2026-12-18")?.isOpen == true)
+        #expect(log.pinned(for: "2026-12-17")?.isOpen == true)
+        #expect(log.globalResumesOn(today: "2026-12-23") == nil)
+        #expect(log.allowsQuestions(on: "2026-12-24", today: "2026-12-23"))
+        do {
+            let changed = BuddyQuestions.update(&log, context: context, phase: .morning, now: now, clock: bqClock)
+            #expect(!changed)
+        }
+
+        // Health measured an earlier day later: dropped as measured.
+        var late = QuestionLog()
+        late.pin("caffeine_late", for: "2026-12-21", on: "2026-12-20")
+        let health = QuestionContext(settings: SerenaSettings(),
+                                     healthFactors: ["2026-12-20": DayFactors(day: "2026-12-20", caffeineMg: 120)])
+        BuddyQuestions.update(&late, context: health, phase: .morning, now: now, clock: bqClock)
+        #expect(late.pinned(for: "2026-12-21")?.dropped == .measured)
+        // Questions switched off: today's open pin goes as "off", an earlier one stays as it was.
+        var switched = QuestionLog()
+        switched.pin("noise", for: "2026-12-22", on: "2026-12-21")
+        switched.pin("light", for: "2026-12-23", on: "2026-12-22")
+        var allOff = SerenaSettings()
+        allOff.buddyQuestions = false
+        BuddyQuestions.update(&switched, context: QuestionContext(settings: allOff), phase: .morning, now: now,
+                              clock: bqClock)
+        #expect(switched.pinned(for: "2026-12-22")?.isOpen == true)
+        #expect(switched.pinned(for: "2026-12-23")?.dropped == .off)
     }
 
     @Test func whyLines() {
@@ -344,6 +494,10 @@ struct BuddyQuestionsTests {
             #expect(BuddyCopy.isCalmForEvening(text), "\(text)")
         }
         #expect(QuestionCopy.settingFooter.contains("Der Schlafwert selbst ändert sich dadurch nie."))
+        // Questions of their own show outside the check-in (Heute, the Bericht, the watch): the footer doesn't claim
+        // the check-in alone.
+        #expect(!QuestionCopy.settingFooter.contains("beim Check-in"))
+        #expect(QuestionCopy.settingFooter.hasPrefix("Höchstens eine kurze Frage am Tag"))
         for factor in SleepScore.Factor.allCases {
             if let line = QuestionCopy.whyLever(factor) { #expect(line.hasSuffix("Punkte gekostet.")) }
         }

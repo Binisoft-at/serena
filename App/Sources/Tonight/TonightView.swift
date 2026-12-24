@@ -8,8 +8,10 @@ import SerenaCore
 /// part of the day; `TonightNow` turns it into the card's mode and the score style (`HomeScoreStyle`).
 /// - Morning and daytime: the Heute card is the score hero (Schlafwert, headline, one line, with the Buddy's
 ///   row), then „Warum 82?“ (the parts of the score), „Deine Nacht“ (times, wake-ups, stages, sleep debt, how
-///   you felt – with the Buddy's short question once the check-in is saved –, one calm tip) and „Verlauf“
-///   (7 days, 30 days by week, 90 days by month).
+///   you felt – with the Buddy's short question once the check-in is saved, or in the check-in button's place
+///   while „Morgen-Check-in“ is off –, one calm tip) and „Verlauf“ (7 days, 30 days by week, 90 days by month;
+///   its „Alle Nächte nach …“ is pushed by value, with the destination here, so the list stays open when the
+///   score cards leave at the evening start or when a night begins).
 /// - While this morning's night is incomplete: the card says so; the newest scored night of the last week as a
 ///   compact card, and „Verlauf“.
 /// - Evening and night (and while a night is open): no score, no rating word, no points (decided 22 Dec 2026).
@@ -36,6 +38,11 @@ struct TonightView: View {
             await app.analysis.refresh()
         }
         .navigationTitle("Heute")
+        // „Alle Nächte nach Wochen/Monaten“ (`TonightTrendCard`): on the view that is always on Heute's stack, not
+        // inside the score cards, so a pushed list never pops by itself when they leave.
+        .navigationDestination(for: TrendGrouping.self) { grouping in
+            HistoryView(grouping: grouping)
+        }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
@@ -96,8 +103,10 @@ struct TonightView: View {
     private func scoreCards(_ state: TonightNow, now: Date) -> some View {
         if let day = state.heroDay {
             TonightScoreWhyCard(day: day)
+            let slot = question(state, day: day, now: now)
             TonightNightTopicsCard(day: day, today: state.context.today, style: state.style,
-                                   tip: tip(state, day: day), question: question(state, day: day, now: now))
+                                   tip: tip(state, day: day), question: slot?.view,
+                                   questionReplacesCheckIn: slot?.replacesCheckIn ?? false)
         } else if case .incomplete = state.mode, let day = state.scoreDay, day != state.context.today {
             TonightLastNightCard(now: now, wakeDay: day)
         }
@@ -105,18 +114,21 @@ struct TonightView: View {
             .id(TonightTrendCard.anchor)
     }
 
-    /// The Buddy's morning question inside „Dein Gefühl“ (the card shows it only once the check-in is saved, so
-    /// Heute never asks twice at once): only when the card is about today's night – the question asks about that
-    /// one – and while there is a question or its "Danke, ist notiert.". nil otherwise, so „Dein Gefühl“ never
-    /// stands empty.
-    private func question(_ state: TonightNow, day: String, now: Date) -> AnyView? {
+    /// The Buddy's morning question inside „Dein Gefühl“ (Heute never asks twice at once): only when the card is
+    /// about today's night – the question asks about that one – and while there is a question or its "Danke, ist
+    /// notiert.". nil otherwise, so „Dein Gefühl“ never stands empty. The card shows it once the check-in is saved;
+    /// with „Morgen-Check-in“ off, a question of its own (not one of the check-in's quick tags, which the check-in
+    /// asks) takes the check-in button's place instead (`replacesCheckIn`), as on the watch's home – otherwise an
+    /// unrated night would hide it for good.
+    private func question(_ state: TonightNow, day: String, now: Date) -> (view: AnyView, replacesCheckIn: Bool)? {
         guard day == state.context.today else { return nil }
         // The card's own rule for the part of the day, so it never gets a slot it leaves empty.
         let phase = app.sleepPhase(at: now)
         let service = app.buddyQuestions
-        guard service.answered(.morning, phase: phase, now: now) != nil
-                || service.offer(.morning, phase: phase, now: now) != nil else { return nil }
-        return AnyView(BuddyQuestionCard(moment: .morning, now: now))
+        guard let offer = service.answered(.morning, phase: phase, now: now)?.offer
+                ?? service.offer(.morning, phase: phase, now: now) else { return nil }
+        let replacesCheckIn = !app.settings.value.morningCheckIn && !offer.inCheckIn
+        return (AnyView(BuddyQuestionCard(moment: .morning, now: now)), replacesCheckIn)
     }
 
     /// „Für heute Nacht“: the same coaching as the Heute card's evening line (`TonightNow.coaching`).

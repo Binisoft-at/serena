@@ -142,7 +142,8 @@ private struct TonightScorePartLine: View {
 
 /// „Deine Nacht“: the night's topics as tiles (times, sleep, wake-ups, falling asleep, stages), the stages as a
 /// small chart, the sleep debt (neutral), „Dein Gefühl“ (the check-in values, or the button to rate the night;
-/// once it is rated, the Buddy's short question), what you noted and one calm tip for tonight.
+/// once it is rated – or in the button's place while „Morgen-Check-in“ is off –, the Buddy's short question), what
+/// you noted and one calm tip for tonight.
 struct TonightNightTopicsCard: View {
     let day: String
     /// Today's wake day (the check-in is offered for today's night only).
@@ -156,6 +157,10 @@ struct TonightNightTopicsCard: View {
     /// check-in's quick tags (`NightTag.quickCheckInIDs`) is asked inside the check-in itself, and a rated night
     /// has settled it (Core's drop rule), so it never comes back here as a question.
     var question: AnyView?
+    /// „Morgen-Check-in“ is off and `question` stands on its own: it takes the check-in button's place (as on the
+    /// watch's home), so a night nobody rates doesn't hide it for good. The button comes back once the question
+    /// and its "Danke" are gone.
+    var questionReplacesCheckIn = false
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -230,10 +235,12 @@ struct TonightNightTopicsCard: View {
         .accessibilityHint("Öffnet die Details der Nacht.")
     }
 
-    /// „Dein Gefühl“: the check-in values, or „Wie hast du geschlafen?“ (today's night without a rating).
+    /// „Dein Gefühl“: the check-in values, or „Wie hast du geschlafen?“ (today's night without a rating) – or,
+    /// with „Morgen-Check-in“ off, the Buddy's question of its own in the button's place.
     @ViewBuilder
     private func feeling(_ topic: NightTopic?, log: NightLog?) -> some View {
-        let offersCheckIn = NightTopics.offersCheckIn(log: log, wakeDay: day, today: today, style: style)
+        let checkInDue = NightTopics.offersCheckIn(log: log, wakeDay: day, today: today, style: style)
+        let offersCheckIn = checkInDue && !(questionReplacesCheckIn && question != nil)
         let shownQuestion = offersCheckIn ? nil : question
         if topic != nil || offersCheckIn || shownQuestion != nil {
             VStack(alignment: .leading, spacing: Spacing.tight) {
@@ -256,7 +263,8 @@ struct TonightNightTopicsCard: View {
                     .serenaSecondaryAction()
                     .accessibilityHint("Öffnet den Morgen-Check-in.")
                 }
-                // The Buddy's question (or its "Danke"), once the night is rated: never beside the check-in button.
+                // The Buddy's question (or its "Danke"), once the night is rated or in the button's place: never
+                // beside the check-in button.
                 if let shownQuestion {
                     shownQuestion
                 }

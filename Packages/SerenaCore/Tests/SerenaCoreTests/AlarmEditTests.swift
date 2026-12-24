@@ -299,6 +299,22 @@ struct AlarmEditTests {
         #expect(MorningAlarmDraft.restore(monday, from: previous, in: previous, now: later, clock: clock) == previous)
     }
 
+    @Test func aSecondTapOnTheSkipButtonBringsTheMorningBack() throws {
+        // Monday had a one-off 07:00. The next-alarm button skips it, so the next alarm moves on to Tuesday.
+        let previous = AlarmPlanner.setWake(7 * 60, for: monday, in: base, now: sundayEvening, clock: clock)
+        let skipped = AlarmPlanner.skip(monday, in: previous, now: sundayEvening, clock: clock)
+        #expect(AlarmPlanner.nextAlarm(settings: skipped, now: sundayEvening, clock: clock)?.wakeDay == tuesday)
+        // While the toast shows, the same button stays on Monday and runs the toast's undo: Monday rings again at
+        // its one-off time, and Tuesday was never touched – a double tap leaves both mornings as they were.
+        let back = MorningAlarmDraft.restore(monday, from: previous, in: skipped, now: later, clock: clock)
+        #expect(back.overrides == previous.overrides)
+        let next = try #require(AlarmPlanner.nextAlarm(settings: back, now: later, clock: clock))
+        #expect(next.wakeDay == monday)
+        #expect(next.wakeAt == ExchangeDate.parse("2026-11-23T07:00:00+01:00")!)
+        #expect(AlarmPlanner.day(tuesday, settings: back, clock: clock).isSkipped == false)
+        #expect(AlarmPlanner.occurrence(tuesday, settings: back, clock: clock) != nil)
+    }
+
     @Test func undoAfterFertigRestoresTheMorning() {
         let previous = base
         var draft = MorningAlarmDraft(wakeDay: saturday, settings: previous, clock: clock)

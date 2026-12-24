@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import CoreData
 import UIKit
 import BinisoftKit
 import SerenaCore
@@ -114,6 +115,8 @@ final class AppModel {
     let recorder: NightRecorder
     let player: SoundPlayer
     let thalia: ThaliaDelivery
+    /// Keeps the routines' own ticks in line with their steps after what no tap here saw (iPhone, real store only).
+    let routineReconciler: RoutineReconciler
     /// The device-only sleep file for Hera (App Group, never iCloud).
     let hera: HeraDelivery
     /// The morning's wake-up (iPhone): wake.json for Hera and Serena's own night message follow it.
@@ -199,6 +202,7 @@ final class AppModel {
         recorder = NightRecorder(context: container.mainContext, settings: settings, isEnabled: !ephemeral)
         player = SoundPlayer()
         thalia = ThaliaDelivery(container: container, settings: settings, isEnabled: real)
+        routineReconciler = RoutineReconciler(container: container, isEnabled: real)
         let wakeService = WakeService(settings: settings, analysis: analysis, container: container, alarms: alarms,
                                       isEnabled: real)
         wake = wakeService
@@ -280,6 +284,11 @@ final class AppModel {
         alarms.start(analysis: analysis, watch: watch)
         alarms.onAlarmStopped = { [weak self] day in
             self?.wokeByAlarm(at: Date(), wakeDay: day, kind: .alarmPhone)
+        }
+        // Before Thalia: its passes read the routine ticks right after the reconcile.
+        routineReconciler.start()
+        thalia.beforePass = { [weak self] in
+            self?.routineReconciler.run()
         }
         thalia.start()
         publishBrief()
@@ -505,6 +514,8 @@ final class AppModel {
         guard isWindowUp, !isLockedLaunch else { return }
         TouchObserver.install()
         wake.appBecameActive(at: Date())
+        // Ticks of the watch or another device may have arrived while Serena was away.
+        routineReconciler.runSoon()
         offerCheckInIfDue()
         // The watch's question may have moved on with the time of day while Serena was away.
         publishBrief()
@@ -805,6 +816,72 @@ final class AppModel {
             }
             AppLog.notice("Demo screen \(screen): no night to open", category: "launch")
         }
+    }
+}
+
+/// The one writer that brings the routines' own ticks (`routine-<uuid>`) back in line with their steps after what no
+/// tap on this iPhone saw: steps the watch or another device ticked at the same time as this one, which only meet
+/// after the iCloud sync. Runs after each iCloud import, when Serena comes to the front, on a new day and at the start
+/// of each Thalia pass (`ThaliaDelivery.beforePass`), over each routine's current night and Thalia's window
+/// (`SerenaStore.reconcileRoutines`, Core's `RoutineChecklist.repair`).
+///
+/// On the iPhone and Serena's real store only, so one device repairs and two never write the same night at once:
+/// never on the watch, an iPad, the demo, the tour, a launch before the first unlock or an in-memory store. An edit
+/// or an import brings its own routine ticks in line on the device that makes it.
+@MainActor
+final class RoutineReconciler {
+    /// Quiet time after a trigger (an iCloud import ends in bursts).
+    nonisolated static let debounce: Duration = .seconds(1)
+
+    let isEnabled: Bool
+    private let container: ModelContainer
+    private var observers: [NSObjectProtocol] = []
+    private var pending: Task<Void, Never>?
+    private var started = false
+
+    /// `isEnabled` false (demo, tour, a launch before the first unlock): it never writes.
+    init(container: ModelContainer, isEnabled: Bool) {
+        self.container = container
+        self.isEnabled = isEnabled && UIDevice.current.userInterfaceIdiom == .phone
+            && !container.configurations.contains { $0.isStoredInMemoryOnly }
+    }
+
+    /// Starts listening (once) and reconciles soon.
+    func start() {
+        guard isEnabled, !started else { return }
+        started = true
+        let center = NotificationCenter.default
+        // Ticks from the other devices: right after the own iCloud import ends.
+        observers.append(center.addObserver(forName: NSPersistentCloudKitContainer.eventChangedNotification,
+                                            object: nil, queue: .main) { [weak self] note in
+            guard let event = note.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+                    as? NSPersistentCloudKitContainer.Event,
+                  event.type == .import, event.endDate != nil else { return }
+            MainActor.assumeIsolated { self?.runSoon() }
+        })
+        // A new day moves each routine's current night.
+        observers.append(center.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runSoon() }
+        })
+        runSoon()
+    }
+
+    /// A reconcile after `debounce` of quiet (a newer trigger starts the wait again).
+    func runSoon() {
+        guard isEnabled, started else { return }
+        pending?.cancel()
+        pending = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: RoutineReconciler.debounce)
+            guard !Task.isCancelled else { return }
+            self?.run()
+        }
+    }
+
+    /// Reconciles now; true when something was written.
+    @discardableResult
+    func run(at now: Date = Date()) -> Bool {
+        guard isEnabled else { return false }
+        return SerenaStore(context: container.mainContext).reconcileRoutines(at: now)
     }
 }
 

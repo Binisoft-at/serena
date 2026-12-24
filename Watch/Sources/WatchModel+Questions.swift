@@ -10,7 +10,8 @@ import SerenaCore
 //   the single writer of that answer. The iPhone notes it in its `QuestionLog` and never writes the tag again;
 // - every answer goes to the iPhone as `WatchEvent.answered` (yes, no, unsure, mute); a mute is applied there;
 // - the answered question is remembered in the watch's device-only UserDefaults (`answeredKey`, "id|wakeDay"), so
-//   it stays hidden offline.
+//   it stays hidden offline;
+// - the AppLog notes only that something happened – never which question or which answer (a self-report).
 // A question shows for today's night only, in the morning and the day (`BriefFace`), never in the evening or at
 // night; never a notification and never a wake-up sign. Nothing here runs in demo launches or previews: no question
 // or week shows, nothing is written or sent.
@@ -54,21 +55,22 @@ extension WatchModel {
     // MARK: The question
 
     /// The home's one prompt row, in this order: the check-in while the night isn't rated (`needsCheckIn`); the
-    /// "Danke" of an answer just given; a question of its own once the check-in is saved or when it is off. A
-    /// question about one of the check-in's quick tags never stands here: the check-in asks it (`checkInQuestion`).
+    /// "Danke" of an answer just given; a question of its own once the check-in is saved or when it is off. While
+    /// the check-in is on, a question about one of its quick tags never stands here: the check-in asks it
+    /// (`checkInQuestion`).
     /// nil when there is nothing to ask. Reads this morning's diary night once.
     var homePrompt: WatchHomePrompt? {
         let day = checkInDay
         let night = store.diaryNight(wakeDay: day)
         if needsCheckIn(for: night) { return .checkIn(day) }
         if let thanks = questionThanks, thanks.wakeDay == day { return .answered(thanks) }
-        if let question = openQuestion(night: night), !question.inCheckIn { return .question(question) }
+        if let question = openQuestion(night: night), !asksInCheckIn(question) { return .question(question) }
         return nil
     }
 
     /// The question of its own for the "Andere Antwort" page: the one the home shows.
     var standaloneQuestion: BuddyBrief.Question? {
-        guard let question = openQuestion(night: store.diaryNight(wakeDay: checkInDay)), !question.inCheckIn else {
+        guard let question = openQuestion(night: store.diaryNight(wakeDay: checkInDay)), !asksInCheckIn(question) else {
             return nil
         }
         return question
@@ -81,10 +83,16 @@ extension WatchModel {
     func checkInQuestion(wakeDay: String) -> BuddyBrief.Question? {
         guard wakeDay == checkInDay else { return nil }
         let night = store.diaryNight(wakeDay: wakeDay)
-        guard let question = openQuestion(night: night), question.inCheckIn, !Self.isCheckedIn(night) else {
+        guard let question = openQuestion(night: night), asksInCheckIn(question), !Self.isCheckedIn(night) else {
             return nil
         }
         return question
+    }
+
+    /// Asked inside the check-in: one of its quick tags while "Morgen-Check-in" is on. With the check-in off it is a
+    /// question of its own on the home (Core's `QuestionOffer.inCheckIn`, the iPhone's rule).
+    private func asksInCheckIn(_ question: BuddyBrief.Question) -> Bool {
+        question.inCheckIn && settings.value.morningCheckIn
     }
 
     /// This morning's open question from the iPhone's brief: for today's night (`checkInDay`), in the morning or
@@ -116,13 +124,13 @@ extension WatchModel {
     func answerQuestion(_ answer: QuestionAnswer, to question: BuddyBrief.Question) -> Bool {
         guard !isDemo else { return false }
         if answer == .yes, store.addTag(question.id, wakeDay: question.wakeDay) == .failed {
-            AppLog.error("Buddy question \(question.id) could not be saved on the watch", category: "buddy")
+            AppLog.error("Buddy answer could not be saved on the watch", category: "buddy")
             return false
         }
         noteAnswered(question)
         questionThanks = WatchQuestionThanks(questionID: question.id, wakeDay: question.wakeDay, answer: answer)
         link.send(WatchEvent.answered(answer, questionID: question.id, wakeDay: question.wakeDay, at: Date()))
-        AppLog.info("Buddy question \(question.id) answered on the watch (\(answer.rawValue))", category: "buddy")
+        AppLog.info("Buddy question answered on the watch", category: "buddy")
         return true
     }
 
@@ -135,7 +143,7 @@ extension WatchModel {
         noteAnswered(question)
         guard tagged else { return }
         link.send(WatchEvent.answered(.yes, questionID: question.id, wakeDay: question.wakeDay, at: Date()))
-        AppLog.info("Buddy question \(question.id) answered in the check-in on the watch", category: "buddy")
+        AppLog.info("Buddy question answered in the check-in on the watch", category: "buddy")
     }
 
     /// The home appeared afresh (or went away): an answer's "Danke" has had its moment.

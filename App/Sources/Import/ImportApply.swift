@@ -30,6 +30,10 @@ extension SerenaStore {
     /// Records an import brings back from "Recently Deleted" (same stable id or key) are restored
     /// instead of duplicated, so a deleted night that is imported again is one night again. Everything
     /// is saved once; the result's `undo` puts the old values back.
+    ///
+    /// The routines' ticks follow their steps in the same save (`importRoutineTicks`): an imported tick of a whole
+    /// routine with steps ticks its steps too (the file has no step ticks), and the routines the file touches are
+    /// brought in line with their steps on their current night (also under an old timing) and the file's nights.
     @discardableResult
     func applyImport(_ preview: SerenaImport, settings: SettingsStore, now: Date = Date()) -> ImportApplyResult {
         let context = self.context
@@ -67,10 +71,13 @@ extension SerenaStore {
         let allRoutines = importFetchAll(Routine.self)
         let routinesByID = importIndex(allRoutines) { $0.uuid }
         var routineOrder = ListOrder.after(allRoutines.filter { $0.deletedAt == nil }.map(\.sortOrder))
+        // The timing each changed routine had before, for its routine ticks (`importRoutineTicks`).
+        var timingsBefore: [String: HabitTiming] = [:]
         for routine in preview.routines.changedRecords {
             if let record = routinesByID[routine.id] {
                 let before = (title: record.title, symbol: record.symbol, timing: record.timingRaw,
                               steps: record.stepsData, active: record.isActive, deletedAt: record.deletedAt)
+                if before.deletedAt == nil { timingsBefore[record.ref] = record.timing }
                 importWrite(routine, to: record, now: now)
                 record.deletedAt = nil
                 if before.deletedAt != nil { result.created += 1 } else { result.updated += 1 }
@@ -119,6 +126,13 @@ extension SerenaStore {
                 result.created += 1
                 undoSteps.append { context.delete(record) }
             }
+        }
+
+        // MARK: Routine ticks (a routine with steps is done exactly when all its steps are)
+        if !preview.routines.changedRecords.isEmpty || !preview.habitChecks.changedRecords.isEmpty {
+            undoSteps += importRoutineTicks(preview.habitChecks.changedRecords,
+                                            routines: Set(preview.routines.changedRecords.map(\.ref)),
+                                            timingsBefore: timingsBefore, now: now)
         }
 
         // MARK: Programs (by key; keys compare as the import writes them)
@@ -265,6 +279,64 @@ extension SerenaStore {
     }
 
     // MARK: Helpers
+
+    /// The import's routine ticks in line with the routines' steps, written into the context (the import saves once):
+    /// first each imported tick of a whole routine with steps ticks the steps it lacks (with the tick's time), then
+    /// `RoutineChecklist.repair` over the routines the file changed or ticked – their current night as it is, the
+    /// night under a changed routine's old timing, the file's nights where they were ticked step by step. Nothing on
+    /// an in-memory store (the demo, the tour). Returns the undo steps.
+    private func importRoutineTicks(_ checks: [HabitCheck], routines changed: Set<String>,
+                                    timingsBefore: [String: HabitTiming], now: Date) -> [() -> Void] {
+        guard isPersistentStore else { return [] }
+        let context = self.context
+        // Fetched again with the import's own changes, filtered here (not by a predicate).
+        let records = importFetchAll(Routine.self).filter { $0.deletedAt == nil }
+        let values = records.map(\.value)
+        var live = importFetchAll(HabitLog.self).filter { $0.deletedAt == nil }
+        var undo: [() -> Void] = []
+        var refs = changed
+        for check in checks {
+            guard RoutineChecklist.routineWithSteps(check.habit, in: values) != nil else { continue }
+            refs.insert(check.habit)
+            let ticked = Set(live.lazy.filter { $0.wakeDay == check.wakeDay }.map(\.habit))
+            let missing = RoutineChecklist.stepsToTick(withRoutineTick: check.habit, ticked: ticked, routines: values)
+            for id in missing.sorted() {
+                let log = HabitLog(habit: id, wakeDay: check.wakeDay, doneAt: check.doneAt)
+                log.modifiedAt = now
+                context.insert(log)
+                live.append(log)
+                undo.append { context.delete(log) }
+            }
+        }
+        let chosen = records.filter { refs.contains($0.ref) }
+        guard !chosen.isEmpty else { return undo }
+        var fully: Set<RoutineTick> = []
+        for record in chosen {
+            guard let timing = timingsBefore[record.ref], timing != record.timing else { continue }
+            var before = record.value
+            before.timing = timing
+            let day = RoutineChecklist.currentDay(of: before, at: now, clock: clock)
+            fully.insert(RoutineTick(routine: record.ref, wakeDay: day))
+        }
+        let edited = Dictionary(chosen.map { ($0.ref, $0.modifiedAt) }, uniquingKeysWith: { max($0, $1) })
+        let repair = RoutineChecklist.repair(chosen.map(\.value), checks: live.map(\.value),
+                                             days: Set(checks.map(\.wakeDay)), at: now, clock: clock,
+                                             editedAt: edited, fully: fully)
+        guard !repair.isEmpty else { return undo }
+        let written = writeRepair(repair, over: live)
+        for log in written.inserted {
+            undo.append { context.delete(log) }
+        }
+        for log in written.trashed {
+            undo.append {
+                log.deletedAt = nil
+                log.modifiedAt = Date()
+            }
+        }
+        AppLog.info("Import: routine ticks in line with their steps (\(repair.add.count) added, "
+                    + "\(repair.remove.count) removed)", category: "import")
+        return undo
+    }
 
     private func importWrite(_ routine: CustomRoutine, to record: Routine, now: Date) {
         record.title = routine.title

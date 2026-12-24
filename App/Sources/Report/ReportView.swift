@@ -5,7 +5,8 @@ import SerenaCore
 /// „Bericht“ (sheet): how the last 7, 30 or 90 days went – the mean Schlafwert against the same time before, the
 /// chart of Heute's „Verlauf“ for the same window, „So lief es“, regularity, sleep bank and sleep against the need,
 /// what got better or weaker, the biggest levers with next steps, and what Serena still wants to learn (with the
-/// open question). Built by Core (`TrendReports.make`, via `BuddyReports`); links, never causes.
+/// morning's open question when it stands on its own). Built by Core (`TrendReports.make`, via `BuddyReports`);
+/// links, never causes.
 ///
 /// In the evening and at night it speaks without the sleep bank and without points, and at night it stays still.
 /// Opened from Heute's „Verlauf“, the Buddy's „Bericht ansehen“ and the Nächte tab (`AppModel.openReport`);
