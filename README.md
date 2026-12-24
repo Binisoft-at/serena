@@ -58,15 +58,17 @@ tab; "+" (create) is on Heute only.
   last two months of sleep score, sleep need and sleep bank into one file on this device, which Hera can
   read: no iCloud, no backup. It is controlled by the switch "An Hera liefern" (on by default), and turning
   it off deletes the file. See [docs/HERA.md](docs/HERA.md).
-- **Watch and widgets** – a watch app with the alarm, check-in and habits; complications; Home and Lock
-  Screen widgets (last night, next alarm, bedtime).
+- **Watch and widgets** – a watch app with last night's Schlafwert first (scored on the watch from its own
+  Apple Health sleep, so it is there without the iPhone), the alarm, check-in and habits; complications; Home
+  and Lock Screen widgets (last night, next alarm, bedtime).
 - **Tour, tips, demo** – an interactive tour on a practice page (Einstellungen → Serena-Tour), TipKit
   hints, and a `-Demo` launch with sample nights.
 
 ## Privacy
 
-- Apple Health values stay on the device. They live in a device-only SwiftData store
-  (`cloudKitDatabase: .none`) and are never written to iCloud (App Store guideline 5.1.3(ii)), and never
+- Apple Health values stay on your own devices: the iPhone and the Apple Watch, which reads only its own
+  sleep; between them only over WatchConnectivity. On the iPhone they live in a device-only SwiftData store
+  (`cloudKitDatabase: .none`); they are never written to iCloud (App Store guideline 5.1.3(ii)), and never
   into the Thalia exchange.
 - Your own entries (diary, habits, routines, programs, guides) sync through your private iCloud
   database `iCloud.at.binisoft.serena`. No server, no account, no analytics.

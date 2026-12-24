@@ -1,8 +1,10 @@
 import SwiftUI
 import SerenaCore
 
-/// The coming morning's alarm in detail: change the wake time for that morning (in 5-minute steps), back to the
-/// weekly plan, on or off, and how Serena wakes you (from the synced settings).
+/// The coming morning's alarm in detail – the one place on the watch where it changes, opened on purpose from the
+/// home's read-only alarm row (R2: nothing on the home turns it by accident). Change the wake time for that morning
+/// (in 5-minute steps; only "Um … wecken" applies it), back to the weekly plan, on or off, and how Serena wakes you
+/// (from the synced settings).
 struct WatchAlarmView: View {
     @Environment(WatchModel.self) private var model
     @State private var minutes = 0
@@ -57,6 +59,7 @@ struct WatchAlarmView: View {
                     Text("Wecker an")
                 }
                 .tint(Palette.accent)
+                .sensoryFeedback(.selection, trigger: day.occurrence != nil)
             }
             Section("So weckt dich Serena") {
                 WatchInfoRow(title: "Smartes Wecken",
@@ -69,7 +72,7 @@ struct WatchAlarmView: View {
                 WatchInfoRow(title: "Klingelt auf", value: value.alarmDevices.title)
             }
             Section {
-                Text("Weckzeiten für jeden Tag und das smarte Wecken stellst du in Serena auf dem iPhone ein.")
+                Text("Weckzeiten für jeden Tag und das smarte Wecken stellst du am iPhone im Tab „Wecker“ ein.")
                     .font(.footnote)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

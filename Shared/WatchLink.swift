@@ -9,7 +9,9 @@ import WatchConnectivity
 /// iPhone ↔ Apple Watch over WatchConnectivity.
 ///
 /// - The iPhone sends the brief and the settings as the application context (only the latest one counts), with a
-///   user-info transfer as the fallback when the context can't be updated.
+///   user-info transfer as the fallback when the context can't be updated. The brief goes whole: it carries the
+///   `ScoreBasis` the watch scores its own night with (only the App Group file is slimmed, `forWidgets()`). A
+///   new Health night of this morning also goes to the watch face (`transferCurrentComplicationUserInfo`).
 /// - The watch sends alarm events (`WatchEvent`) and its own settings changes (skip tomorrow, a new wake time):
 ///   a live message when the iPhone is reachable, else a user-info transfer that is delivered later.
 ///
@@ -52,6 +54,10 @@ final class WatchLink: NSObject {
     #if os(watchOS)
     /// Called on the main actor whenever a newer brief arrived.
     @ObservationIgnored var onBrief: ((SerenaBrief) -> Void)?
+    /// The iPhone's score bases (`SerenaBrief.scoreBasis`), one per wake day, the newest `ScoreBasis.cacheLimit`
+    /// days: after 05:00 the brief already carries the next night's, while this morning's is still needed. Cached
+    /// in the watch's UserDefaults (device-only, derived from Health: never iCloud, KVS or the App Group).
+    @ObservationIgnored private(set) var scoreBases: [ScoreBasis] = []
     /// Messages waiting for the session to activate.
     @ObservationIgnored private var pendingOutgoing: [[String: Any]] = []
     #endif
@@ -61,9 +67,11 @@ final class WatchLink: NSObject {
     private override init() {
         super.init()
         #if os(watchOS)
+        scoreBases = ScoreBasis.decodedList(UserDefaults.standard.data(forKey: Self.scoreBasisKey))
         if let cached = Self.cachedBrief() {
             brief = cached.brief
             briefReceivedAt = cached.receivedAt
+            scoreBases = ScoreBasis.keeping(scoreBases, adding: cached.brief.scoreBasis)
         }
         #endif
     }
@@ -105,6 +113,7 @@ final class WatchLink: NSObject {
         }
         pendingContext = nil
         Self.push(context: context, session: session)
+        pushToFace(context, brief: brief, session: session)
         #endif
     }
 
@@ -131,8 +140,28 @@ final class WatchLink: NSObject {
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
         pendingContext = nil
         Self.push(context: context, session: session)
+        if let lastBrief { pushToFace(context, brief: lastBrief, session: session) }
         #endif
     }
+
+    #if canImport(WatchConnectivity)
+    /// The wake day last handed to the watch face (a day, no value; device-only UserDefaults).
+    private static let facePushKey = "serena.watch.facePushDay"
+
+    /// A new Health night of this morning also goes to the watch face: `transferCurrentComplicationUserInfo` is
+    /// delivered ahead of the context and wakes the watch app, which publishes it to its complications. Once per
+    /// morning, only while a Serena complication is on the active face and the daily budget (50) lasts. The watch
+    /// reads it like any user info (`session(_:didReceiveUserInfo:)`).
+    private func pushToFace(_ context: [String: Any], brief: SerenaBrief, session: WCSession) {
+        guard let night = brief.lastNight, night.basis == .health, night.score != nil,
+              night.wakeDay == DayClock.current.day(Date()),
+              UserDefaults.standard.string(forKey: Self.facePushKey) != night.wakeDay,
+              session.isComplicationEnabled, session.remainingComplicationUserInfoTransfers > 0 else { return }
+        session.transferCurrentComplicationUserInfo(context)
+        UserDefaults.standard.set(night.wakeDay, forKey: Self.facePushKey)
+        AppLog.info("This morning's night sent to the watch face", category: "watch")
+    }
+    #endif
     #endif
 
     // MARK: Watch → iPhone
@@ -177,6 +206,7 @@ final class WatchLink: NSObject {
     }
 
     private func receive(brief incoming: SerenaBrief) {
+        keep(incoming.scoreBasis)
         if let current = brief, incoming.generatedAt < current.generatedAt { return }
         let now = Date()
         brief = incoming
@@ -185,8 +215,35 @@ final class WatchLink: NSObject {
         onBrief?(incoming)
     }
 
+    /// Adds a basis to the cache (`ScoreBasis.keeping`: the latest one per wake day wins).
+    private func keep(_ basis: ScoreBasis?) {
+        guard let basis else { return }
+        let kept = ScoreBasis.keeping(scoreBases, adding: basis)
+        guard kept != scoreBases else { return }
+        scoreBases = kept
+        if let data = ScoreBasis.encoded(kept) { UserDefaults.standard.set(data, forKey: Self.scoreBasisKey) }
+    }
+
+    /// Waits until WatchConnectivity has handed over what it holds for this watch (`hasContentPending` false
+    /// on an activated session), at most `timeout`, then a moment more for the payloads' hop to the main actor.
+    /// For the WatchConnectivity background task, which should end once the content is in.
+    func waitUntilDelivered(timeout: Duration = .seconds(8)) async {
+        #if canImport(WatchConnectivity)
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while clock.now < deadline, session.activationState != .activated || session.hasContentPending {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        // The delegate decodes on WatchConnectivity's queue and hops here (`apply`): let those hops run first.
+        try? await Task.sleep(for: .milliseconds(250))
+        #endif
+    }
+
     private static let briefKey = "serena.watch.brief"
     private static let briefDateKey = "serena.watch.briefReceivedAt"
+    private static let scoreBasisKey = "serena.watch.scoreBasis"
 
     private static func cache(_ brief: SerenaBrief, receivedAt: Date) {
         guard let data = try? JSONEncoder().encode(brief) else { return }

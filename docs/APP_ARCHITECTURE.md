@@ -16,7 +16,9 @@ Thalia and Hera files, posts Serena's message about the night and draws the scre
 | SerenaWatchWidgets | watchOS 26 (complications) | `WatchWidgets/Sources`, `Shared/WidgetBridge.swift`, `Shared/AppInfo.swift` |
 
 Everything in `Shared/` compiles for iOS **and** watchOS: no HealthKit, AlarmKit, SoundAnalysis,
-UIKit-only API there without `#if os(iOS)`. Asset symbols are generated per target
+UIKit-only API there without `#if os(iOS)`. So the watch's own Health reader
+(`Watch/Sources/WatchHealthReader.swift`) lives in the watch target, as a copy of the sleep part of the iPhone's
+`HealthKitSource` (see *Watch score*). Asset symbols are generated per target
 (`ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`): `Image(.serenaBuddy)` and
 `Image(.serenaBuddySmall)` exist only in the iPhone app, so the Buddy lives in `App/Sources/Buddy/` and
 never in `Shared/`. No Mac app in 1.0.
@@ -28,9 +30,15 @@ never in `Shared/`. No Mac app in 1.0.
 | Diary nights, habits, routines, programs, guides, coach notes (`Shared/Models.swift`) | SwiftData `.private(iCloud.at.binisoft.serena)` | iCloud |
 | Settings (`SerenaSettings`, incl. `thaliaDeliver`, `heraDeliver`, `nightMessage`, `buddyPresence`) | iCloud key-value store + UserDefaults copy (`SettingsStore`) | iCloud |
 | Apple Health cache (`HealthDay` → `HealthDayRecord` JSON, incl. in-bed-only nights) | SwiftData, device-only configuration | never (guideline 5.1.3(ii)) |
+| The watch's Apple Health reads (`WatchHealthReader`: sleep of yesterday and today as `HealthDayRecord`) | memory only, on the watch | never |
 | Night recordings (`NightRecording`, clips in Application Support/NightAudio, excluded from backup) | device-only | never |
 | Buddy memory (`BuddyMemory`: closed hints, last gesture, last app opening) | UserDefaults | never |
-| Brief for widgets/complications (`SerenaBrief`) | App Group `group.at.binisoft.shared/Serena/brief.json` | – |
+| Brief for widgets/complications (`SerenaBrief.forWidgets()`: score, word, time asleep, headline, wake-up, basis, tonight's plan without its need, the open night, `healthIsUsual`) | App Group `group.at.binisoft.shared/Serena/brief.json` (the group is shared with the sibling apps), one file on the iPhone and one on the watch, excluded from backup after every write | never |
+| The iPhone's whole brief on the watch (with the score's parts, the source and the `ScoreBasis`) | watch UserDefaults `serena.watch.brief`, `serena.watch.briefReceivedAt` | never |
+| The score bases (`ScoreBasis`, one per wake day, the newest 3) | watch UserDefaults `serena.watch.scoreBasis` | never |
+| The night the watch scored itself (`WatchScoreEngine.ownBrief`) | watch UserDefaults `serena.watch.ownBrief` | never |
+| The day today's score was first on screen (a day, no value) | watch UserDefaults `serena.watch.seenScoreDay` | never |
+| The day this morning's night last went to the watch face (a day, no value) | iPhone UserDefaults `serena.watch.facePushDay` | never |
 | Thalia exchange (`ThaliaExchangeWriter`) | App Group `…/Serena/exchange/` | – |
 | Hera sleep file (`HeraWriter`, [HERA.md](HERA.md)) | App Group `…/Serena/hera/sleep.json`, folder excluded from backup, iPhone/iPad only | never |
 | Hera wake-up file (`HeraWakeWriter`, [HERA.md](HERA.md#waking-up-wakejson)): times of signs and the alarm plan, no Health value | App Group `…/Serena/hera/wake.json`, next to `sleep.json`, iPhone only | never |
@@ -74,6 +82,13 @@ Diary + habits + programs ──ThaliaDelivery (ThaliaFeed)──▶ Binisoft ex
 Wake-up signs (alarm stop intent, watch events, „Ich bin wach“, check-in, opening, nights closed elsewhere)
    ──WakeService (WakeRules)──▶ WakeState ──.serenaWakeChanged──▶ HeraDelivery (wake.json, iPhone)
                                                              └──▶ NightMessenger (serena.night.<day>, iPhone)
+
+Watch:
+HealthKit (sleep) ──WatchHealthReader──▶ HealthDayRecord (memory) ─────┐
+Diary (SwiftData) ─────────────────────────────────────────────────────┼──WatchScore──▶ ownBrief (own night)
+iPhone brief ──WatchLink──▶ ScoreBasis cache (serena.watch.scoreBasis) ─┘
+SerenaBrief.merged(iPhone brief, ownBrief) ──WatchBriefPatch──▶ home (BriefFace)
+                                                            └──▶ WidgetBridge (forWidgets) ──▶ complications
 ```
 
 `AnalysisStore` recomputes on `.serenaDataChanged`, `.serenaSettingsChanged`, day change, CloudKit
@@ -82,6 +97,14 @@ import end and Health observer callbacks; it then publishes the brief and posts 
 files off the main thread; a wake-up sign or clear (`.serenaWakeChanged`) passes at once. `ThaliaDelivery`
 follows the store and the settings. `NightMessenger` follows the wake state, the analysis and the settings and
 decides whether Serena posts her own message about the night ([NIGHT-MESSAGE.md](NIGHT-MESSAGE.md)).
+
+On the watch, `WatchScoreEngine` scores this morning's night itself from the watch's Apple Health and the
+iPhone's `ScoreBasis` ([SCORE.md](SCORE.md#6-the-same-score-on-the-watch-scorebasis-watchscore)), so the score is
+on the wrist and the face while the iPhone is still locked. `WatchModel.publishComplications` merges it with the
+iPhone's brief (`SerenaBrief.merged`: the iPhone's Health value wins, then the watch's), patches in the watch's
+alarm and open night, and publishes the result; the home and the complications show it through Core's
+`BriefFace`. It runs after every engine result, every brief from the iPhone, every diary or settings change and
+every return to the front.
 
 ## Launch and background
 
@@ -110,6 +133,13 @@ decides whether Serena posts her own message about the night ([NIGHT-MESSAGE.md]
   launch.
 - **The morning check-in** is offered at once when Serena is in front with the window up and no sheet is open,
   else at the next morning opening (iPhone, before 12:00, for today's ended and unrated diary night, once per day).
+- **The watch**: `SerenaWatchApp.init` calls `WatchModel.start()` before the system can hand over an alarm session
+  (`SerenaWatchDelegate.handle(_ extendedRuntimeSession:)` adopts it first thing). `start()` configures the alarm,
+  then the score engine (its cached night is loaded synchronously, so the first frame shows it), the link, and
+  starts the engine last; nothing there waits for Apple Health – the read runs in a task of its own. In the
+  background watchOS wakes the app for the scheduled score refresh (`WKApplicationRefreshBackgroundTask`), for
+  WatchConnectivity content and for HealthKit's sleep delivery (at most hourly). Scheduled refreshes and
+  deliveries only come with a Serena complication on the active face; opening the app always reads.
 
 ## Navigation
 
@@ -242,6 +272,9 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
   `.hourly`. The observer's completion handler is called at once (HealthKit backs off and stops background
   delivery after three unanswered callbacks); in the background the callback holds the task "Health observer"
   until `AnalysisStore` has taken its own. It never writes to Health (`toShare: []`).
+- The watch reads its own sleep with `WatchHealthReader` (*Watch score* below). Its time window and its copies of
+  `HealthKitTypes.stage`, `sleepSource` and `isLocked` must stay equal to the iPhone's, or the two devices build
+  different nights and the scores differ: change both files together.
 
 ### Alarms (App/Sources/Services/AlarmService.swift, App/Sources/Alarms)
 - `@MainActor @Observable final class AlarmService`: `init(settings: SettingsStore, isEnabled: Bool)`,
@@ -346,12 +379,115 @@ See [HERA.md](HERA.md#waking-up-wakejson) for the rules and [NIGHT-MESSAGE.md](N
 
 ### Watch link (Shared/WatchLink.swift)
 - `@MainActor @Observable final class WatchLink`: `static let shared`, `activate()`, `isReachable`.
-  iOS: `send(brief: SerenaBrief, settings: SerenaSettings)`, `onEvent: ((WatchEvent) -> Void)?`,
-  `isWatchAppInstalled`. watchOS: `brief: SerenaBrief?`, `send(_ event: WatchEvent)`.
+  - iOS: `send(brief: SerenaBrief, settings: SerenaSettings)`, `onEvent: ((WatchEvent) -> Void)?`,
+    `isWatchAppInstalled`. The brief goes whole, with its `scoreBasis` (only the App Group file is slimmed). Once
+    per morning a Health night of today with a score also goes to the watch face with
+    `transferCurrentComplicationUserInfo` – only while `isComplicationEnabled` and transfers are left; the wake day
+    it went for is kept in `serena.watch.facePushDay`.
+  - watchOS: `brief: SerenaBrief?`, `onBrief`, `send(_ event: WatchEvent)`, `scoreBases: [ScoreBasis]` (every
+    brief received adds its basis, an older brief too; `ScoreBasis.keeping`, cached in `serena.watch.scoreBasis`
+    and loaded at init, together with the cached brief's), `waitUntilDelivered(timeout:)` (default 8 s: until
+    `hasContentPending` is false on an activated session, then 250 ms for the hop to the main actor).
 - `WatchEvent.Kind` (Core) also has `wokeUp` (reason `button` or `checkIn`: "Ich bin wach" that ended a night
   with no alarm active, a saved check-in) and `wentToBed` (every „Ins Bett“). `WatchEvent.wakeSign` turns
   `alarmStopped` and `wokeUp` into wake signs. The iPhone activates the link right after launch, so a background
-  launch handles events too. The watch posts no notification and writes no Hera or Thalia file.
+  launch handles events too. The watch posts no notification, writes no Hera or Thalia file and sends nothing
+  about its score to the iPhone (no `WatchEvent` for it).
+
+### Widget brief (Shared/WidgetBridge.swift)
+- `enum WidgetBridge`: `publish(_ brief: SerenaBrief)` and `read() -> SerenaBrief?`, on the iPhone
+  (`AnalysisStore.recomputeNow`) and the watch (`WatchModel.publishComplications`).
+- `publish` writes `brief.forWidgets()` to `<group>/Serena/brief.json`, only when that slim brief changed
+  (`hasSameContent`, which ignores `generatedAt` and `scoreBasis.madeAt`), then reloads all timelines. After
+  every write it sets `isExcludedFromBackup` and reads it back (the atomic write replaces the file, and with it
+  the flag); a failure is a warning in the log, and the widgets still get the file.
+- `SerenaBrief.forWidgets()` keeps a fixed list of fields: score, word, time asleep, headline, wake-up, basis,
+  tonight's wind-down, lights-out, wake time, alarm and smart window, the open night and `healthIsUsual`
+  (`basis` and `healthIsUsual` because `BriefFace` holds a diary-only morning back while Health is the usual
+  source). The score's parts, the source, the device, `isApproximate`, the score basis, the sleep debt,
+  tonight's need, the bedtime and any field a later version adds stay out of the group, which the sibling apps
+  share, unless they are added there on purpose (no widget or complication shows them).
+
+### Watch score (Watch/Sources, SerenaCore)
+The watch shows last night's Schlafwert without the iPhone. The number:
+[SCORE.md](SCORE.md#6-the-same-score-on-the-watch-scorebasis-watchscore); the faces:
+[DESIGN.md](DESIGN.md#apple-watch-widgets-complications).
+- **Core** (Foundation only, tested on Linux):
+  - `SerenaBrief.LastNight` has `basis` (`.health` / `.diary`), `device` (`.phone` / `.watch`), `sourceName`,
+    `contributors` and `isApproximate` (true only for a watch score with a basis of an earlier night);
+    `SerenaBrief` has `scoreBasis` and `healthIsUsual`, which `make(...)` fills. All optional
+    and decoded leniently: a brief from an older build decodes, and an unknown value reads as nil.
+    `LastNight.init?(_ night: NightAnalysis, headline:device:)` is the one mapping for both devices.
+  - `SerenaBrief.merged(phone:watch:today:)` (the iPhone's brief with the better of the two nights),
+    `hasSettledNight(on:)`, `forWidgets()`.
+  - `ScoreBasis` (`wakeDay`, `needMinutes`, `regularMidpoint`, `regularWake`, `madeAt`;
+    `make(analysis:clock:now:)`, `serves(_:)`, `isExact(for:)`, `best(for:in:)`, `keeping(_:adding:)`,
+    `encoded(_:)`, `decodedList(_:)`).
+  - `WatchScore.lastNight(wakeDay:records:logs:bases:settings:clock:now:)`: the watch's night with
+    `device: .watch` and no headline, `isApproximate` when its basis was made for an earlier night; nil without
+    a night that has metrics or without a basis that serves the day.
+  - `WatchScoreSchedule.nextRefresh(now:todayHasScore:anchor:tomorrowAnchor:clock:)`: anchor + 10, 25, 45, 75,
+    120, 180, 240, 300 min while this morning's night is missing, at least 5 min ahead, else tomorrow's anchor +
+    10 min; `anchor(wakeDay:logs:settings:clock:)` is the diary's wake-up (the alarm stopped, „Ich bin wach“),
+    else the plan's wake time; without either the schedule takes 07:00.
+  - `BriefFace` (`.score(_)`, `.pending`, `.missing(previous:)`, `.evening(lightsOutAt:alarmAt:)`,
+    `.night(alarmAt:inBedSince:)`, `.empty`), `SerenaBrief.face(at:clock:)` and
+    `faceChanges(after:within:clock:)` (the moments the face changes, at least 5 min apart);
+    `endsOpenNight(since:at:clock:)` (this morning's measured night ended an open night nobody closed: from
+    05:00, a scored night of today that woke up after it began; the faces then ignore that open night);
+    `LastNight.whyLine`, `weakest`, `contributorsByLoss`; `ScoreContributor.lostPoints`.
+- `@MainActor final class WatchHealthReader`: `isAvailable`, `requestStatus() async` (HealthKit's
+  `getRequestStatusForAuthorization`; `.shouldRequest` shows the home's card),
+  `requestAuthorization() async -> Bool` (`toShare: []`, reads `sleepAnalysis` only),
+  `records(from:to:settings:clock:) async throws -> [HealthDayRecord]` (the wake days yesterday and today, built
+  with `NightBuilder` as on the iPhone),
+  `observe(_:)` (an observer query on sleep with `.hourly` background delivery, set up once the permission form
+  was shown; it answers HealthKit once the refresh is done, at the latest after 10 s), `isLocked(_:)` (a locked
+  watch: the engine keeps its cache).
+- `@MainActor @Observable final class WatchScoreEngine` (`shared`):
+  - `configure(container:settings:link:isEnabled:)` loads `serena.watch.ownBrief` synchronously; `isEnabled` is
+    false in demo launches and previews (nothing is read, cached or scheduled). `start()` starts the first read
+    and is never awaited.
+  - `refresh(_ reason:) -> Task<Void, Never>`: `launch`, `wokeUp`, `background`, `delivery` and `access` read
+    Health; `foreground` reads unless this morning's Health night is there and the last read is under 15 min
+    old; `brief` and `dataChanged` only recompute (they read only when nothing is in memory, at most once a
+    minute). Runs are serial; a request during a run is folded into one more run. A read asked for within
+    10 s of the running one's start is not repeated, except `delivery` and `access` once that read has queried
+    Health (new samples may be missing from it).
+  - After each run: `WatchScore.lastNight` for today with the cached bases and the diary. A diary-only value
+    never replaces a cached Health night of the same day, and an older day never replaces a newer one
+    (`replaces(_:with:)`). A new value is cached, logged (the day, the basis kind and whether the basis was
+    exact – never minutes or scores) and published (`onChange`). `waitsForBasis` is true while the last read has
+    today's Health night but no basis serves today. Then `scheduleNext()` asks for the next
+    background refresh (`WatchScoreSchedule`; watchOS keeps one at a time).
+  - `handleBackgroundRefresh(_:)` schedules the next refresh first, then reads, and completes the task once
+    (`WatchTaskCompletion`, also from the expiration handler) – with a new snapshot only when the face changed.
+    `settle(within:)` waits for the runs asked so far; `requestHealthAccess() async`; `merged(now:)`.
+  - State: `ownBrief`, `needsHealthAccess`, `waitsForBasis`, `isReading`, `lastRead`.
+- `WatchModel` (`Watch/Sources/WatchModel.swift`): `engine`, `brief` (what the watch shows: the merged and
+  patched brief; the sample in demo launches), `displayBrief`, `scoreFace` and `face(at:)` (demo launches pinned
+  to 07:30, `sampleMorningMinutes`), `needsCheckIn`, `needsHealthAccess` and `waitsForBasis` (never in demo
+  launches),
+  `requestHealthAccess()`, `complicationInstalled` (`WidgetCenter.getCurrentConfigurations`),
+  `wentToBackground()` (schedules the next refresh). `publishComplications()` publishes
+  `WatchBriefPatch.local(link.brief, own: engine.ownBrief, settings:inBedSince:now:clock:)`:
+  `SerenaBrief.merged`, then tonight's alarm from the watch's settings and the night started on the watch. After
+  the alarm stop and after „Ich bin wach“ the path is cleared and the engine reads; there is no check-in sheet
+  (the check-in is the home's row, `WatchRoute.checkIn`). When the app becomes active (a wrist raise included)
+  with today's score not yet seen (`serena.watch.seenScoreDay`), the path is cleared too – unless its top page
+  holds input not saved yet (`holdsInput(_:)`: this morning's check-in, the alarm). The score also counts as seen
+  when it is published while the home is in front (an empty path).
+- `WatchRoute`: `.checkIn(day)`, `.habits`, `.alarm`, `.night(day)` (`WatchNightView`). `WatchHomeView`'s
+  `navigationDestination` and `WatchModel.holdsInput(_:)` switch over every case, so a new route must be added
+  to both.
+- `SerenaWatchDelegate.handle(_ backgroundTasks:)`: a `WKApplicationRefreshBackgroundTask` goes to
+  `WatchScoreEngine.handleBackgroundRefresh`; a `WKWatchConnectivityRefreshBackgroundTask` activates the link,
+  waits for `waitUntilDelivered()` and the engine (at most 4 s), then completes once; any other task, and every
+  task in a demo launch, completes at once.
+- The complications (`WatchWidgets/Sources/SerenaWatchWidgets.swift`, kinds `serena.brief` and
+  `serena.watch.alarm`) read only `brief.json` and never Health: each timeline entry carries
+  `brief.face(at:clock:)`; entries at now and at `faceChanges`, plus the alarm and lights-out; policy
+  `.after(first face change)`, or 6 h when nothing changes.
 
 ## Launch arguments (screenshots in CI)
 
@@ -370,7 +506,8 @@ See [HERA.md](HERA.md#waking-up-wakejson) for the rules and [NIGHT-MESSAGE.md](N
 | `recovery` | a harmless alias for `tonight` (old CI arguments) |
 
 Also `-Tour`, `-TourStep <id>`, `-ResetTour`. Sheets open once the window is up (and, for a night, once
-the analysis has one). The screens CI captures are listed in `Config/ci.env`.
+the analysis has one). The screens CI captures are listed in `Config/ci.env`. The watch's `home` (`WATCH_SCREENS`)
+shows the sample night's hero: in demo launches the face is pinned to 07:30 and the Health card never shows.
 
 ## Rules for the app code
 - Swift 5 language mode, iOS/watchOS 26 SDK (Xcode 26). No API newer than iOS 26.
@@ -382,12 +519,19 @@ the analysis has one). The screens CI captures are listed in `Config/ci.env`.
 - Every custom graphic has an accessibility label or is hidden from VoiceOver; Dynamic Type works; touch
   targets are at least 44 pt; Reduce Motion turns movement off; night views stay static.
 - Demo launches (`-Demo`), the tour and previews never touch Health, alarms, the microphone, the
-  network, Thalia, Hera or the night message.
+  network, Thalia, Hera or the night message. On the watch the score engine is off in them and the Health card
+  never shows.
 - Apple Health values never go to iCloud, the Thalia exchange or the diary. The wake-up state, the stop intent's
   inbox, the night message's record, `wake.json` and the key-value store never hold an Apple Health value. Known
-  exceptions, both device-only: the watch caches the brief it gets from the iPhone (last night's score, time
-  asleep, bedtime and final wake-up) in its UserDefaults (`serena.watch.brief`), and the widgets' `brief.json` in
-  the App Group holds the same brief. Serena never writes to Apple Health (`toShare: []`).
+  exceptions, all on the person's own devices (between the iPhone and the watch only over WatchConnectivity):
+  - the watch reads its own sleep from Apple Health and keeps the records in memory only;
+  - in its UserDefaults the watch caches the brief it gets from the iPhone (last night's score, time asleep,
+    bedtime, final wake-up, source, the score's parts and the score basis) in `serena.watch.brief`, the score
+    bases in `serena.watch.scoreBasis`, and the night it scored itself in `serena.watch.ownBrief`;
+  - the widgets' `brief.json` in the App Group holds the slimmed brief (`forWidgets()`) and is excluded from
+    backup.
+
+  Serena never writes to Apple Health (`toShare: []` on both devices).
 - The wake-up detection, `wake.json` and the night message are the iPhone's only (`UIDevice` idiom `.phone`).
 - A launch before the first unlock starts no service and opens no store (`ProtectedData`).
 - `Vendor/BinisoftKit` is synced from the handbook; don't edit it here.

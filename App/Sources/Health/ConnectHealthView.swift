@@ -91,7 +91,7 @@ struct ConnectHealthView: View {
                     .accessibilityHidden(true)
             }
             .accessibilityAddTraits(.isHeader)
-            Text("Was Serena aus Apple Health liest, bleibt auf diesem iPhone und wird nie mit iCloud synchronisiert. Mit iCloud synchronisiert Serena nur deine eigenen Einträge, etwa Schlaftagebuch, Routinen und Programme.")
+            Text("Was Serena aus Apple Health liest, bleibt auf deinen Geräten und wird nie mit iCloud synchronisiert. Mit iCloud synchronisiert Serena nur deine eigenen Einträge, etwa Schlaftagebuch, Routinen und Programme.")
                 .font(.footnote)
                 .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

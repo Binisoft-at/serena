@@ -2,8 +2,12 @@ import SwiftUI
 import WidgetKit
 import SerenaCore
 
-/// Watch complications and Smart Stack widgets: the next alarm and last night's Schlafwert, from the brief the
-/// iPhone app (and the watch app, with alarm changes made on the wrist) writes into the shared App Group.
+/// Watch complications and Smart Stack widgets: the next alarm and Serena's Schlafwert of last night, from the
+/// brief the watch app writes into the shared App Group (the iPhone's brief with the watch's own score where it is
+/// better, tonight's alarm from the watch's settings; slimmed by `SerenaBrief.forWidgets`). What shows at a moment
+/// is Core's `BriefFace`, the table the watch's home follows too: a number only for this morning's night, never
+/// from the evening start (DESIGN.md: nothing before sleep), "Wird ausgewertet …" until the night is there, an
+/// older night only with its day.
 @main
 struct SerenaWatchWidgets: WidgetBundle {
     var body: some Widget {
@@ -19,29 +23,89 @@ struct WatchComplicationEntry: TimelineEntry {
     let brief: SerenaBrief?
     var isSample = false
     var relevance: TimelineEntryRelevance?
+    /// What shows at `date` (Core's table); the gallery's sample shows its night.
+    let face: BriefFace
 
-    /// Tonight's alarm while it is still ahead.
+    init(date: Date, brief: SerenaBrief?, isSample: Bool = false, relevance: TimelineEntryRelevance? = nil) {
+        self.date = date
+        self.brief = brief
+        self.isSample = isSample
+        self.relevance = relevance
+        if isSample, let night = brief?.lastNight {
+            face = .score(night)
+        } else {
+            face = brief?.face(at: date, clock: .current) ?? .empty
+        }
+    }
+
+    var clock: DayClock { .current }
+
+    /// Tonight's alarm while it is still ahead (the "Wecker" complication shows it whatever the face).
     var alarmAt: Date? {
         guard let tonight = brief?.tonight, tonight.alarmOn, let wakeAt = tonight.wakeAt, wakeAt > date else { return nil }
         return wakeAt
     }
 
-    var score: Int? { brief?.lastNight?.score }
+    var alarmText: String? { alarmAt.map { SerenaFormat.clock($0, clock: clock) } }
 
-    var alarmText: String? { alarmAt.map { SerenaFormat.clock($0, clock: .current) } }
+    /// "Wecker 06:30" or "Kein Wecker".
+    var alarmLine: String { alarmText.map { "Wecker \($0)" } ?? WatchComplicationCopy.noAlarm }
 
-    /// Lights out tonight while it is still ahead.
-    var lightsOutText: String? {
-        guard let lightsOut = brief?.tonight?.lightsOutAt, lightsOut > date else { return nil }
-        return SerenaFormat.clock(lightsOut, clock: .current)
+    /// The number: only on `.score`, this morning's night.
+    var score: Int? { face.score }
+
+    /// The number's word ("Gut").
+    var word: String? {
+        guard let night = face.lastNight else { return nil }
+        return night.label ?? night.score.map { ScoreLabel(score: $0).title }
     }
 
-    var isInBed: Bool { brief?.inBedSince != nil }
+    /// "Schlafwert 82 · Gut".
+    var scoreLine: String? {
+        guard let score else { return nil }
+        return word.map { "\(WatchComplicationCopy.title) \(score) · \($0)" } ?? "\(WatchComplicationCopy.title) \(score)"
+    }
 
-    /// The corner's curved label when no alarm is ahead.
-    var cornerText: String {
-        guard let score else { return "Kein Wecker" }
-        return "Schlafwert \(score)"
+    /// "7 h 12 min geschlafen" with the number.
+    var asleepLine: String? {
+        face.lastNight.map { SerenaFormat.duration($0.asleepMinutes) + " geschlafen" }
+    }
+
+    /// The evening's lights-out ("Licht aus 22:30") or the night's "Gute Nacht" – the faces without a number.
+    var tonightLine: String? {
+        switch face {
+        case .evening(let lightsOutAt, _):
+            guard let lightsOutAt else { return WatchComplicationCopy.tonight }
+            return WatchComplicationCopy.lightsOut(SerenaFormat.clock(lightsOutAt, clock: clock))
+        case .night(_, _):
+            return WatchComplicationCopy.goodNight
+        case .score(_), .pending, .missing(_), .empty:
+            return nil
+        }
+    }
+
+    /// "Zuletzt 78 · Mo." on `.missing` with an older night.
+    var previousLine: String? {
+        guard case .missing(let previous) = face, let previous else { return nil }
+        return WatchComplicationCopy.previous(previous, now: date, clock: clock)
+    }
+
+    /// "Im Bett seit 22:41" while a night is open.
+    var inBedLine: String? {
+        guard case .night(_, let inBedSince) = face, let inBedSince else { return nil }
+        return "Im Bett seit \(SerenaFormat.clock(inBedSince, clock: clock))"
+    }
+
+    /// The short word of a face without a number (corner labels, inline, the alarm-led summary).
+    var faceWord: String {
+        if let scoreLine { return scoreLine }
+        if let tonightLine { return tonightLine }
+        switch face {
+        case .pending: return WatchComplicationCopy.pending
+        case .missing(_): return WatchComplicationCopy.missing
+        case .empty: return WatchComplicationCopy.noScoreYet
+        case .score(_), .evening(_, _), .night(_, _): return WatchComplicationCopy.title
+        }
     }
 }
 
@@ -59,30 +123,65 @@ struct WatchComplicationProvider: TimelineProvider {
         }
     }
 
+    /// One entry now and one at every moment the face changes in the next 24 hours (Core's `faceChanges`), plus
+    /// the alarm leaving the face once it has rung and lights-out. Reloaded at the face's next change, when the
+    /// brief may say more; the app reloads on every publish anyway, so there is no extra reload while "Wird
+    /// ausgewertet …" shows (the extension can't read Health itself).
     func getTimeline(in context: Context, completion: @escaping (Timeline<WatchComplicationEntry>) -> Void) {
         let now = Date()
+        let clock = DayClock.current
         let brief = WidgetBridge.read()
-        var moments = [now]
-        // The alarm leaves the face once it has rung.
-        if let wakeAt = brief?.tonight?.wakeAt, wakeAt > now { moments.append(wakeAt.addingTimeInterval(60)) }
-        if let lightsOut = brief?.tonight?.lightsOutAt, lightsOut > now { moments.append(lightsOut.addingTimeInterval(60)) }
-        let entries = moments.sorted().map { moment in
-            WatchComplicationEntry(date: moment, brief: brief, relevance: Self.relevance(brief, at: moment))
+        let changes = brief?.faceChanges(after: now, clock: clock) ?? []
+        let entries = ([now] + Self.moments(brief, changes: changes, after: now)).map { moment in
+            var entry = WatchComplicationEntry(date: moment, brief: brief)
+            entry.relevance = Self.relevance(entry)
+            return entry
         }
-        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(30 * 60))))
+        let reload = changes.first ?? now.addingTimeInterval(Self.quietReload)
+        completion(Timeline(entries: entries, policy: .after(reload)))
     }
 
-    /// Higher in the Smart Stack in the evening before lights out and in the morning around the alarm.
-    static func relevance(_ brief: SerenaBrief?, at moment: Date) -> TimelineEntryRelevance {
-        guard let tonight = brief?.tonight else { return TimelineEntryRelevance(score: 5) }
-        if let wakeAt = tonight.wakeAt, abs(wakeAt.timeIntervalSince(moment)) < 45 * 60 {
+    /// Without a change of the face in the next 24 hours, the timeline is rebuilt after this long.
+    static let quietReload: TimeInterval = 6 * 3600
+
+    /// The face's changes, the alarm (+ 60 s) and lights-out (+ 60 s) within 24 hours after `now`, sorted and at
+    /// least `BriefFace.minimumSpacing` apart (from `now` too; a moment that comes sooner is taken that much later).
+    static func moments(_ brief: SerenaBrief?, changes: [Date], after now: Date) -> [Date] {
+        let end = now.addingTimeInterval(86_400)
+        var candidates = changes
+        for moment in [brief?.tonight?.wakeAt, brief?.tonight?.lightsOutAt].compactMap({ $0 }) where moment > now {
+            candidates.append(moment.addingTimeInterval(BriefFace.changeDelay))
+        }
+        var result: [Date] = []
+        var last = now
+        for moment in candidates.sorted() where moment > last && moment <= end {
+            let at = max(moment, last.addingTimeInterval(BriefFace.minimumSpacing))
+            guard at <= end else { break }
+            result.append(at)
+            last = at
+        }
+        return result
+    }
+
+    /// Higher in the Smart Stack in the first hours after waking with the score, around the alarm, while the
+    /// night is on its way, and in the evening.
+    static func relevance(_ entry: WatchComplicationEntry) -> TimelineEntryRelevance {
+        let moment = entry.date
+        if case .score(let night) = entry.face, let wake = night.wakeTime, moment >= wake,
+           moment.timeIntervalSince(wake) < 3 * 3600 {
+            return TimelineEntryRelevance(score: 90, duration: wake.addingTimeInterval(3 * 3600).timeIntervalSince(moment))
+        }
+        if let wakeAt = entry.brief?.tonight?.wakeAt, abs(wakeAt.timeIntervalSince(moment)) < 45 * 60 {
             return TimelineEntryRelevance(score: 80, duration: 45 * 60)
         }
-        if let windDown = tonight.windDownAt ?? tonight.lightsOutAt,
-           moment >= windDown.addingTimeInterval(-60 * 60), moment < windDown.addingTimeInterval(2 * 3600) {
-            return TimelineEntryRelevance(score: 60, duration: 30 * 60)
+        switch entry.face {
+        case .pending:
+            return TimelineEntryRelevance(score: 70)
+        case .evening(_, _):
+            return TimelineEntryRelevance(score: 60)
+        case .score(_), .missing(_), .night(_, _), .empty:
+            return TimelineEntryRelevance(score: entry.brief?.tonight == nil ? 5 : 10)
         }
-        return TimelineEntryRelevance(score: 10)
     }
 }
 
@@ -104,7 +203,7 @@ enum WatchComplicationSample {
 
 // MARK: - Widgets
 
-/// "Wecker": the next alarm (circular, rectangular, inline, corner).
+/// "Wecker": the next alarm (circular, rectangular, inline, corner); without one, this morning's Schlafwert.
 struct WatchAlarmComplication: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "serena.watch.alarm", provider: WatchComplicationProvider()) { entry in
@@ -112,12 +211,12 @@ struct WatchAlarmComplication: Widget {
                 .containerBackground(for: .widget) { WatchComplicationColor.surface }
         }
         .configurationDisplayName("Wecker")
-        .description("Dein nächster Wecker und der Schlafwert der letzten Nacht.")
+        .description("Dein nächster Wecker und am Morgen der Schlafwert der letzten Nacht.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
     }
 }
 
-/// "Schlafwert": last night's score as a gauge.
+/// "Schlafwert": Serena's score of last night as a gauge, in the morning and the day.
 struct WatchScoreComplication: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "serena.brief", provider: WatchComplicationProvider()) { entry in
@@ -125,7 +224,7 @@ struct WatchScoreComplication: Widget {
                 .containerBackground(for: .widget) { WatchComplicationColor.surface }
         }
         .configurationDisplayName("Schlafwert")
-        .description("Der Schlafwert der letzten Nacht.")
+        .description("Serenas Schlafwert der letzten Nacht – am Morgen, sobald die Nacht ausgewertet ist.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
     }
 }
@@ -169,9 +268,9 @@ struct WatchAlarmComplicationView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Wecker \(time)")
         } else if let score = entry.score {
-            WatchScoreGauge(score: score)
+            WatchScoreGauge(score: score, word: entry.word)
         } else {
-            WatchComplicationEmpty()
+            WatchComplicationSymbol(symbol: "moon.zzz", spoken: WatchComplicationCopy.noAlarm)
         }
     }
 
@@ -180,9 +279,10 @@ struct WatchAlarmComplicationView: View {
         if let time = entry.alarmText {
             Label("Wecker \(time)", systemImage: "alarm")
         } else if let score = entry.score {
-            Label("Schlafwert \(score)", systemImage: "moon.zzz")
+            Label("\(WatchComplicationCopy.title) \(score)", systemImage: "moon.zzz")
+                .privacySensitive()
         } else {
-            Label("Kein Wecker", systemImage: "alarm")
+            Label(WatchComplicationCopy.noAlarm, systemImage: "moon.zzz")
         }
     }
 
@@ -196,12 +296,21 @@ struct WatchAlarmComplicationView: View {
                     Text("Wecker \(time)")
                 }
                 .accessibilityLabel("Wecker \(time)")
+        } else if let score = entry.score {
+            Image(systemName: "moon.zzz.fill")
+                .font(.title3)
+                .widgetAccentable()
+                .widgetLabel {
+                    Text("\(WatchComplicationCopy.title) \(score)")
+                        .privacySensitive()
+                }
+                .accessibilityLabel(entry.scoreLine ?? "\(WatchComplicationCopy.title) \(score)")
         } else {
             Image(systemName: "moon.zzz.fill")
                 .font(.title3)
                 .widgetAccentable()
                 .widgetLabel {
-                    Text(entry.cornerText)
+                    Text(WatchComplicationCopy.noAlarm)
                 }
         }
     }
@@ -209,51 +318,97 @@ struct WatchAlarmComplicationView: View {
 
 struct WatchScoreComplicationView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     let entry: WatchComplicationEntry
 
     var body: some View {
         switch family {
         case .accessoryCircular:
-            if let score = entry.score {
-                WatchScoreGauge(score: score)
-            } else {
-                WatchComplicationEmpty()
-            }
+            circular
         case .accessoryInline:
-            if let score = entry.score {
-                Label("Schlafwert \(score)", systemImage: "moon.zzz")
-            } else {
-                Label("Noch kein Schlafwert", systemImage: "moon.zzz")
-            }
+            inline
         case .accessoryCorner:
-            if let score = entry.score {
-                Text("\(score)")
-                    .font(.title3.weight(.bold))
-                    .monospacedDigit()
-                    .widgetCurvesContent()
-                    .widgetLabel {
-                        Gauge(value: Double(score), in: 0...100) {
-                            Text("Schlafwert")
-                        }
-                        .tint(WatchComplicationColor.score(score))
-                    }
-                    .accessibilityLabel("Schlafwert \(score)")
-            } else {
-                Image(systemName: "moon.zzz.fill")
-                    .font(.title3)
-                    .widgetAccentable()
-                    .widgetLabel {
-                        Text("Schlafwert")
-                    }
-                    .accessibilityLabel("Noch kein Schlafwert")
-            }
+            corner
         default:
             WatchComplicationSummary(entry: entry, leadsWithAlarm: false)
         }
     }
+
+    @ViewBuilder
+    private var circular: some View {
+        switch entry.face {
+        case .score(_):
+            if let score = entry.score {
+                WatchScoreGauge(score: score, word: entry.word)
+            }
+        case .pending:
+            ZStack {
+                AccessoryWidgetBackground()
+                Text("–")
+                    .font(.title2.weight(.semibold))
+                    .widgetAccentable()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WatchComplicationCopy.pending)
+        case .missing(_):
+            WatchComplicationSymbol(symbol: "moon.zzz", spoken: WatchComplicationCopy.missing)
+        case .evening(_, _), .night(_, _):
+            WatchComplicationSymbol(symbol: "moon.zzz.fill", spoken: entry.tonightLine ?? WatchComplicationCopy.tonight)
+        case .empty:
+            WatchComplicationSymbol(symbol: "moon.zzz", spoken: WatchComplicationCopy.noScoreYet)
+        }
+    }
+
+    @ViewBuilder
+    private var inline: some View {
+        if let score = entry.score {
+            ViewThatFits {
+                Label(entry.scoreLine ?? "\(WatchComplicationCopy.title) \(score)", systemImage: "moon.zzz")
+                Label("\(WatchComplicationCopy.title) \(score)", systemImage: "moon.zzz")
+            }
+            .privacySensitive()
+        } else {
+            Label(entry.faceWord, systemImage: "moon.zzz")
+        }
+    }
+
+    @ViewBuilder
+    private var corner: some View {
+        if let score = entry.score {
+            Text("\(score)")
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+                .privacySensitive()
+                .widgetCurvesContent()
+                .widgetLabel {
+                    Gauge(value: Double(score), in: 0...100) {
+                        Text(WatchComplicationCopy.title)
+                    }
+                    .tint(WatchComplicationColor.gauge(score, dimmed: isLuminanceReduced))
+                    .privacySensitive()
+                }
+                .accessibilityLabel(entry.scoreLine ?? "\(WatchComplicationCopy.title) \(score)")
+        } else {
+            Image(systemName: "moon.zzz.fill")
+                .font(.title3)
+                .widgetAccentable()
+                .widgetLabel {
+                    Text(cornerLabel)
+                }
+                .accessibilityLabel(cornerLabel)
+        }
+    }
+
+    /// "Schlafwert folgt", "Kein Schlafwert", "Licht aus 22:30", "Gute Nacht"; "Schlafwert" with no night yet.
+    private var cornerLabel: String {
+        if case .empty = entry.face { return WatchComplicationCopy.title }
+        return entry.faceWord
+    }
 }
 
-/// The rectangular complication / Smart Stack widget: "Wecker 06:30 · Schlafwert 82".
+/// The rectangular complication / Smart Stack widget, three short rows. Led by the score: "Schlafwert" / "82 Gut" /
+/// "7 h 12 min geschlafen", or "Wird ausgewertet …", "Kein Schlafwert", tonight's lights-out. Led by the alarm:
+/// "Wecker 06:30" / "Schlafwert 82 · Gut" / the time asleep.
 struct WatchComplicationSummary: View {
     let entry: WatchComplicationEntry
     let leadsWithAlarm: Bool
@@ -269,51 +424,82 @@ struct WatchComplicationSummary: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            Text(detail)
-                .font(.footnote)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(footer)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            middle
+            if let footer {
+                Text(footer)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .privacySensitive(footerIsSensitive)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
-    private var alarm: String { entry.alarmText.map { "Wecker \($0)" } ?? "Kein Wecker" }
-    private var score: String { entry.score.map { "Schlafwert \($0)" } ?? "Noch kein Schlafwert" }
-
-    private var title: String { leadsWithAlarm ? alarm : score }
-
-    private var detail: String {
-        if leadsWithAlarm {
-            if entry.score != nil { return score }
-            return entry.isInBed ? "Gute Nacht" : "Serena"
+    private var title: String {
+        if leadsWithAlarm { return entry.alarmLine }
+        switch entry.face {
+        case .evening(_, _), .night(_, _): return WatchComplicationCopy.tonight
+        case .score(_), .pending, .missing(_), .empty: return WatchComplicationCopy.title
         }
-        if let minutes = entry.brief?.lastNight?.asleepMinutes, entry.score != nil {
-            return "Geschlafen " + SerenaFormat.duration(minutes)
-        }
-        return alarm
     }
 
-    private var footer: String {
+    @ViewBuilder
+    private var middle: some View {
+        if !leadsWithAlarm, let score = entry.score {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(score)")
+                    .font(.title3.weight(.bold))
+                    .monospacedDigit()
+                    .privacySensitive()
+                if let word = entry.word {
+                    Text(word)
+                        .font(.footnote)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+        } else {
+            Text(detail)
+                .font(.footnote)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .privacySensitive(entry.score != nil)
+        }
+    }
+
+    /// The middle row without the big number.
+    private var detail: String {
+        if leadsWithAlarm { return entry.faceWord }
+        switch entry.face {
+        case .pending: return WatchComplicationCopy.evaluating
+        case .missing(_): return WatchComplicationCopy.missing
+        case .evening(_, _), .night(_, _): return entry.tonightLine ?? WatchComplicationCopy.goodNight
+        case .score(_), .empty: return WatchComplicationCopy.none
+        }
+    }
+
+    /// The last row: the sample's mark, the time asleep, an older night with its day, the open night, the alarm.
+    private var footer: String? {
         if entry.isSample { return "Beispiel" }
-        if entry.isInBed { return "Im Bett" }
-        if let lightsOut = entry.lightsOutText { return "Licht aus \(lightsOut)" }
-        // Led by the score, the alarm comes last (without a score it is the detail already).
-        if !leadsWithAlarm, entry.score != nil { return alarm }
-        if let label = entry.brief?.lastNight?.label { return label }
-        if let minutes = entry.brief?.lastNight?.asleepMinutes { return "Geschlafen " + SerenaFormat.duration(minutes) }
-        return WatchComplicationCopy.short
+        if let asleep = entry.asleepLine { return asleep }
+        if let previous = entry.previousLine { return previous }
+        if let inBed = entry.inBedLine, entry.alarmText == nil || leadsWithAlarm { return inBed }
+        return leadsWithAlarm ? nil : entry.alarmLine
+    }
+
+    private var footerIsSensitive: Bool {
+        !entry.isSample && (entry.asleepLine != nil || entry.previousLine != nil)
     }
 }
 
-/// Last night's score in a circular gauge.
+/// This morning's score in a circular gauge, white and dimmer while the face is dimmed (Always On).
 struct WatchScoreGauge: View {
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     let score: Int
+    var word: String?
 
     var body: some View {
         Gauge(value: Double(score), in: 0...100) {
@@ -322,30 +508,60 @@ struct WatchScoreGauge: View {
             Text("\(score)")
         }
         .gaugeStyle(.accessoryCircular)
-        .tint(WatchComplicationColor.score(score))
+        .tint(WatchComplicationColor.gauge(score, dimmed: isLuminanceReduced))
         .widgetAccentable()
-        .accessibilityLabel("Schlafwert \(score)")
+        .privacySensitive()
+        .accessibilityLabel(word.map { "\(WatchComplicationCopy.title) \(score), \($0)" } ?? "\(WatchComplicationCopy.title) \(score)")
     }
 }
 
-struct WatchComplicationEmpty: View {
+/// A moon without a number: no night yet, no measurement, the evening and the night.
+struct WatchComplicationSymbol: View {
+    let symbol: String
+    let spoken: String
+
     var body: some View {
         ZStack {
             AccessoryWidgetBackground()
-            Image(systemName: "moon.zzz")
+            Image(systemName: symbol)
                 .font(.title3)
                 .widgetAccentable()
         }
-        .accessibilityLabel("Noch kein Schlafwert")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
     }
 }
 
 // MARK: - Look
 
-/// The complications' empty text: the short variant of the handoff's "Hier erscheint deine Nacht, sobald eine
-/// Aufzeichnung vorliegt." (the full sentence doesn't fit any watch family).
+/// The complications' texts (German, calm). `none` is the short variant of the handoff's "Hier erscheint deine
+/// Nacht, sobald eine Aufzeichnung vorliegt." (the full sentence doesn't fit any watch family).
 enum WatchComplicationCopy {
-    static let short = "Noch keine Aufzeichnung"
+    /// Serena's number, named so it isn't taken for the system's sleep score.
+    static let title = "Schlafwert"
+    static let pending = "Schlafwert folgt"
+    static let evaluating = "Wird ausgewertet …"
+    /// Neutral on purpose: the extension can't tell "no night" from "a night the watch has but can't score yet".
+    static let missing = "Kein Schlafwert"
+    static let tonight = "Heute Nacht"
+    static let goodNight = "Gute Nacht"
+    static let noAlarm = "Kein Wecker"
+    static let noScoreYet = "Noch kein Schlafwert"
+    static let none = "Noch keine Aufzeichnung"
+
+    /// "Licht aus 22:30".
+    static func lightsOut(_ time: String) -> String { "Licht aus \(time)" }
+
+    /// "Zuletzt 78 · Mo." (within the week, so the weekday is enough), "Zuletzt 78 · Gestern".
+    static func previous(_ night: SerenaBrief.LastNight, now: Date, clock: DayClock) -> String {
+        let yesterday = clock.day(clock.day(now), adding: -1)
+        let weekday = clock.weekday(night.wakeDay)
+        let day = night.wakeDay == yesterday
+            ? "Gestern"
+            : ScheduleDay.shortNames[max(0, min(6, weekday - 1))] + "."
+        guard let score = night.score else { return "Zuletzt \(day)" }
+        return "Zuletzt \(score) · \(day)"
+    }
 }
 
 /// The complications' colours: copies of the handoff's dark tokens (DATA/design_tokens.json; the watch is always
@@ -368,6 +584,11 @@ enum WatchComplicationColor {
         case .good: good
         case .fair, .poor: attention
         }
+    }
+
+    /// A score gauge's tint: the score colour, white and dimmer while the face is dimmed (Always On).
+    static func gauge(_ score: Int, dimmed: Bool) -> Color {
+        dimmed ? Color.white.opacity(0.6) : self.score(score)
     }
 }
 

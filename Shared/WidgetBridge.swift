@@ -6,7 +6,9 @@ import WidgetKit
 #endif
 
 /// The brief for widgets and complications in the shared App Group: `<group>/Serena/brief.json`.
-/// Only this small summary goes there – never the app's records or raw Health samples.
+/// Only this small summary goes there – never the app's records or raw Health samples. The group is shared with
+/// the sibling apps, so the file holds only what the glanceable surfaces show (`SerenaBrief.forWidgets()`: no score
+/// parts, source, device or score basis), and it is excluded from backups like every Health-derived file.
 enum WidgetBridge {
     nonisolated(unsafe) private static var lastPublished: SerenaBrief?
 
@@ -16,12 +18,17 @@ enum WidgetBridge {
         return root.appendingPathComponent(AppInfo.name, isDirectory: true)
     }
 
-    /// Writes the brief and reloads the widgets when something changed.
+    /// Writes the brief, slimmed for the widgets (on the iPhone and the watch alike), and reloads the widgets when
+    /// that changed.
     static func publish(_ brief: SerenaBrief) {
-        guard !brief.hasSameContent(as: lastPublished), let folder else { return }
+        let slim = brief.forWidgets()
+        guard !slim.hasSameContent(as: lastPublished), let folder else { return }
+        let file = SnapshotFile<SerenaBrief>(folder: folder, name: SerenaBrief.fileName)
         do {
-            try SnapshotFile<SerenaBrief>(folder: folder, name: SerenaBrief.fileName).write(brief)
-            lastPublished = brief
+            try file.write(slim)
+            lastPublished = slim
+            // The atomic write replaces the file, and with it the flag: set it after every write.
+            excludeFromBackup(file.url)
             #if canImport(WidgetKit)
             WidgetCenter.shared.reloadAllTimelines()
             #endif
@@ -33,5 +40,23 @@ enum WidgetBridge {
     static func read() -> SerenaBrief? {
         guard let folder else { return nil }
         return SnapshotFile<SerenaBrief>(folder: folder, name: SerenaBrief.fileName).read()
+    }
+
+    /// Keeps the file out of iCloud and computer backups, read back from the file system (as
+    /// `HeraDelivery.excludeFromBackup` does). A failure is logged; the widgets still get the file.
+    private static func excludeFromBackup(_ url: URL) {
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var target = url
+        do {
+            try target.setResourceValues(values)
+            var check = url
+            check.removeAllCachedResourceValues()
+            if try check.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup != true {
+                AppLog.warning("Widget brief: backup exclusion doesn't read back as set", category: "widgets")
+            }
+        } catch {
+            AppLog.warning("Widget brief: backup exclusion not set: \(error.localizedDescription)", category: "widgets")
+        }
     }
 }

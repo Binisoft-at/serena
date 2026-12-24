@@ -4,9 +4,10 @@ import WatchKit
 import BinisoftKit
 import SerenaCore
 
-/// Serena on the wrist: the smart alarm, the night button, the morning check-in and tonight's habits. It opens the
-/// same store as the iPhone (synced on its own through the app's iCloud container), gets the brief and the settings
-/// from the iPhone (WatchConnectivity) and arms the alarm whenever it comes to the front.
+/// Serena on the wrist: last night's Schlafwert, the smart alarm, the night button, the morning check-in and
+/// tonight's habits. It opens the same store as the iPhone (synced on its own through the app's iCloud container),
+/// gets the brief and the settings from the iPhone (WatchConnectivity), scores this morning's night itself from the
+/// watch's Apple Health (`WatchScoreEngine`) and arms the alarm whenever it comes to the front.
 @main
 struct SerenaWatchApp: App {
     @WKApplicationDelegateAdaptor(SerenaWatchDelegate.self) private var delegate
@@ -16,7 +17,8 @@ struct SerenaWatchApp: App {
         AppLog.bootstrap(appName: AppInfo.name)
         let opened = Persistence.open()
         let model = WatchModel(container: opened.container)
-        // Before the system can hand over an alarm session (`SerenaWatchDelegate.handle(_:)`).
+        // Before the system can hand over an alarm session (`SerenaWatchDelegate.handle(_:)`). Nothing in it
+        // waits: the score engine reads Apple Health in a task of its own.
         model.start()
         _model = State(initialValue: model)
     }
@@ -30,8 +32,9 @@ struct SerenaWatchApp: App {
     }
 }
 
-/// The navigation stack with the ring screen and the morning check-in on top of it (presented from the stack, so
-/// they also appear while a page is pushed); plans the alarm each time the app comes to the front.
+/// The navigation stack with the ring screen on top of it (presented from the stack, so it also appears while a
+/// page is pushed); plans the alarm and reads the night each time the app comes to the front. After the alarm no
+/// sheet covers the home: the score is its first row, the check-in a row below it.
 struct WatchRootView: View {
     @Environment(WatchModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -47,37 +50,47 @@ struct WatchRootView: View {
             WatchRingView()
                 .environment(model)
         }
-        .sheet(item: $model.checkIn) { request in
-            NavigationStack {
-                WatchCheckInView(wakeDay: request.wakeDay, isSheet: true)
-            }
-            .environment(model)
-            .modelContainer(model.container)
-        }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { model.becameActive() }
+            switch phase {
+            case .active: model.becameActive()
+            case .background: model.wentToBackground()
+            default: break
+            }
         }
     }
 }
 
-/// WatchKit's app delegate: the system relaunches Serena for a scheduled alarm session and hands it over here.
+/// WatchKit's app delegate: the system relaunches Serena for a scheduled alarm session and hands it over here, and
+/// wakes it in the background for the score's refresh and for content from the iPhone.
 @MainActor
 final class SerenaWatchDelegate: NSObject, WKApplicationDelegate {
     func handle(_ extendedRuntimeSession: WKExtendedRuntimeSession) {
-        // The delegate must be set right here, or the system ends the session.
+        // The delegate must be set right here, or the system ends the session. Nothing runs before it.
         WatchAlarmSession.shared.adopt(extendedRuntimeSession)
     }
 
     func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
         for task in backgroundTasks {
-            guard task is WKWatchConnectivityRefreshBackgroundTask, !LaunchOptions.current.isDemo else {
+            guard !LaunchOptions.current.isDemo else {
                 task.setTaskCompletedWithSnapshot(false)
                 continue
             }
-            // WatchConnectivity delivers on its own queue once the session is active; give it a moment.
-            WatchLink.shared.activate()
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(4))
+            switch task {
+            case let refresh as WKApplicationRefreshBackgroundTask:
+                // `WatchScoreSchedule`: read this morning's night, publish it, ask for the next refresh.
+                WatchScoreEngine.shared.handleBackgroundRefresh(refresh)
+            case let connectivity as WKWatchConnectivityRefreshBackgroundTask:
+                // WatchConnectivity delivers on its own queue once the session is active: done once nothing is
+                // pending any more and the new brief is published (`WatchModel.start`'s `onBrief`).
+                let completion = WatchTaskCompletion(connectivity)
+                connectivity.expirationHandler = { completion.complete(snapshot: false) }
+                WatchLink.shared.activate()
+                Task { @MainActor in
+                    await WatchLink.shared.waitUntilDelivered()
+                    await WatchScoreEngine.shared.settle(within: .seconds(4))
+                    completion.complete(snapshot: false)
+                }
+            default:
                 task.setTaskCompletedWithSnapshot(false)
             }
         }

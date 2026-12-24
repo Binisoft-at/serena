@@ -3,9 +3,10 @@ import SwiftData
 import SerenaCore
 
 /// The quick morning check-in on the wrist: how you slept, how fit you feel, and a few tags (Core's titles).
-/// Opened from the home list or, as a sheet, after the alarm was stopped. Reads and writes the diary night of the
-/// wake day (`SerenaStore.diaryNight` / `checkIn`, the record that holds the night's times), so a nap or a second
-/// copy of the night never takes the answers.
+/// Opened from the home list – the "Wie hast du geschlafen?" row right under the score while the night isn't rated,
+/// or the "Morgen-Check-in" link; no sheet covers the score after the alarm any more (`isSheet` stays for a caller
+/// that presents it). Reads and writes the diary night of the wake day (`SerenaStore.diaryNight` / `checkIn`, the
+/// record that holds the night's times), so a nap or a second copy of the night never takes the answers.
 struct WatchCheckInView: View {
     let wakeDay: String
     var isSheet = false

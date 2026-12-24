@@ -133,9 +133,28 @@ public struct HealthDayRecord: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// A small summary of where you stand – written to the App Group for the widgets and sent to the watch.
-/// Holds no raw Health samples, only the numbers the glanceable surfaces show.
+/// A small summary of where you stand – sent to the watch and, slimmed with `forWidgets()`, written to the App
+/// Group for the widgets and complications. Holds no raw Health samples, only the numbers the glanceable
+/// surfaces show, plus (iPhone → watch only) what the watch needs to score its own night (`scoreBasis`).
+///
+/// The fields added later (`basis`, `device`, `sourceName`, `contributors`, `scoreBasis`, `healthIsUsual`) are
+/// optional and decode leniently: a brief from an older build still decodes, and an unknown value from a newer
+/// one reads as nil instead of failing the whole brief.
 public struct SerenaBrief: Codable, Equatable, Sendable {
+    /// Where a night's figures came from.
+    public enum Basis: String, Codable, Sendable {
+        /// A night from Apple Health (with the diary's lights-out where it fits).
+        case health
+        /// Serena's diary only.
+        case diary
+    }
+
+    /// The device that computed a night's score.
+    public enum Device: String, Codable, Sendable {
+        case phone
+        case watch
+    }
+
     public struct LastNight: Codable, Equatable, Sendable {
         public var wakeDay: String
         public var score: Int?
@@ -144,9 +163,24 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
         public var headline: String?
         public var bedtime: Date?
         public var wakeTime: Date?
+        /// Apple Health or the diary; nil from an older build.
+        public var basis: Basis?
+        /// Who computed it; nil from an older build (always the iPhone then).
+        public var device: Device?
+        /// "Apple Watch", "Sleep Cycle", "Schlaftagebuch" (`NightAnalysis.sourceName`).
+        public var sourceName: String?
+        /// The score's weighted parts (`SleepScore.contributors`), for the watch's night detail. Never in the
+        /// App Group file (`forWidgets()`).
+        public var contributors: [ScoreContributor]?
+        /// True when the watch scored it with a basis made for an earlier night (`ScoreBasis.isExact` false): close
+        /// to the iPhone's number, not exactly it; the night detail says so. nil when exact, on the iPhone and from
+        /// an older build. Never in the App Group file.
+        public var isApproximate: Bool?
 
         public init(wakeDay: String, score: Int? = nil, label: String? = nil, asleepMinutes: Double,
-                    headline: String? = nil, bedtime: Date? = nil, wakeTime: Date? = nil) {
+                    headline: String? = nil, bedtime: Date? = nil, wakeTime: Date? = nil, basis: Basis? = nil,
+                    device: Device? = nil, sourceName: String? = nil, contributors: [ScoreContributor]? = nil,
+                    isApproximate: Bool? = nil) {
             self.wakeDay = wakeDay
             self.score = score
             self.label = label
@@ -154,6 +188,42 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
             self.headline = headline
             self.bedtime = bedtime
             self.wakeTime = wakeTime
+            self.basis = basis
+            self.device = device
+            self.sourceName = sourceName
+            self.contributors = contributors
+            self.isApproximate = isApproximate
+        }
+
+        /// An analysed night as the brief shows it; nil without metrics. The one mapping for the iPhone's brief
+        /// (`make`) and the watch's own score (`WatchScore`), so both fill every field alike.
+        public init?(_ night: NightAnalysis, headline: String?, device: Device) {
+            guard let metrics = night.metrics else { return nil }
+            self.init(wakeDay: night.wakeDay, score: night.score?.score, label: night.score?.label.title,
+                      asleepMinutes: metrics.asleepMinutes, headline: headline, bedtime: metrics.inBedStart,
+                      wakeTime: metrics.finalWake, basis: night.night != nil ? .health : .diary, device: device,
+                      sourceName: night.sourceName, contributors: night.score?.contributors)
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case wakeDay, score, label, asleepMinutes, headline, bedtime, wakeTime, basis, device, sourceName, contributors,
+                 isApproximate
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            wakeDay = try c.decode(String.self, forKey: .wakeDay)
+            score = try? c.decodeIfPresent(Int.self, forKey: .score)
+            label = try? c.decodeIfPresent(String.self, forKey: .label)
+            asleepMinutes = try c.decode(Double.self, forKey: .asleepMinutes)
+            headline = try? c.decodeIfPresent(String.self, forKey: .headline)
+            bedtime = try? c.decodeIfPresent(Date.self, forKey: .bedtime)
+            wakeTime = try? c.decodeIfPresent(Date.self, forKey: .wakeTime)
+            basis = try? c.decodeIfPresent(Basis.self, forKey: .basis)
+            device = try? c.decodeIfPresent(Device.self, forKey: .device)
+            sourceName = try? c.decodeIfPresent(String.self, forKey: .sourceName)
+            contributors = try? c.decodeIfPresent([ScoreContributor].self, forKey: .contributors)
+            isApproximate = try? c.decodeIfPresent(Bool.self, forKey: .isApproximate)
         }
     }
 
@@ -186,31 +256,102 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
     public var tonight: Tonight?
     /// The diary night in progress (Going to bed tapped), if any.
     public var inBedSince: Date?
+    /// What the watch needs to score tonight's night itself (`WatchScore`): iPhone → watch only, never in the
+    /// App Group file (`forWidgets()`).
+    public var scoreBasis: ScoreBasis?
+    /// Apple Health is the usual source (`NightMessagePlan.healthIsUsual`): then a diary-only night of this
+    /// morning waits for Health until 12:00 (`BriefFace`), so the number doesn't jump when the watch's night
+    /// lands. nil from an older build (no waiting).
+    public var healthIsUsual: Bool?
 
     public init(generatedAt: Date = Date(), lastNight: LastNight? = nil, debtMinutes: Double? = nil,
-                tonight: Tonight? = nil, inBedSince: Date? = nil) {
+                tonight: Tonight? = nil, inBedSince: Date? = nil, scoreBasis: ScoreBasis? = nil,
+                healthIsUsual: Bool? = nil) {
         self.generatedAt = generatedAt
         self.lastNight = lastNight
         self.debtMinutes = debtMinutes
         self.tonight = tonight
         self.inBedSince = inBedSince
+        self.scoreBasis = scoreBasis
+        self.healthIsUsual = healthIsUsual
     }
 
-    /// Equal apart from the time it was made – no need to rewrite the file or reload widgets.
+    private enum CodingKeys: String, CodingKey {
+        case generatedAt, lastNight, debtMinutes, tonight, inBedSince, scoreBasis, healthIsUsual
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        generatedAt = try c.decode(Date.self, forKey: .generatedAt)
+        lastNight = try c.decodeIfPresent(LastNight.self, forKey: .lastNight)
+        debtMinutes = try c.decodeIfPresent(Double.self, forKey: .debtMinutes)
+        tonight = try c.decodeIfPresent(Tonight.self, forKey: .tonight)
+        inBedSince = try c.decodeIfPresent(Date.self, forKey: .inBedSince)
+        scoreBasis = try? c.decodeIfPresent(ScoreBasis.self, forKey: .scoreBasis)
+        healthIsUsual = try? c.decodeIfPresent(Bool.self, forKey: .healthIsUsual)
+    }
+
+    /// Equal apart from the time it was made (`generatedAt`, `scoreBasis.madeAt`) – no need to send it again,
+    /// rewrite the file or reload widgets.
     public func hasSameContent(as other: SerenaBrief?) -> Bool {
         guard var other else { return false }
         other.generatedAt = generatedAt
+        if let madeAt = scoreBasis?.madeAt { other.scoreBasis?.madeAt = madeAt }
         return other == self
     }
 
-    /// The brief from an analysis, tonight's plan and the open diary night.
+    /// The brief for the App Group file (`brief.json`) that the widgets and complications read: only the fields
+    /// they show or `BriefFace` reads, listed one by one below. The group is shared with the sibling apps, so the
+    /// score's parts, the source, the device, the watch's score basis, the sleep debt, tonight's need, the
+    /// bedtime – and any field a later version adds – stay out unless they are added here on purpose. Applied on
+    /// both devices before `WidgetBridge` writes the file.
+    public func forWidgets() -> SerenaBrief {
+        let night = lastNight.map { night in
+            LastNight(wakeDay: night.wakeDay, score: night.score, label: night.label, asleepMinutes: night.asleepMinutes,
+                      headline: night.headline, wakeTime: night.wakeTime,
+                      // `BriefFace` needs it: a diary-only night of this morning waits for Health.
+                      basis: night.basis)
+        }
+        var plan = tonight
+        plan?.needMinutes = nil
+        return SerenaBrief(generatedAt: generatedAt, lastNight: night, tonight: plan, inBedSince: inBedSince,
+                           healthIsUsual: healthIsUsual)
+    }
+
+    /// The brief the watch shows and publishes: the iPhone's brief (it has tonight's bedtime recommendation, the
+    /// score basis and everything only the iPhone knows) with the better of the two last nights – the iPhone's
+    /// and the one the watch scored itself (`WatchScore`).
+    ///
+    /// A night whose wake day is after `today` is ignored; a newer wake day wins; for the same wake day, in
+    /// order: the iPhone's Health value (it sees every source and the full history; it is the number on Nächte),
+    /// the watch's Health value, the iPhone's diary value (or one from an older build without a basis), the
+    /// watch's diary value. `debtMinutes` comes from the same side as the night; `tonight` and `inBedSince`
+    /// from the iPhone when it has them (`WatchBriefPatch` patches both on the watch anyway).
+    public static func merged(phone: SerenaBrief?, watch: SerenaBrief?, today: String) -> SerenaBrief? {
+        guard var result = phone ?? watch else { return nil }
+        result.generatedAt = max(phone?.generatedAt ?? .distantPast, watch?.generatedAt ?? .distantPast)
+        result.tonight = phone?.tonight ?? watch?.tonight
+        result.inBedSince = phone?.inBedSince ?? watch?.inBedSince
+        let sides = [phone.map { (brief: $0, isPhone: true) }, watch.map { (brief: $0, isPhone: false) }]
+            .compactMap { $0 }
+            .compactMap { side -> (brief: SerenaBrief, night: LastNight, rank: Int)? in
+                guard let night = side.brief.lastNight, night.wakeDay <= today else { return nil }
+                let health = night.basis == .health
+                let rank = side.isPhone ? (health ? 3 : 1) : (health ? 2 : 0)
+                return (side.brief, night, rank)
+            }
+        let best = sides.max { ($0.night.wakeDay, $0.rank) < ($1.night.wakeDay, $1.rank) }
+        result.lastNight = best?.night
+        result.debtMinutes = best?.brief.debtMinutes
+        return result
+    }
+
+    /// The brief from an analysis, tonight's plan and the open diary night (on the iPhone).
     public static func make(analysis: SleepAnalysis?, story: NightStory?, settings: SerenaSettings,
                             openNight: NightLog?, clock: DayClock, now: Date = Date()) -> SerenaBrief {
         var brief = SerenaBrief(generatedAt: now)
-        if let latest = analysis?.latest, let metrics = latest.metrics {
-            brief.lastNight = LastNight(wakeDay: latest.wakeDay, score: latest.score?.score,
-                                        label: latest.score?.label.title, asleepMinutes: metrics.asleepMinutes,
-                                        headline: story?.headline, bedtime: metrics.inBedStart, wakeTime: metrics.finalWake)
+        if let latest = analysis?.latest, let night = LastNight(latest, headline: story?.headline, device: .phone) {
+            brief.lastNight = night
             brief.debtMinutes = latest.debt?.minutes
         }
         let tonightDay = analysis?.tonight.wakeDay ?? clock.day(clock.day(now), adding: 1)
@@ -225,6 +366,11 @@ public struct SerenaBrief: Codable, Equatable, Sendable {
                                 needMinutes: analysis?.tonight.need.totalMinutes)
         if let openNight, openNight.wokeAt == nil, openNight.outOfBedAt == nil {
             brief.inBedSince = openNight.inBedAt ?? openNight.asleepAt
+        }
+        if let analysis {
+            let basis = ScoreBasis.make(analysis: analysis, clock: clock, now: now)
+            brief.scoreBasis = basis
+            brief.healthIsUsual = NightMessagePlan.healthIsUsual(analysis.nights, day: basis.wakeDay, clock: clock)
         }
         return brief
     }

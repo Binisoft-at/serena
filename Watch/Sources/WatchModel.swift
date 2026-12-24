@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftData
+import WidgetKit
 import BinisoftKit
 import SerenaCore
 
@@ -9,17 +10,14 @@ enum WatchRoute: Hashable {
     case checkIn(String)
     case habits
     case alarm
-}
-
-/// The morning check-in offered after the alarm was stopped or the night ended.
-struct WatchCheckInRequest: Identifiable, Hashable {
-    let wakeDay: String
-    var id: String { wakeDay }
+    /// Last night's detail ("Was den Wert ausmacht") for a wake day.
+    case night(String)
 }
 
 /// The watch app's state and actions: the shared store (synced on its own through iCloud), the synced settings,
-/// the link to the iPhone and the smart alarm. Demo launches and previews keep everything in memory and never
-/// touch the alarm, WatchConnectivity or the complications.
+/// the link to the iPhone, the smart alarm and the watch's own score (`WatchScoreEngine`). Demo launches and
+/// previews keep everything in memory and never touch the alarm, WatchConnectivity, Apple Health or the
+/// complications.
 @MainActor
 @Observable
 final class WatchModel {
@@ -29,11 +27,17 @@ final class WatchModel {
     let settings: SettingsStore
     let link: WatchLink
     let alarm: WatchAlarmSession
+    let engine: WatchScoreEngine
 
     var path: [WatchRoute] = []
-    var checkIn: WatchCheckInRequest?
-    /// The moment the texts refer to ("Morgen", "Heute"); renewed whenever the app comes to the front.
+    /// The moment the texts refer to ("Morgen", "Heute"); renewed whenever the app comes to the front and
+    /// whenever the brief is published.
     private(set) var now = Date()
+    /// The brief the watch shows and publishes (`publishComplications`); nil before the first publish.
+    private(set) var displayBrief: SerenaBrief?
+    /// A Serena complication is on one of the watch's faces (WidgetKit); nil until known. The night detail
+    /// suggests adding one otherwise: background refreshes only run with one on the active face.
+    private(set) var complicationInstalled: Bool?
 
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var started = false
@@ -45,57 +49,171 @@ final class WatchModel {
         settings = launch.isDemo || isPreview ? SettingsStore(ephemeral: true) : SettingsStore.shared
         link = WatchLink.shared
         alarm = WatchAlarmSession.shared
+        engine = WatchScoreEngine.shared
     }
 
     var isDemo: Bool { launch.isDemo || isPreview }
     var store: SerenaStore { SerenaStore(context: container.mainContext) }
     var clock: DayClock { .current }
 
-    /// Starts the link and the alarm once, at launch – before the system can hand over an alarm session.
+    /// Starts the link, the alarm and the score engine once, at launch – before the system can hand over an alarm
+    /// session. Nothing here waits for Apple Health: the engine shows its cached night at once and reads in a task
+    /// of its own.
     func start() {
         guard !started else { return }
         started = true
         alarm.configure(container: container, settings: settings, link: link, isEnabled: !isDemo)
-        alarm.onWokeUp = { [weak self] day in
-            // The ring screen closes in the same moment; a sheet asked for while it is still closing doesn't appear.
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(800))
-                self?.offerCheckIn(day)
-            }
+        engine.configure(container: container, settings: settings, link: link, isEnabled: !isDemo)
+        alarm.onWokeUp = { [weak self] _ in
+            // The home's hero shows the score (or "Wird ausgewertet …") as soon as the ring screen closes; no sheet
+            // covers it – the check-in is the row below. The engine reads the night now and again shortly after
+            // (its background refresh follows the alarm stop, `WatchScoreSchedule`).
+            self?.path = []
+            self?.engine.refresh(.wokeUp)
         }
         guard !isDemo else { return }
-        link.onBrief = { [weak self] _ in self?.publishComplications() }
+        engine.onChange = { [weak self] in self?.publishComplications() }
+        link.onBrief = { [weak self] _ in
+            self?.publishComplications()
+            // A new brief may carry the basis this morning's night still waited for.
+            self?.engine.refresh(.brief)
+        }
         link.activate()
         for name in [Notification.Name.serenaDataChanged, .serenaSettingsChanged] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.publishComplications() }
+                MainActor.assumeIsolated {
+                    self?.publishComplications()
+                    self?.engine.refresh(.dataChanged)
+                }
             })
         }
         publishComplications()
+        engine.start()
     }
 
-    /// The app came to the front: the only moment watchOS lets it schedule the alarm.
+    /// The app came to the front: the only moment watchOS lets it schedule the alarm. The cached face is already
+    /// up; the engine reads Health again unless this morning's night is fresh. A score not seen yet today brings
+    /// the home (and its hero) back to the front.
     func becameActive() {
         now = Date()
         guard !isDemo else { return }
         alarm.refresh("app active")
         publishComplications()
+        showUnseenScore()
+        engine.refresh(.foreground)
+        updateComplicationInstalled()
+    }
+
+    /// The app went to the background: the next background refresh is asked for (only one is kept by watchOS).
+    func wentToBackground() {
+        guard !isDemo else { return }
+        engine.scheduleNext()
     }
 
     // MARK: Brief
 
-    /// Last night and tonight from the iPhone (a sample in demo launches and previews).
+    /// What the watch shows: the iPhone's brief with the better of its night and the watch's own
+    /// (`SerenaBrief.merged`), tonight's alarm from this watch's settings and its open night (`WatchBriefPatch`) –
+    /// the same brief the complications get. A sample in demo launches and previews.
     var brief: SerenaBrief? {
-        isDemo ? Self.sampleBrief(now: now, clock: clock) : link.brief
+        isDemo ? Self.sampleBrief(now: now, clock: clock) : displayBrief
     }
 
-    /// Writes the brief for the complications, with tonight's alarm from this watch's settings (a skip on the
-    /// watch shows at once, before the iPhone sends a new brief).
+    /// The face of the home and the complications at `now` (`BriefFace`). Demo launches and previews are pinned
+    /// to the morning, so the sample's score shows (the CI screenshot of the home).
+    var scoreFace: BriefFace { face(at: now) }
+
+    /// The face at `date` (for a view that follows the clock).
+    func face(at date: Date) -> BriefFace {
+        if isDemo {
+            let sample = Self.sampleBrief(now: now, clock: clock)
+            let morning = clock.date(day: clock.day(now), minutes: Self.sampleMorningMinutes) ?? date
+            return sample.face(at: morning, clock: clock)
+        }
+        return displayBrief?.face(at: date, clock: clock) ?? .empty
+    }
+
+    /// The morning check-in row: on in the settings, in the morning or the day, and the night not rated yet.
+    var needsCheckIn: Bool {
+        guard settings.value.morningCheckIn else { return false }
+        switch scoreFace {
+        case .evening, .night: return false
+        case .score, .pending, .missing, .empty: break
+        }
+        return store.diaryNight(wakeDay: checkInDay)?.quality == nil
+    }
+
+    /// The watch hasn't shown Apple Health's permission form yet (never in demo launches and previews).
+    var needsHealthAccess: Bool { !isDemo && engine.needsHealthAccess }
+
+    /// The watch has this morning's night but no basis from the iPhone to score it (`WatchScoreEngine`); never in
+    /// demo launches and previews.
+    var waitsForBasis: Bool { !isDemo && engine.waitsForBasis }
+
+    /// "Erlauben": the system's permission form on the watch, then a read.
+    func requestHealthAccess() {
+        guard !isDemo else { return }
+        Task { await engine.requestHealthAccess() }
+    }
+
+    /// Writes the brief for the complications: the iPhone's brief, the watch's own night where it is better, and
+    /// tonight's alarm from this watch's settings (a skip on the watch shows at once, before the iPhone sends a new
+    /// brief). `WidgetBridge` slims it (`forWidgets`) and writes only a changed one.
     func publishComplications() {
         guard !isDemo else { return }
-        let local = WatchBriefPatch.local(link.brief, settings: settings.value, inBedSince: store.openNight()?.inBedAt,
-                                          now: Date(), clock: clock)
+        let moment = Date()
+        let local = WatchBriefPatch.local(link.brief, own: engine.ownBrief, settings: settings.value,
+                                          inBedSince: store.openNight()?.inBedAt, now: moment, clock: clock)
+        now = moment
+        if !local.hasSameContent(as: displayBrief) { displayBrief = local }
         WidgetBridge.publish(local)
+        // The home is in front: a score that lands now is on screen (no later return to the home for it).
+        if path.isEmpty { markScoreSeen() }
+    }
+
+    private static let seenScoreKey = "serena.watch.seenScoreDay"
+
+    /// The first time today's score is there when the app comes to the front: back to the home, so the hero shows
+    /// it – but never away from a page with input not saved yet (`holdsInput`, e.g. a check-in begun while the
+    /// night was still on its way): the home with the hero is right behind it. Runs on every activation, a wrist
+    /// raise out of Always On included, so the score counts as seen from the first one.
+    private func showUnseenScore() {
+        guard markScoreSeen(), let top = path.last, !holdsInput(top) else { return }
+        path = []
+    }
+
+    /// A page with input that isn't saved yet, which nothing pops from under the person's finger: this morning's
+    /// check-in (its answers are saved with "Fertig") and the alarm screen (its wake-time draft). A check-in of an
+    /// earlier night left open is stale.
+    func holdsInput(_ route: WatchRoute) -> Bool {
+        switch route {
+        case .checkIn(let day): day == checkInDay
+        case .alarm: true
+        case .habits, .night: false
+        }
+    }
+
+    /// Marks today's score as seen; true the first time.
+    @discardableResult
+    private func markScoreSeen() -> Bool {
+        guard case .score(let night) = scoreFace else { return false }
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: Self.seenScoreKey) != night.wakeDay else { return false }
+        defaults.set(night.wakeDay, forKey: Self.seenScoreKey)
+        return true
+    }
+
+    private func updateComplicationInstalled() {
+        WidgetCenter.shared.getCurrentConfigurations { [weak self] result in
+            let installed: Bool? = switch result {
+            case .success(let widgets): !widgets.isEmpty
+            case .failure: nil
+            }
+            Task { @MainActor [weak self] in
+                guard let self, self.complicationInstalled != installed else { return }
+                self.complicationInstalled = installed
+            }
+        }
     }
 
     // MARK: The night
@@ -113,8 +231,8 @@ final class WatchModel {
     }
 
     /// "Ich bin wach": stops a ringing or snoozed alarm (that sends `alarmStopped`), else ends the open night and
-    /// tells the iPhone; then the check-in. With no night open nothing is sent: the button counts as a sign only
-    /// when it ended a night.
+    /// tells the iPhone; then the engine reads the night (the check-in is the home's row, no sheet). With no night
+    /// open nothing is sent: the button counts as a sign only when it ended a night.
     func wakeUp() {
         if alarm.isAlarmActive {
             alarm.stop()
@@ -125,7 +243,7 @@ final class WatchModel {
         AppLog.info("Up on the watch", category: "night")
         publishComplications()
         sendWokeUp(.button, wakeDay: night.wakeDay, at: moment)
-        offerCheckIn(night.wakeDay)
+        engine.refresh(.wokeUp)
     }
 
     /// A morning check-in was saved on the watch (`WatchCheckInView`).
@@ -139,11 +257,6 @@ final class WatchModel {
     private func sendWokeUp(_ sign: WakeSignalKind, wakeDay: String, at time: Date) {
         guard !isDemo else { return }
         link.send(WatchEvent(kind: .wokeUp, wakeDay: wakeDay, at: time, reason: sign.rawValue))
-    }
-
-    func offerCheckIn(_ wakeDay: String) {
-        guard settings.value.morningCheckIn else { return }
-        checkIn = WatchCheckInRequest(wakeDay: wakeDay)
     }
 
     /// The night the morning check-in is for: this morning's (until 4 am still the one before).
@@ -213,20 +326,43 @@ final class WatchModel {
 
     // MARK: Samples
 
-    /// The clearly made-up brief of demo launches and previews.
+    /// Demo launches and previews show the sample at this time of the morning (07:30).
+    static let sampleMorningMinutes = 7 * 60 + 30
+
+    /// The clearly made-up brief of demo launches and previews: a night scored on the watch, with its parts.
     static func sampleBrief(now: Date, clock: DayClock) -> SerenaBrief {
         let today = clock.day(now)
         let tomorrow = clock.day(today, adding: 1)
         return SerenaBrief(
             generatedAt: now,
             lastNight: SerenaBrief.LastNight(wakeDay: today, score: 84, label: ScoreLabel(score: 84).title,
-                                             asleepMinutes: 452, headline: "Beispielnacht: ruhig und erholsam"),
+                                             asleepMinutes: 452, headline: "Beispielnacht: ruhig und erholsam",
+                                             bedtime: clock.date(day: today, minutes: -62),
+                                             wakeTime: clock.date(day: today, minutes: 6 * 60 + 52),
+                                             basis: .health, device: .watch, sourceName: SourceKind.appleWatch.title,
+                                             contributors: sampleContributors),
             debtMinutes: 25,
             tonight: SerenaBrief.Tonight(wakeDay: tomorrow, windDownAt: clock.date(day: tomorrow, minutes: -105),
                                          lightsOutAt: clock.date(day: tomorrow, minutes: -60),
                                          wakeAt: clock.date(day: tomorrow, minutes: 405), alarmOn: true,
                                          smartWindowMinutes: 25, needMinutes: 470))
     }
+
+    /// The sample night's parts (made up; with Core's titles and weights they add up to its 84).
+    static let sampleContributors: [ScoreContributor] = {
+        let parts: [(SleepScore.Factor, Int, String, String)] = [
+            (.duration, 88, "7 h 32 min von 7 h 50 min", "Beispiel: knapp an deinem Bedarf."),
+            (.continuity, 90, "93 % Schlafeffizienz", "Beispiel: kaum wach in der Nacht."),
+            (.timing, 72, "35 min später als sonst", "Beispiel: etwas später ins Bett als sonst."),
+            (.depth, 84, "1 h 20 min Tiefschlaf", "Beispiel: genug Tiefschlaf."),
+            (.latency, 85, "12 min", "Beispiel: schnell eingeschlafen."),
+        ]
+        let total = parts.map { $0.0.weight }.reduce(0, +)
+        return parts.map { factor, score, value, text in
+            ScoreContributor(id: factor.rawValue, title: factor.title, score: score, weight: factor.weight / total,
+                             valueText: value, explanation: text)
+        }
+    }()
 
     /// A model on a seeded in-memory store for previews.
     static func preview() -> WatchModel {
@@ -239,12 +375,16 @@ final class WatchModel {
     }
 }
 
-/// The brief as the watch's complications show it: the iPhone's brief with tonight's alarm from this watch's
-/// settings and the night started on the watch.
+/// The brief as the watch shows it and its complications get it: the iPhone's brief, with the watch's own night
+/// where it is newer or better (`SerenaBrief.merged`: the engine's Health night beats the iPhone's diary value and
+/// yesterday's night; the iPhone's Health night beats it), tonight's alarm from this watch's settings and the
+/// night started on the watch. The iPhone-only parts (`scoreBasis`, later fields) are carried along; `WidgetBridge`
+/// strips them for the App Group file (`forWidgets`).
 enum WatchBriefPatch {
-    static func local(_ brief: SerenaBrief?, settings: SerenaSettings, inBedSince: Date?, now: Date,
-                      clock: DayClock) -> SerenaBrief {
-        var result = brief ?? SerenaBrief(generatedAt: now)
+    static func local(_ brief: SerenaBrief?, own: SerenaBrief? = nil, settings: SerenaSettings, inBedSince: Date?,
+                      now: Date, clock: DayClock) -> SerenaBrief {
+        var result = SerenaBrief.merged(phone: brief, watch: own, today: clock.day(now))
+            ?? SerenaBrief(generatedAt: now)
         let day = AlarmPlanner.comingWakeDay(settings: settings, now: now, clock: clock)
         let plan = settings.plan(wakeDay: day, clock: clock)
         var tonight: SerenaBrief.Tonight

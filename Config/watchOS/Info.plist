@@ -40,5 +40,10 @@
 	</array>
 	<key>NSMotionUsageDescription</key>
 	<string>Für das smarte Wecken achtet Serena im Weckfenster vor deiner Weckzeit auf deine Bewegungen und weckt dich, sobald du dich bewegst – spätestens zur Weckzeit.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Serena liest auf deiner Apple Watch nur deinen Schlaf, damit dein Schlafwert gleich nach dem Aufwachen auf der Uhr und auf dem Zifferblatt steht – auch wenn dein iPhone gesperrt ist. Gesundheitsdaten bleiben auf deinen Geräten.</string>
+	<!-- Required by App Store validation because of the HealthKit entitlement (see Config/iOS/Info.plist), although Serena never asks to write to Health. Do not remove. -->
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Serena schreibt nichts in Apple Health. Sollte Serena einmal etwas in Apple Health sichern wollen, fragt Serena dich vorher um Erlaubnis.</string>
 </dict>
 </plist>

@@ -422,11 +422,109 @@ liefern“), Hera („An Hera liefern“, with its status and the footer from [H
 
 ### Apple Watch, widgets, complications
 
-- **Watch**: home with the next alarm and its switch, the night button, last night's score and time
-  asleep; check-in (quality, energy, tags); habits; alarm (skip tomorrow, change time); the wake screen
-  („Stopp“, „Schlummern“) with a slow haptic ramp. Dark tokens, solid backgrounds, no Buddy, no
-  decorative animation.
-- **Widgets and complications**: last night, next alarm, bedtime; the most important job only, no Buddy.
+Dark tokens, solid backgrounds, no Buddy, no decorative animation; rings and gauges show their value at once.
+Serena's number is always called „Schlafwert“, so it isn't taken for the sleep score watchOS shows itself.
+
+**What shows when.** The watch's home and its complications follow one Core table, `BriefFace`
+(`SerenaBrief.face(at:clock:)`, on `BuddyPhase`), so an old night is never shown as last night and nothing
+shows a number from the evening start (§1):
+
+| Moment | Face | Shows |
+|---|---|---|
+| Morning, this morning's night is in | `.score` | the Schlafwert of this morning's night |
+| Morning, not yet | `.pending` | „Wird ausgewertet …“ – also while a diary-only night waits for Apple Health until 12:00, when Health is your usual source |
+| Day, this morning's night is in | `.score` | the Schlafwert |
+| Day, no night this morning | `.missing` | „Keine Messung“ (on the complications „Kein Schlafwert“); a night of the last 7 days only with its day („Zuletzt: Mo., 21. Dez. · 78“) |
+| Evening start until lights-out | `.evening` | lights-out and the alarm; no number, word or debt |
+| In bed, after lights-out, or before 05:00 | `.night` | „Gute Nacht“ and the alarm |
+
+An open night („Ins Bett“) that nobody closed with „Ich bin wach“ ends for the faces once this morning's measured
+night woke up after it began (from 05:00; `endsOpenNight`): a weekend without Serena's alarm shows the number, not
+„Gute Nacht“ until the afternoon. A night begun after that wake-up (back to bed, a nap) is night again.
+| No night at all (morning or day) | `.empty` | the empty text |
+
+**Watch home** (`WatchHomeView`, one list the Digital Crown scrolls), score first:
+
+- *Morning and day*:
+  1. The hero, which opens the night detail: the caption „Letzte Nacht · Schlafwert“ (accent); a still ring
+     (76 pt, `@ScaledMetric`) with the number; the word in the score colour, „7 h 12 min“, „geschlafen“; one
+     line on why: „Am meisten gekostet: Schlafzeitpunkt“ when the weakest part scored under 70, else the
+     iPhone's headline. VoiceOver reads it as one element („Letzte Nacht: Schlafwert 82, Gut, 7 Stunden
+     12 Minuten geschlafen. Am meisten gekostet: …“, hint „Zeigt, was den Wert ausmacht.“). Ring and text stack
+     at the accessibility sizes.
+     - Pending: ring „–“, „Wird ausgewertet …“, „Sobald die Nacht ausgewertet ist, steht hier dein Schlafwert.“
+       The number replaces it as soon as the watch has it, with no haptic.
+     - Missing: ring „–“, „Keine Messung“, „Für letzte Nacht hat Serena keinen Schlaf gefunden.“, and the older
+       night's row („Zuletzt: Mo., 21. Dez. · 78“), which opens that night.
+     - Pending or missing while the watch has the night but no basis from the iPhone to score it: ring „–“,
+       „Nacht gemessen“, „Für den Schlafwert braucht Serena einmal dein iPhone. Öffne Serena dort kurz.“
+  2. While the watch hasn't shown Apple Health's permission form yet: the card „Schlafwert auf der Uhr“ –
+     „Erlaube Serena, deinen Schlaf auf der Uhr zu lesen. Dann siehst du deinen Wert gleich nach dem
+     Aufwachen – auch ohne iPhone.“ with **Erlauben** (the system's form on the watch). It takes the hero's
+     place; when a score is already there (from the iPhone) the hero still shows below it. Never in demo launches
+     and previews.
+  3. One prompt row at most: „Wie hast du geschlafen?“ → the check-in, while the morning check-in is on and the
+     night isn't rated. After „Stopp“ or „Ich bin wach“ no sheet covers the score any more.
+  4. The night button („Ins Bett“ / „Ich bin wach“).
+- *Evening*: „Heute Nacht“ with „Licht aus 22:30“ (or „Ruhiger Abend“ without a plan) and „Wecker 06:30“ or
+  „Kein Wecker“; then the night button.
+- *Night*: the night button first („Ich bin wach · Im Bett seit 22:41“), then „Gute Nacht“ with the alarm. A night
+  just started with „Ins Bett“ switches to this layout at once.
+- *Always*, below: the alarm as a **read-only row** – „Wecker“, „Morgen 06:30“ or „Aus“ (with „Morgen kein
+  Wecker – übersprungen“ and the like), the alarm's status (warning colour when it warns) – that opens the
+  alarm screen (hint „Öffnet den Wecker.“). No switch on the home can turn the alarm by accident. Then
+  „Morgen-Check-in“ and „Gewohnheiten“.
+- When the app comes to the front with a score you haven't seen today, an open page closes, so the hero is what
+  you see – except this morning's check-in and the alarm screen, whose input isn't saved yet; the hero is right
+  behind them.
+- Demo launches and previews show the sample night pinned to 07:30, so the CI screenshot of the home shows the
+  hero.
+
+**Night detail** (`WatchNightView`; „Letzte Nacht“, an older night titled with its day): a 56 pt ring, the word,
+„7 h 12 min geschlafen“, „23:12–06:49“ and the why line; „Was den Wert ausmacht“ – the score's parts, most points
+lost first, each with its title, a 0–100 gauge in the score colour, its value („7 h 32 min von 7 h 50 min“),
+„Hat 9 Punkte gekostet“ / „Hat 1 Punkt gekostet“ / „Volle Punkte“ and one sentence; „Schlafschuld · 45 min“ for
+this morning's night from 15 min (the iPhone's value; a night the watch scored itself has none); where it comes
+from: „Gemessen mit Apple Watch · auf der Uhr berechnet. Sobald dein iPhone die Nacht ausgewertet hat, zeigt
+Serena seinen Wert.“ (with a basis of an earlier night: „… · auf der Uhr geschätzt. Dein iPhone rechnet genauer:
+Sobald es die Nacht ausgewertet hat, zeigt Serena seinen Wert.“), „… · vom iPhone berechnet.“, or „Aus deinem
+Schlaftagebuch · …“; and, only when WidgetKit
+reports no Serena complication, „Tipp: Leg die Komplikation „Schlafwert“ auf dein Zifferblatt. Dann steht dein
+Wert dort, sobald die Nacht ausgewertet ist.“ From the evening start it says only „Deinen nächsten Schlafwert
+siehst du am Morgen.“ A brief from an older build without the parts shows the header and the source.
+
+**The rest of the watch**: the check-in (quality, energy, tags); habits; the alarm screen – the one place on the
+watch where the alarm changes: the wake time for that morning in 5-minute steps, applied only with „Um 06:30
+wecken“, „Wie im Wochenplan“, the „Wecker an“ switch, and the footer „Weckzeiten für jeden Tag und das smarte
+Wecken stellst du am iPhone im Tab „Wecker“ ein.“; the wake screen („Stopp“, „Schlummern“) with a slow haptic
+ramp.
+
+**Complications** (watch face and Smart Stack, no Buddy). „Schlafwert“ (`serena.brief`):
+
+| Face | Circular | Corner | Inline | Rectangular |
+|---|---|---|---|---|
+| score | gauge 0–100 with the number | the number, curved, gauge label „Schlafwert“ | „Schlafwert 82 · Gut“ (or „Schlafwert 82“) | „Schlafwert“ / „82 Gut“ / „7 h 12 min geschlafen“ |
+| pending | „–“ | moon, „Schlafwert folgt“ | „Schlafwert folgt“ | „Schlafwert“ / „Wird ausgewertet …“ / „Wecker 06:30“ |
+| missing | moon | „Kein Schlafwert“ | „Kein Schlafwert“ | „Schlafwert“ / „Kein Schlafwert“ / „Zuletzt 78 · Mo.“ (or the alarm) |
+| evening | moon | „Licht aus 22:30“ | „Licht aus 22:30“ | „Heute Nacht“ / „Licht aus 22:30“ / „Wecker 06:30“ |
+| night | moon | „Gute Nacht“ | „Gute Nacht“ | „Heute Nacht“ / „Gute Nacht“ / „Wecker 06:30“ (without one „Im Bett seit 22:41“) |
+| empty | moon | „Schlafwert“ | „Noch kein Schlafwert“ | „Schlafwert“ / „Noch keine Aufzeichnung“ / the alarm |
+
+The rectangular's last row says „Kein Wecker“ without an alarm.
+
+„Wecker“ (`serena.watch.alarm`) shows the alarm while one is ahead; without one, the number only on `.score`,
+otherwise „Kein Wecker“ with the moon.
+
+- The number, the gauge, the time asleep and an older night's line are `.privacySensitive()`. In Always On the
+  gauge turns white and dimmer; nothing animates.
+- Timeline: one entry now and one at each face change of the next 24 hours (`faceChanges`), plus the alarm and
+  lights-out (+ 60 s), at least 5 minutes apart; rebuilt at the first face change, or after 6 hours when nothing
+  changes. The watch app reloads them whenever the brief it publishes has changed.
+- Smart Stack relevance: highest in the 3 hours after waking with the score, then around the alarm (± 45 min),
+  while the score is on its way, in the evening.
+
+**Widgets** (iPhone): last night, next alarm, bedtime; the most important job only, no Buddy. Widgets and
+complications read the same slimmed brief (`SerenaBrief.forWidgets()`, [APP_ARCHITECTURE.md](APP_ARCHITECTURE.md)).
 
 ## 6. States
 

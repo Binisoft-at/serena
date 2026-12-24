@@ -207,7 +207,7 @@ struct SerenaCreateSheet: View {
 
     var body: some View {
         CreateSheet(title: "Neu", options: options,
-                    footnote: "Serena speichert dein Schlaftagebuch, deine Routinen und Programme in deiner iCloud. Daten aus Apple Health bleiben auf diesem iPhone.")
+                    footnote: "Serena speichert dein Schlaftagebuch, deine Routinen und Programme in deiner iCloud. Daten aus Apple Health bleiben auf deinen Geräten.")
     }
 
     private var options: [CreateOption] {

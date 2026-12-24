@@ -97,7 +97,7 @@ public enum SerenaTour {
             ),
             TourStep(
                 id: "everywhere", symbol: "applewatch", title: "Überall dabei",
-                body: "Dein Schlaftagebuch, deine Routinen und Programme werden über deine iCloud mit Apple Watch und iPad synchronisiert. Alles, was Serena aus Apple Health liest, bleibt auf diesem iPhone. Widgets zeigen deine Schlafenszeit für heute Nacht; die Uhr weckt dich, hakt Gewohnheiten ab und nimmt deinen Morgen-Check-in entgegen.",
+                body: "Dein Schlaftagebuch, deine Routinen und Programme werden über deine iCloud mit Apple Watch und iPad synchronisiert. Alles, was Serena aus Apple Health liest, bleibt auf deinen Geräten. Widgets zeigen deine Schlafenszeit für heute Nacht; die Uhr weckt dich, hakt Gewohnheiten ab und nimmt deinen Morgen-Check-in entgegen.",
                 macBody: "Dein Schlaftagebuch wird über iCloud synchronisiert; Health-Daten bleiben auf deinem iPhone.",
                 goal: .none
             ),

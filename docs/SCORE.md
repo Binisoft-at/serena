@@ -1,9 +1,10 @@
 # Serena's Sleep Score
 
 How Serena turns one night into a score from 0 to 100, which night it reads when several sources
-recorded it, and how it suggests what to change. Everything here is in SerenaCore
-(`SleepScore`, `NightMetrics`, `NightBuilder`, `Hypnogram`, `DayAnalysis`, `ScoreCoach`) and is
-tested on Linux. The weights are published here and in the app on purpose.
+recorded it, how it suggests what to change, and how the watch computes the same score on its own.
+Everything here is in SerenaCore (`SleepScore`, `NightMetrics`, `NightBuilder`, `Hypnogram`, `DayAnalysis`,
+`ScoreCoach`, `ScoreBasis`, `WatchScore`) and is tested on Linux. The weights are published here and in the
+app on purpose.
 
 ## 1. Formula
 
@@ -127,7 +128,8 @@ Apple Health does not merge overlapping sleep from several sources, so Serena ch
 - **Only "in bed".** When a source wrote time in bed but no sleep, the night is reported as
   incomplete (`InBedOnlyNight`) and gets no score. A diary night for the same day is used instead.
 
-Apple Health values stay on the device: they never go to iCloud and never into the Thalia exchange.
+Apple Health values stay on your own devices: they never go to iCloud and never into the Thalia exchange.
+Between the iPhone and the watch they travel only over WatchConnectivity (section 6).
 
 ## 5. What raises the score (`ScoreCoach`)
 
@@ -145,3 +147,84 @@ Apple Health values stay on the device: they never go to iCloud and never into t
   action with a time, with no points and no sleep debt.
 - Serena never shows a projected score. Every piece of advice comes with: "Wenn du noch nicht müde
   bist, darf es auch etwas später werden."
+
+## 6. The same score on the watch (`ScoreBasis`, `WatchScore`)
+
+The watch reads its own night from Apple Health (sleep only) right after waking, while the iPhone on the
+nightstand is still locked, and scores it with the same Core code. It needs no history of its own: every input
+of section 1 that depends on earlier nights is known the evening before, and the iPhone sends it ahead.
+
+**What the iPhone sends.** Every brief the iPhone makes (`SerenaBrief.make`) carries a `ScoreBasis` for
+tonight's night (its wake day), sent to the watch with the brief over WatchConnectivity:
+
+| Field | What it is | Where it comes from |
+|---|---|---|
+| `needMinutes` | the night's need: base need + training load + debt payback − naps (`SleepNeed.totalMinutes`) | `DayAnalysis.run` step 5, the same function and inputs step 3 uses for that night the next morning |
+| `regularMidpoint`, `regularWake` | your usual midpoint and final wake-up of the 14 days before (nil in the first nights) | `SleepScore.regularMidpoint`, `SleepScore.regularClockTime` over every analysed night |
+| `wakeDay`, `madeAt` | the night it is for, and when it was made (a later one replaces an earlier one) | – |
+
+The target bedtime and the age (for depth) come from the watch's own copy of the synced settings when it
+scores, as `DayAnalysis` takes them. Continuity, depth and latency need only the night itself. The watch keeps
+the bases of the newest 3 wake days (after 05:00 the iPhone's brief already carries the next night's while this
+morning's is still needed).
+
+**What the watch computes** (`WatchScore.lastNight`), the steps `DayAnalysis.run` takes for one day:
+
+1. The night: the watch's Health night of the wake day, built with the same rules as on the iPhone (section 4,
+   with the synced source order and ignored sources), with the diary's lights-out where it fits
+   (`DayAnalysis.metrics(for:log:)`); else the diary night once it has ended.
+2. `SleepScore.compute` with the basis: the same parts, weights and curves (section 1), so the same formula
+   version.
+
+The result has the same number, word, time asleep, times, parts (value texts and sentences included), basis
+(Health or diary) and source as the iPhone's for that night, and is marked `device: .watch`. It has no night
+story headline: the watch's line under the number is „Am meisten gekostet: …“ when the part that cost the most
+scored under 70, else the iPhone's headline when there is one. It has no sleep debt either (the debt needs
+14 nights; the „Schlafschuld“ row waits for the iPhone's value).
+
+**Which basis.** The basis made for that night gives the exact number. Without it, the newest basis of up to
+3 days before still gives one, approximately (the need and the usual times move a little from night to night):
+that night is marked `isApproximate`, and its detail on the watch says the number is an estimate („auf der Uhr
+geschätzt“). A basis made for a later night never scores an earlier one. With no basis at all (the iPhone app
+not opened for days) the watch scores nothing itself: until the iPhone's value arrives the watch's home says
+„Nacht gemessen“ – Serena needs the iPhone once for the number – when it has the night (`waitsForBasis`); the
+complication shows „Schlafwert folgt“ and from 12:00 „Kein Schlafwert“.
+
+**Which number shows** (`SerenaBrief.merged`). A night dated after today is ignored, and a newer wake day wins.
+For the same night, in this order:
+
+1. the iPhone's value from Apple Health – it sees every source and the full history, and it is the number on
+   Nächte;
+2. the watch's value from Apple Health;
+3. the iPhone's diary value (or a value from an older build, which has no basis);
+4. the watch's diary value.
+
+So once the iPhone has read the same night it replaces the watch's value for good, even if the two differ by a
+point. A diary-only value the iPhone made at the alarm stop (still locked) never replaces the watch's Health
+value, and the watch never replaces its own Health value of a morning with a diary-only one.
+
+**Waiting for Health.** When Apple Health is your usual source (a Health night on at least 3 of the 7 wake days
+before, `NightMessagePlan.healthIsUsual`, sent with the brief as `healthIsUsual`), a diary-only value of this
+morning shows as „Wird ausgewertet …“ until 12:00, so the number doesn't jump minutes later when the watch has
+saved its night. From 12:00 the diary value shows.
+
+**When it is exact.** The watch's number equals the iPhone's when both have the same night and settings, and the
+basis was made after the day's training load and naps were complete (an evening recompute on the iPhone). Where
+it can still differ, the iPhone's value takes over once it arrives:
+
+- a basis from earlier in the day, or from up to 3 days before;
+- a sleep source only the iPhone has, if Apple Health doesn't sync it to the watch (not verified);
+- the watch reading before the system has saved the whole night;
+- an „Ins Bett“ tap on the iPhone that hasn't reached the watch through iCloud yet (latency);
+- a one-off alarm change for a past day that is dropped between evening and morning (`pruneOverrides`): it can
+  change whether an earlier night counts as free of an alarm, and so the base need.
+
+**The parity test.** `ScoreBasisTests.theWatchsScoreEqualsTheIPhones` runs 14 nights of the demo fixture
+(`DemoSleep`: 45 nights of Health records and 28 diary nights ending on 2026-12-20). For each night W it makes the
+basis from an iPhone run at 21:00 the evening before (the records before W plus W's naps and training load, the
+diary before W), runs the iPhone again at 11:00 the next morning with everything up to W, and scores W on the
+watch from only its last 2 days of records and 3 days of diary. The watch's night must equal the iPhone's in
+every field but `device` and `headline` – score, parts with their texts, minutes, times, basis and source – and
+the basis's need must equal the night's. The fixture covers naps, training load and the diary's lights-out.
+`aDiaryOnlyNightScoresAlike` does the same for a diary-only night. Any change to `SleepScore`, `SleepNeed`,
+`NightBuilder` or `DayAnalysis` must keep both green.

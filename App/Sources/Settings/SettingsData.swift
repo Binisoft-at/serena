@@ -62,7 +62,7 @@ struct SettingsSyncSection: View {
             Text("iCloud und Daten")
                 .foregroundStyle(Palette.textSecondary)
         } footer: {
-            Text("Serena hat keinen Server und kein Konto. Deine Nächte, Gewohnheiten und Routinen werden über dein privates iCloud zwischen iPhone, iPad und Apple Watch synchronisiert. Daten aus Apple Health bleiben auf diesem iPhone.")
+            Text("Serena hat keinen Server und kein Konto. Deine Nächte, Gewohnheiten und Routinen werden über dein privates iCloud zwischen iPhone, iPad und Apple Watch synchronisiert. Daten aus Apple Health bleiben auf deinen Geräten.")
                 .foregroundStyle(Palette.textSecondary)
         }
         .task { await monitor.refreshAccount() }
@@ -158,8 +158,8 @@ enum SettingsDataFacts {
                              text: "Es gibt keinen Serena-Server, kein Konto und keine Analyse-Dienste. Der Sync kostet nichts und braucht nur etwas iCloud-Speicher."),
         ]),
         SettingsDataFactGroup(title: "Apple Health und Geräusche", facts: [
-            SettingsDataFact(symbol: "heart.text.square", title: "Health bleibt auf diesem iPhone",
-                             text: "Was Serena aus Apple Health liest, wird nur auf diesem Gerät ausgewertet und nie nach iCloud geladen."),
+            SettingsDataFact(symbol: "heart.text.square", title: "Health bleibt auf deinen Geräten",
+                             text: "Was Serena aus Apple Health liest, wird nur auf deinen eigenen Geräten ausgewertet – auf dem iPhone und auf der Apple Watch – und nie nach iCloud geladen."),
             SettingsDataFact(symbol: "waveform", title: "Nachtgeräusche",
                              text: "Aufnahmen und kurze Ausschnitte bleiben auf diesem iPhone und sind vom Backup ausgenommen."),
         ]),

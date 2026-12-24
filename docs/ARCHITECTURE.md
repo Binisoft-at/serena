@@ -17,8 +17,10 @@ App/Sources            iPhone/iPad app: the tabs Heute · Nächte · Routine · 
                        Schlafnotiz, night detail, …); the Buddy tile; Thalia and Hera delivery; the
                        wake-up detection, the alarm's stop intent and Serena's message about the night
                        (iPhone); the notification router; tour.
-Watch/Sources          watch app: night button, smart alarm, check-in, habits; tells the iPhone about
-                       "Ich bin wach", check-ins and "Ins Bett". No Buddy, no notifications.
+Watch/Sources          watch app: last night's Schlafwert (reads its own sleep from Apple Health and scores
+                       the night with the iPhone's score basis: WatchScoreEngine), night button, smart
+                       alarm, check-in, habits; tells the iPhone about "Ich bin wach", check-ins and
+                       "Ins Bett". No Buddy, no notifications.
 Widgets/Sources        Home and Lock Screen widgets.
 WatchWidgets/Sources   complications.
 ```
@@ -28,12 +30,13 @@ WatchWidgets/Sources   complications.
 | Your own entries (diary, habits, routines, programs, guides) | SwiftData, private iCloud database |
 | Settings | iCloud key-value store |
 | Apple Health cache, night recordings | device-only, never iCloud |
+| Watch: its Health reads; the iPhone's brief, the score bases and its own night | memory only; watch UserDefaults (device-only), never iCloud |
 | Thalia exchange | App Group `…/Serena/exchange/` – only Serena's own diary, habits and programs |
 | Hera sleep file | App Group `…/Serena/hera/sleep.json` – device-only, excluded from backup ([HERA.md](HERA.md)) |
 | Hera wake-up file | App Group `…/Serena/hera/wake.json` – iPhone only, times of signs and the alarm plan, no Health value |
 | Hera's morning file | App Group `…/Hera/morning.json` – Hera writes it, Serena only reads it |
 | Wake-up state, the stop intent's inbox, the night message's record | device-only (UserDefaults, Application Support), never iCloud |
-| Widget/watch brief | App Group `…/Serena/brief.json` |
+| Widget/watch brief | App Group `…/Serena/brief.json` – slimmed (`forWidgets`), excluded from backup |
 
 Tapping the wind-down reminder (thread `serena.winddown`) opens the evening routine through
 `NotificationRouter`. Tapping Serena's message about the night (thread `serena.night`, iPhone,
