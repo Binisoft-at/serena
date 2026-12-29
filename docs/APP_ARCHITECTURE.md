@@ -473,6 +473,18 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
     Then the list, „Als PDF senden“ (`FeedbackExport`, a `Transferable` PDF made by `FeedbackPDF` when shared: the
     notes with their pictures and, with „Protokoll anhängen“, the log's last 400 lines; the previous PDF is
     removed first), „Nur den Text kopieren“ and „Liste leeren“.
+  - **„An Claude senden“** (`FeedbackSender`, `FeedbackGitHub`, `FeedbackPacket`): one button sends the notes
+    not sent yet into the person's own **private** GitHub repository and comments on its inbox pull request
+    (open, from the branch `inbox`). Claude's session is subscribed to that pull request, so the comment – the
+    notes' text, with `@` defused – reaches its chat on its own. One commit per send on `inbox`:
+    `notes/<yyyy-MM-dd-HHmmss>/notes.md`, the pictures (`<note>-<picture>.jpg`) and, with „Protokoll anhängen“,
+    `log.txt`. Sent notes stay in the list, marked „an Claude gesendet“, until „Gesendete aus der Liste
+    löschen“. Setup in the notes („„An Claude senden“ einrichten“, `FeedbackSetupView`): the repository
+    (`serena.feedback.repository`, device-only default) and a fine-grained token for that repository alone with
+    Contents and Pull requests: read and write, kept in this device's keychain (`FeedbackKeychain`, service
+    `at.binisoft.serena.testnotes`, `…ThisDeviceOnly`, not synced). „Prüfen und sichern“ checks that the inbox
+    exists before keeping anything. Nothing of it is in the repository; the log names only error kinds, never
+    the token or the repository. `FeedbackPacket` and `FeedbackGitHub` are Foundation only.
   - The log goes out with the notes, so log lines hold counts and states only, never sleep or Health values.
   - Einstellungen → Hilfe has „Test-Notizen“ and the switch „Knopf für Test-Notizen“ (test builds only, not on the
     tour's practice page).

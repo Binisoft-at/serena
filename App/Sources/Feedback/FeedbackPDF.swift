@@ -102,8 +102,7 @@ enum FeedbackPDF {
 
     /// "29.12.2026, 18:05 · Nächte · night · 1.0.0 (25)".
     static func heading(_ entry: FeedbackEntry) -> String {
-        ([stamp(entry.createdAt)] + (entry.screen.isEmpty ? [] : [entry.screen]) + [entry.build])
-            .joined(separator: " · ")
+        FeedbackPacket.heading(entry)
     }
 
     /// `line` cut at spaces into pieces of at most `limit` characters (a longer word is cut where it must).

@@ -3,19 +3,6 @@ import Observation
 import UIKit
 import BinisoftKit
 
-/// One test note: what the person noticed, on which screen, and the pictures that go with it.
-struct FeedbackEntry: Codable, Identifiable, Equatable, Sendable {
-    var id: UUID
-    var createdAt: Date
-    var text: String
-    /// The screen it was written on ("Nächte · night"); empty when the notes were opened from the settings.
-    var screen: String
-    /// "1.0.0 (25)".
-    var build: String
-    /// Picture file names in the store's folder.
-    var images: [String]
-}
-
 /// The test notes: a list kept on this device only (Application Support/Feedback, never synced and left out of
 /// backups – the screenshots can show sleep data), sent on request as one PDF (`FeedbackPDF`). The person
 /// collects notes while testing and sends them to Claude in one go.
@@ -80,6 +67,25 @@ final class FeedbackStore {
 
     func image(_ name: String) -> UIImage? {
         UIImage(contentsOfFile: folder.appendingPathComponent(name).path)
+    }
+
+    /// The stored JPEG itself, for sending.
+    func imageData(_ name: String) -> Data? {
+        try? Data(contentsOf: folder.appendingPathComponent(name))
+    }
+
+    /// Notes not sent to Claude yet.
+    var unsent: [FeedbackEntry] { entries.filter { $0.sentAt == nil } }
+
+    /// Marks notes as delivered by „An Claude senden“.
+    func markSent(_ ids: Set<UUID>, at date: Date) {
+        for index in entries.indices where ids.contains(entries[index].id) { entries[index].sentAt = date }
+        save()
+    }
+
+    /// Removes the notes that were sent, with their pictures.
+    func clearSent() {
+        for entry in entries where entry.sentAt != nil { delete(entry) }
     }
 
     /// The picture at most 160 points on its longer side, for the list.

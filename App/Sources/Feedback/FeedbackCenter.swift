@@ -25,6 +25,8 @@ final class FeedbackCenter {
     static let shared = FeedbackCenter()
 
     let store = FeedbackStore()
+    /// „An Claude senden“.
+    let sender = FeedbackSender()
     private(set) var showsButton: Bool
     /// The notes are on screen.
     private(set) var isOpen = false

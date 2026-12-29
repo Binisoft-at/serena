@@ -38,10 +38,8 @@ struct FeedbackView: View {
         NavigationStack {
             List {
                 newNote
-                if !store.entries.isEmpty {
-                    collected
-                    sending
-                }
+                if !store.entries.isEmpty { collected }
+                if !store.entries.isEmpty || hasDraft { sending }
             }
             .navigationTitle("Test-Notizen")
             .navigationBarTitleDisplayMode(.inline)
@@ -60,16 +58,21 @@ struct FeedbackView: View {
             .confirmationDialog("Alle Test-Notizen löschen?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Alle löschen", role: .destructive) { store.clear() }
             } message: {
-                Text("Lösche sie erst, wenn du das PDF gesendet hast.")
+                Text("Lösche sie erst, wenn du sie an Claude gesendet oder das PDF geteilt hast.")
             }
         }
         .tint(Palette.accent)
         .onDisappear(perform: keepDraft)
     }
 
+    private var sender: FeedbackSender { FeedbackCenter.shared.sender }
+
+    /// A started note: written text, or pictures picked from Photos.
+    private var hasDraft: Bool { hasText || pickedCount > 0 }
+
     /// Adds the started note to the list, if there is one.
     private func keepDraft() {
-        guard hasText || pickedCount > 0 else { return }
+        guard hasDraft else { return }
         if store.add(text: text, images: pictures, screen: screen) { clearDraft() }
     }
 
@@ -142,7 +145,7 @@ struct FeedbackView: View {
                             }
                         }
                     }
-                    Text(FeedbackPDF.heading(entry))
+                    Text(FeedbackPDF.heading(entry) + (entry.sentAt != nil ? " · an Claude gesendet" : ""))
                         .font(.caption)
                         .foregroundStyle(Palette.textSecondary)
                 }
@@ -162,28 +165,72 @@ struct FeedbackView: View {
 
     private var sending: some View {
         Section {
+            if sender.isSetUp {
+                Button {
+                    // A started note goes along.
+                    keepDraft()
+                    Task { await sender.send(store: store, withLog: withLog) }
+                } label: {
+                    HStack {
+                        Label(sendTitle, systemImage: "paperplane.fill")
+                        Spacer()
+                        if sender.isSending { ProgressView() }
+                    }
+                }
+                .disabled(sender.isSending || (store.unsent.isEmpty && !hasDraft))
+            } else {
+                NavigationLink {
+                    FeedbackSetupView(sender: sender)
+                } label: {
+                    Label("„An Claude senden“ einrichten", systemImage: "paperplane")
+                }
+            }
+            if let status = sender.status {
+                Text(status)
+                    .font(.footnote)
+                    .foregroundStyle(sender.failed ? Palette.errorText : Palette.successText)
+            }
             Toggle(isOn: $withLog) {
                 Label("Protokoll anhängen", systemImage: "doc.text.magnifyingglass")
             }
-            ShareLink(item: export, preview: SharePreview("Serena – Test-Notizen")) {
-                Label("Als PDF senden", systemImage: "square.and.arrow.up")
+            if !store.entries.isEmpty {
+                ShareLink(item: export, preview: SharePreview("Serena – Test-Notizen")) {
+                    Label("Als PDF teilen", systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    UIPasteboard.general.string = FeedbackPDF.plainText(store.entries)
+                    copied = true
+                } label: {
+                    Label(copied ? "Text kopiert" : "Nur den Text kopieren", systemImage: "doc.on.doc")
+                }
             }
-            Button {
-                UIPasteboard.general.string = FeedbackPDF.plainText(store.entries)
-                copied = true
-            } label: {
-                Label(copied ? "Text kopiert" : "Nur den Text kopieren", systemImage: "doc.on.doc")
+            if store.entries.contains(where: { $0.sentAt != nil }) {
+                Button {
+                    store.clearSent()
+                } label: {
+                    Label("Gesendete aus der Liste löschen", systemImage: "checkmark.circle")
+                }
             }
-            Button(role: .destructive) {
-                confirmClear = true
-            } label: {
-                Label("Liste leeren", systemImage: "trash")
+            if !store.entries.isEmpty {
+                Button(role: .destructive) {
+                    confirmClear = true
+                } label: {
+                    Label("Liste leeren", systemImage: "trash")
+                }
             }
         } header: {
             Text("Senden")
         } footer: {
-            Text("Schick das PDF im Chat an Claude, zum Beispiel über „Als PDF senden“ → In Dateien sichern und dann im Chat anhängen. Die Notizen bleiben nur auf diesem Gerät, bis du sie teilst. Das Protokoll enthält keine Gesundheitswerte, nur was Serena wann getan hat.")
+            Text(sender.isSetUp
+                 ? "„An Claude senden“ lädt die noch nicht gesendeten Notizen mit ihren Bildern und – wenn eingeschaltet – dem Protokoll in dein privates GitHub-Repository \(sender.repository); Claude bekommt sie von dort automatisch in den Chat. Das Protokoll enthält keine Gesundheitswerte, nur was Serena wann getan hat; Bildschirmfotos können Schlafdaten zeigen."
+                 : "Mit „An Claude senden“ kommen die Notizen auf Knopfdruck direkt in den Chat mit Claude (einmal einrichten). Bis dahin: als PDF teilen und im Chat anhängen. Die Notizen bleiben nur auf diesem Gerät, bis du sie sendest. Das Protokoll enthält keine Gesundheitswerte, nur was Serena wann getan hat.")
         }
+    }
+
+    /// „An Claude senden (3)“.
+    private var sendTitle: String {
+        let count = store.unsent.count + (hasDraft ? 1 : 0)
+        return count > 0 ? "An Claude senden (\(count))" : "An Claude senden"
     }
 
     // MARK: Helpers
@@ -245,5 +292,73 @@ enum FeedbackImage {
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         return UIImage(cgImage: image).jpegData(compressionQuality: 0.85)
+    }
+}
+
+/// „An Claude senden“ einrichten: the private repository with the inbox and the person's token (`FeedbackSender`).
+struct FeedbackSetupView: View {
+    let sender: FeedbackSender
+    @Environment(\.dismiss) private var dismiss
+    @State private var repository = ""
+    @State private var token = ""
+    @State private var checking = false
+    @State private var message: String?
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Name/Repository", text: $repository)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                SecureField(sender.hasToken ? "Schlüssel (gespeichert)" : "Schlüssel (Token)", text: $token)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            } header: {
+                Text("GitHub")
+            } footer: {
+                Text("Einmal einrichten:\n1. Claude legt mit dir ein privates GitHub-Repository mit einem Eingang an und sagt dir seinen Namen.\n2. Auf github.com: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Bei „Repository access“ nur dieses Repository wählen, bei „Permissions“ „Contents“ und „Pull requests“ auf „Read and write“.\n3. Namen und Schlüssel hier eintragen. Der Schlüssel bleibt im Schlüsselbund dieses iPhones und geht nur an GitHub.")
+            }
+            Section {
+                Button {
+                    Task {
+                        checking = true
+                        message = await sender.setUp(repository: repository, token: token)
+                        checking = false
+                        if message == nil {
+                            token = ""
+                            dismiss()
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Text("Prüfen und sichern")
+                        Spacer()
+                        if checking { ProgressView() }
+                    }
+                }
+                .disabled(checking || repository.trimmingCharacters(in: .whitespaces).isEmpty
+                          || (token.isEmpty && !sender.hasToken))
+                if let message {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.errorText)
+                }
+            }
+            if sender.isSetUp {
+                Section {
+                    Button("Verbindung entfernen", role: .destructive) {
+                        sender.removeSetup()
+                        repository = ""
+                        token = ""
+                    }
+                }
+            }
+        }
+        .navigationTitle("An Claude senden")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if repository.isEmpty { repository = sender.repository }
+        }
     }
 }
