@@ -19,8 +19,9 @@ private func timedNight(onset: Double, wake: Double = 0) -> NightMetrics? {
 struct ScoreTimingTests {
     let clock = ScoringFixture.clock
 
-    @Test func weightsPutRhythmBeforeDepth() {
-        #expect(SleepScore.Factor.allCases.map(\.weight) == [40, 25, 25, 5, 5])
+    @Test func weightsOfVersionThreePutDurationAndDepthFirst() {
+        #expect(SleepScore.Factor.allCases.map(\.weight) == [40, 20, 10, 25, 5])
+        #expect(SleepScore.Factor.allCases.map(\.weight).reduce(0, +) == 100)
         #expect(SleepScore.Factor.allCases.map(\.rawValue) == ["duration", "continuity", "timing", "depth", "latency"])
     }
 

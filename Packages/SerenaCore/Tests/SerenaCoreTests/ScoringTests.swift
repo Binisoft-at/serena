@@ -132,7 +132,8 @@ struct ScoringSleepScoreTests {
         #expect(score.contributors.map(\.id) == ["duration", "continuity", "timing", "depth", "latency"])
         #expect(abs(score.contributors.map(\.weight).reduce(0, +) - 1) < 1e-9)
         #expect(score.contributor(.duration)?.weight == 0.4)
-        #expect(score.contributor(.duration)?.score == 94)
+        // 20 min short of 8 h: 100 − 200 · 20/480 = 91.7.
+        #expect(score.contributor(.duration)?.score == 92)
         #expect(score.contributor(.continuity)?.score == 100)
         #expect(score.contributor(.depth)?.score == 100)
         #expect(score.contributor(.latency)?.score == 100)
@@ -168,7 +169,7 @@ struct ScoringSleepScoreTests {
         #expect(score.contributor(.depth) == nil)
         #expect(score.contributors.count == 4)
         let weight = try #require(score.contributor(.duration)?.weight)
-        #expect(abs(weight - 40.0 / 95) < 1e-9)
+        #expect(abs(weight - 40.0 / 75) < 1e-9)
         #expect(abs(score.contributors.map(\.weight).reduce(0, +) - 1) < 1e-9)
         #expect(!score.hasStages)
     }
@@ -192,7 +193,9 @@ struct ScoringSleepScoreTests {
         #expect(SleepScore.durationScore(asleep: 600, need: 480) == 100)
         #expect(SleepScore.durationScore(asleep: 720, need: 480) == 80)
         #expect(SleepScore.durationScore(asleep: 900, need: 480) == 70)
-        #expect(SleepScore.durationScore(asleep: 360, need: 480) == 62.5)
+        // Each 10 % short costs 20 points (score version 3): 7 of 8 h → 75, 6 of 8 h → 50.
+        #expect(SleepScore.durationScore(asleep: 420, need: 480) == 75)
+        #expect(SleepScore.durationScore(asleep: 360, need: 480) == 50)
 
         let scores = try minutes.map { m -> Int in
             let night = try #require(ScoringFixture.plainNight(minutes: m))
@@ -243,7 +246,10 @@ struct ScoringSleepScoreTests {
         #expect(worse < 100 && worst < worse)
 
         #expect(SleepScore.shareScore(0.18, range: 0.13...0.23) == 100)
-        #expect(abs(SleepScore.shareScore(0.065, range: 0.13...0.23) - 50) < 1e-9)
+        // Below the range with the square of the share (score version 3): half → 25, three quarters → 56.
+        #expect(abs(SleepScore.shareScore(0.065, range: 0.13...0.23) - 25) < 1e-9)
+        #expect(abs(SleepScore.shareScore(0.0975, range: 0.13...0.23) - 56.25) < 1e-9)
+        #expect(SleepScore.shareScore(0, range: 0.13...0.23) == 0)
         #expect(abs(SleepScore.shareScore(0.28, range: 0.13...0.23) - 90) < 1e-9)
         #expect(SleepScore.shareScore(0.60, range: 0.13...0.23) == 70)
         #expect(SleepScore.healthyRanges(age: 70).deep == 0.05...0.15)

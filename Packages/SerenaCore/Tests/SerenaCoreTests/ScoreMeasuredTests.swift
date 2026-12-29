@@ -34,18 +34,18 @@ struct ScoreMeasuredTests {
         #expect(!m.awakeningsMeasured)
         #expect(SleepScore.continuityScore(m) == nil)
 
-        // Left out and re-weighted exactly like a missing depth or latency: duration 40 and timing 25 of 65.
+        // Left out and re-weighted exactly like a missing depth or latency: duration 40 and timing 10 of 50.
         let score = SleepScore.compute(metrics: m, needMinutes: 480, regularMidpoint: 3 * 60 + 20, clock: clock)
         #expect(score.contributors.map(\.id) == ["duration", "timing"])
         #expect(score.contributor(.continuity) == nil)
-        #expect(abs((score.contributor(.duration)?.weight ?? 0) - 40.0 / 65) < 1e-9)
-        #expect(abs((score.contributor(.timing)?.weight ?? 0) - 25.0 / 65) < 1e-9)
+        #expect(abs((score.contributor(.duration)?.weight ?? 0) - 40.0 / 50) < 1e-9)
+        #expect(abs((score.contributor(.timing)?.weight ?? 0) - 10.0 / 50) < 1e-9)
         let duration = SleepScore.durationScore(asleep: 450, need: 480)
         let midpoint = SleepScore.midpointMinutes(m, clock: clock)
         let timing = try #require(SleepScore.timingScore(midpointDeviation: midpoint - (3 * 60 + 20), minutesLateForBed: nil))
-        #expect(score.score == Int(((40 * duration + 25 * timing) / 65).rounded()))
+        #expect(score.score == Int(((40 * duration + 10 * timing) / 50).rounded()))
         // Before version 2 the same night got continuity 100 for an efficiency of 100 % by construction.
-        let old = Int(((40 * duration + 25 * 100 + 25 * timing) / 90).rounded())
+        let old = Int(((40 * duration + 20 * 100 + 10 * timing) / 70).rounded())
         #expect(score.score < old)
     }
 
@@ -163,7 +163,7 @@ struct ScoreMeasuredTests {
         #expect(entry.components.continuity == nil)
         #expect(entry.components.duration == score.contributor(.duration)?.score)
         #expect(entry.score == score.score)
-        #expect(file.scoreVersion == 2)
+        #expect(file.scoreVersion == 3)
     }
 
     // MARK: Time awake typed in as a total

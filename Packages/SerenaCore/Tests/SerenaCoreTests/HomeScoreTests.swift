@@ -88,7 +88,7 @@ struct HomeScoreTests {
         #expect(score.contributors.count == 5)
         let parts = score.parts
         #expect(parts.map(\.id) == ["duration", "continuity", "timing", "depth", "latency"])
-        #expect(parts.map(\.maxPoints) == [40, 25, 25, 5, 5])
+        #expect(parts.map(\.maxPoints) == [40, 20, 10, 25, 5])
         #expect(parts.map(\.points).reduce(0, +) == score.score)
         #expect(parts.map(\.factor) == SleepScore.Factor.allCases.map { Optional($0) })
         for (part, contributor) in zip(parts, score.contributors) {
@@ -104,8 +104,8 @@ struct HomeScoreTests {
     @Test func missingPartsAreReweightedToHundred() {
         let score = HomeFixture.score([.duration: 80, .continuity: 70, .timing: 90])
         let parts = score.parts
-        // 40/90, 25/90, 25/90 of 100 = 44.4, 27.8, 27.8 → 44, 28, 28.
-        #expect(parts.map(\.maxPoints) == [44, 28, 28])
+        // 40/70, 20/70, 10/70 of 100 = 57.1, 28.6, 14.3 → 57, 29, 14.
+        #expect(parts.map(\.maxPoints) == [57, 29, 14])
         #expect(parts.map(\.points).reduce(0, +) == score.score)
         #expect(parts.map(\.id) == ["duration", "continuity", "timing"])
     }
@@ -135,7 +135,7 @@ struct HomeScoreTests {
     @Test func partsOfPerfectAndEmptyScores() {
         let perfect = HomeFixture.score([.duration: 100, .continuity: 100, .timing: 100, .depth: 100, .latency: 100])
         #expect(perfect.score == 100)
-        #expect(perfect.parts.map(\.points) == [40, 25, 25, 5, 5])
+        #expect(perfect.parts.map(\.points) == [40, 20, 10, 25, 5])
         #expect(perfect.parts.allSatisfy { !$0.isWeakest })
         #expect(SleepScore(score: 0, label: .poor, contributors: [], asleepMinutes: 0, needMinutes: 480, hasStages: false)
             .parts.isEmpty)
@@ -155,11 +155,11 @@ struct HomeScoreTests {
     }
 
     @Test func onlyTheCostliestPartIsMarked() {
-        // Timing at 60 costs 10 points (25 %), duration at 80 costs 8 (40 %): timing is the weakest.
-        let score = HomeFixture.score([.duration: 80, .continuity: 100, .timing: 60, .depth: 100, .latency: 100])
+        // Depth at 60 costs 10 points (25 %), duration at 80 costs 8 (40 %): depth is the weakest.
+        let score = HomeFixture.score([.duration: 80, .continuity: 100, .timing: 100, .depth: 60, .latency: 100])
         let parts = score.parts
-        #expect(parts.filter(\.isWeakest).map(\.id) == ["timing"])
-        #expect(score.weakest?.id == "timing")
+        #expect(parts.filter(\.isWeakest).map(\.id) == ["depth"])
+        #expect(score.weakest?.id == "depth")
         #expect(ScorePart.weakestText == "Kostete am meisten")
     }
 

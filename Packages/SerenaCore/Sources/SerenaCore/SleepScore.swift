@@ -68,32 +68,37 @@ public enum ScoreLabel: String, Codable, CaseIterable, Sendable {
 /// Serena's Sleep Score (0–100) for one night: five transparent contributors, each 0–100, weighted.
 /// docs/SCORE.md describes the whole method.
 ///
-/// Weights (of 100, when everything is known):
-/// - **Duration 40** – sleep against tonight's need. Restricted sleep degrades next-day function
-///   dose-dependently (Van Dongen et al. 2003), so it is the largest part, as in every commercial score.
-/// - **Continuity 25** – efficiency (≥ 85 % good), wake after sleep onset (≤ 20 min good) and awakenings
+/// Weights (of 100, when everything is known; score version 3, the stricter balance the owner chose after
+/// comparing Serena with Bevel – duration and sleep depth count more, regular timing less):
+/// - **Duration 40** – sleep against tonight's need, each 10 % short costing 20 points. Restricted sleep
+///   degrades next-day function dose-dependently (Van Dongen et al. 2003), so it is the largest part, as in
+///   every commercial score.
+/// - **Continuity 20** – efficiency (≥ 85 % good), wake after sleep onset (≤ 20 min good) and awakenings
 ///   (≤ 1 good), the NSF sleep-quality indicators (Ohayon et al. 2017). Fragmented sleep leaves people
 ///   sleepier at the same total (Bonnet 1986; Stepanski 2002). Only what was measured counts: without a
 ///   known number of wake-ups (time awake typed in as a total, `NightMetrics.awakeningsMeasured`)
 ///   efficiency and time awake; when the source can't show wake-ups (`NightMetrics.interruptionsMeasured`)
 ///   efficiency alone; for one asleep block with no time in bed around it
 ///   (`NightMetrics.efficiencyMeasured`) nothing – then continuity is left out like depth or latency.
-/// - **Timing 25** – the night's midpoint against your regular midpoint, the final wake-up against your
+/// - **Timing 10** – the night's midpoint against your regular midpoint, the final wake-up against your
 ///   regular wake-up (circular means of recent nights), and the target bedtime when one is set. Irregular
 ///   sleep timing is linked to worse health even at equal duration (Phillips et al. 2017; Windred et al.
-///   2024), and it is the part you control most. Going to bed earlier never costs points.
-/// - **Depth 5** – deep and REM shares against healthy ranges (deep ≈ 13–23 %, REM ≈ 20–25 % in adults;
-///   Carskadon & Dement; Ohayon et al. 2004). Small on purpose: wearable staging only moderately agrees with
-///   polysomnography (Chinoy et al. 2021), and it is the part you can change least. Without stages its
-///   weight goes to the others.
+///   2024). Going to bed earlier never costs points. Small since version 3: a night at your usual time
+///   but short or shallow is not a good night.
+/// - **Depth 25** – deep (60 %) and REM (40 %) shares against healthy ranges (deep ≈ 13–23 %, REM ≈ 20–25 %
+///   in adults; Carskadon & Dement; Ohayon et al. 2004); below a range the score falls with the square of the
+///   share (three quarters of the lower bound → 56, half → 25). Deep sleep carries the body's recovery and
+///   REM the mind's, which is why Bevel and Oura weigh them heavily. Wearable staging only moderately agrees
+///   with polysomnography (Chinoy et al. 2021): a single night's stages are an estimate, the trend is
+///   reliable. Without stages its weight goes to the others.
 /// - **Latency 5** – 5–20 min to fall asleep is ideal; under 5 min suggests high sleep pressure (Oura's
 ///   guidance), over 30 min is the usual insomnia line. Left out when Serena doesn't know the bedtime.
 ///
 /// Compared with Apple's Sleep Score (watchOS 26: duration 50, bedtime consistency 30, interruptions 20,
-/// no stages) Serena splits interruptions into continuity and latency and adds a small depth part; the
-/// overall balance (duration first, then regularity and continuity) is the same, so the numbers feel alike.
-/// Oura uses seven contributors (total sleep, efficiency, restfulness, REM, deep, latency, timing) with
-/// unpublished weights; Serena's are published here and in the app.
+/// no stages) Serena is stricter: it counts deep and REM sleep and weighs regularity less. Bevel (time
+/// asleep, heart-rate dip, REM, deep, efficiency, continuity) and Oura (total sleep, efficiency,
+/// restfulness, REM, deep, latency, timing) don't publish their weights; Serena's are published here and in
+/// the app. The heart-rate dip is not part of Serena's score: recovery is Hera's.
 ///
 /// Missing contributors are re-weighted: `score = Σ wᵢ·sᵢ / Σ wᵢ` over the known ones.
 public struct SleepScore: Codable, Equatable, Sendable {
@@ -129,9 +134,9 @@ public struct SleepScore: Codable, Equatable, Sendable {
         public var weight: Double {
             switch self {
             case .duration: 40
-            case .continuity: 25
-            case .timing: 25
-            case .depth: 5
+            case .continuity: 20
+            case .timing: 10
+            case .depth: 25
             case .latency: 5
             }
         }
@@ -211,8 +216,8 @@ public struct SleepScore: Codable, Equatable, Sendable {
                           asleepMinutes: m.asleepMinutes, needMinutes: need, hasStages: m.hasStages)
     }
 
-    /// Duration: 100 from the need up to 2 h beyond it; each 10 % short of the need costs 15 points (6 of 8 h
-    /// → 63); beyond +2 h a gentle 10 points per hour down to 70, since very long sleep is more often a
+    /// Duration: 100 from the need up to 2 h beyond it; each 10 % short of the need costs 20 points (7 of 8 h
+    /// → 75, 6 of 8 h → 50); beyond +2 h a gentle 10 points per hour down to 70, since very long sleep is more often a
     /// sign (catch-up, illness) than a goal.
     public static func durationScore(asleep: Double, need: Double) -> Double {
         let need = max(60, need)
@@ -221,7 +226,7 @@ public struct SleepScore: Codable, Equatable, Sendable {
             let over = surplus - 120
             return over <= 0 ? 100 : max(70, 100 - over / 60 * 10)
         }
-        return ScoringFormat.clamp(100 - 150 * (1 - asleep / need))
+        return ScoringFormat.clamp(100 - 200 * (1 - asleep / need))
     }
 
     static func duration(asleep: Double, need: Double) -> (Factor, Double, String, String) {
@@ -410,10 +415,14 @@ public struct SleepScore: Codable, Equatable, Sendable {
         }
     }
 
-    /// A share against its range: 100 inside; below in proportion (half the lower bound → 50); above
-    /// −2 points per percentage point, at least 70 (a surplus is mostly rebound, not harm).
+    /// A share against its range: 100 inside; below with the square of the share (three quarters of the lower
+    /// bound → 56, half → 25), so a clear shortfall counts as one; above −2 points per percentage point, at
+    /// least 70 (a surplus is mostly rebound, not harm).
     public static func shareScore(_ share: Double, range: ClosedRange<Double>) -> Double {
-        if share < range.lowerBound { return ScoringFormat.clamp(100 * share / range.lowerBound) }
+        if share < range.lowerBound {
+            let part = max(0, share) / range.lowerBound
+            return ScoringFormat.clamp(100 * part * part)
+        }
         if share > range.upperBound { return max(70, 100 - (share - range.upperBound) * 200) }
         return 100
     }
@@ -446,7 +455,7 @@ public struct SleepScore: Codable, Equatable, Sendable {
                 ? "Dein REM-Schlaf lag bei \(ScoringFormat.percent(rem)), unter den gesunden \(span(ranges.rem)); REM-Schlaf kommt vor allem gegen Morgen, deshalb fehlt er zuerst, wenn die Nacht kurz oder der Morgen unruhig ist."
                 : "Dein REM-Schlaf lag bei \(ScoringFormat.percent(rem)), über den üblichen \(span(ranges.rem)); nach kurzen Nächten oder Stress holt der Körper REM-Schlaf nach."
         }
-        return (.depth, 0.5 * deepScore + 0.5 * remScore, value, text)
+        return (.depth, 0.6 * deepScore + 0.4 * remScore, value, text)
     }
 
     /// Latency: 5–20 min → 100; under 5 min down to 70 at 0 (falling asleep instantly signals sleep

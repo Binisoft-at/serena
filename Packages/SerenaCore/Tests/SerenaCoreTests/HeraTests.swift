@@ -32,8 +32,8 @@ private func heraNeed(_ day: String, payback: Int) -> SleepNeed {
 private func diaryNight() -> NightAnalysis {
     let metrics = NightMetrics(segments: [StageSegment(start: heraAt("2026-12-20T23:40:00+01:00"),
                                                        end: heraAt("2026-12-21T06:55:00+01:00"), stage: .asleep)])!
-    let score = SleepScore(score: 84, label: .good,
-                           contributors: [heraPart(.duration, 83), heraPart(.timing, 86)],
+    let score = SleepScore(score: 80, label: .good,
+                           contributors: [heraPart(.duration, 78), heraPart(.timing, 86)],
                            asleepMinutes: 435, needMinutes: 489, hasStages: false)
     return NightAnalysis(wakeDay: "2026-12-21", metrics: metrics, score: score, need: heraNeed("2026-12-21", payback: 9),
                          debt: heraDebt(105, day: "2026-12-21"), usesDiaryTimes: true)
@@ -49,8 +49,8 @@ private func healthNight(vitals: NightVitals? = nil) -> NightAnalysis {
         StageSegment(start: heraAt("2026-12-22T05:30:00+01:00"), end: heraAt("2026-12-22T06:49:00+01:00"), stage: .rem),
     ]
     let night = HealthNight(wakeDay: "2026-12-22", source: heraWatch, segments: segments)
-    let score = SleepScore(score: 81, label: .good,
-                           contributors: [heraPart(.duration, 82), heraPart(.continuity, 78), heraPart(.timing, 74),
+    let score = SleepScore(score: 83, label: .good,
+                           contributors: [heraPart(.duration, 77), heraPart(.continuity, 78), heraPart(.timing, 74),
                                           heraPart(.depth, 95), heraPart(.latency, 100)],
                            asleepMinutes: 437, needMinutes: 495, hasStages: true)
     return NightAnalysis(wakeDay: "2026-12-22", night: night, metrics: NightMetrics(night: night), vitals: vitals,
@@ -102,11 +102,11 @@ struct HeraFileTests {
         #expect(read.file.generatedDate == heraNow)
         #expect(read.file.tonight == HeraSleepFile.Tonight(day: "2026-12-23", needMin: 501, baseNeedMin: 480, debtMin: 148))
         #expect(read.file.scoreVersion == HeraFeed.scoreVersion)
-        #expect(read.file.scoreVersion == 2)
+        #expect(read.file.scoreVersion == 3)
     }
 
-    /// The fixture's diary night is what score version 2 gives for it: one sleep block with nothing around it
-    /// has no continuity, so duration (40) and timing (25) share the score.
+    /// The fixture's diary night is what score version 3 gives for it: one sleep block with nothing around it
+    /// has no continuity, so duration (40) and timing (10) share the score.
     @Test func diaryNightFollowsTheFormula() throws {
         let night = diaryNight()
         let metrics = try #require(night.metrics)
@@ -117,15 +117,16 @@ struct HeraFileTests {
         let score = SleepScore.compute(metrics: metrics, needMinutes: 489, regularMidpoint: 2 * 60 + 44, clock: heraClock)
         #expect(score.contributors.map(\.id) == ["duration", "timing"])
         #expect(score.contributor(.continuity) == nil)
-        #expect(score.contributor(.duration)?.score == 83)
+        // 435 of 489 min: 100 − 200 · (1 − 435/489) = 77.9.
+        #expect(score.contributor(.duration)?.score == 78)
         #expect(score.contributor(.timing)?.score == 86)
-        #expect(score.score == 84)
+        #expect(score.score == 80)
         #expect(score.label == .good)
         let entry = try #require(HeraFeed.night(night, clock: heraClock))
         #expect(entry.score == score.score)
         #expect(entry.components == HeraSleepFile.Components(duration: score.contributor(.duration)?.score,
                                                              timing: score.contributor(.timing)?.score))
-        #expect(HeraFeed.scoreVersion == 2)
+        #expect(HeraFeed.scoreVersion == 3)
     }
 
     @Test func windowIsTodayAndTheSixtyTwoDaysBefore() throws {
@@ -195,12 +196,12 @@ struct HeraFileTests {
         night.debt = SleepDebt(minutes: 0, level: .low, needMinutes: 480, nights: [])
         let file = heraFile([night], tonight: nil)
         let entry = try #require(file.nights.first)
-        #expect(entry.components == HeraSleepFile.Components(duration: 83, timing: 86))
+        #expect(entry.components == HeraSleepFile.Components(duration: 78, timing: 86))
         #expect(entry.debtMin == nil)
         #expect(entry.bankMin == nil)
         #expect(entry.source == "diary")
         let text = try heraText(file)
-        #expect(text.contains(#""components":{"duration":83,"timing":86}"#))
+        #expect(text.contains(#""components":{"duration":78,"timing":86}"#))
         #expect(!text.contains("continuity"))
         #expect(!text.contains("debtMin"))
         #expect(!text.contains("bankMin"))

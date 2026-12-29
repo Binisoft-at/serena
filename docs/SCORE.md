@@ -13,9 +13,9 @@ Five parts, each scored 0–100, then weighted:
 | Part | Weight | What it measures |
 |---|---|---|
 | Duration (`duration`) | 40 | Sleep against tonight's need |
-| Continuity (`continuity`) | 25 | Efficiency, wake after sleep onset, awakenings |
-| Timing (`timing`) | 25 | Midpoint and wake-up against your usual ones; target bedtime |
-| Depth (`depth`) | 5 | Deep and REM shares against healthy ranges |
+| Continuity (`continuity`) | 20 | Efficiency, wake after sleep onset, awakenings |
+| Timing (`timing`) | 10 | Midpoint and wake-up against your usual ones; target bedtime |
+| Depth (`depth`) | 25 | Deep and REM shares against healthy ranges |
 | Latency (`latency`) | 5 | Minutes from lights-out to sleep |
 
 `score = Σ wᵢ·sᵢ / Σ wᵢ` over the parts Serena could judge. A part that is unknown (no stages, no
@@ -34,21 +34,32 @@ for nights not in its file). It rises with every change of weights, parts or cur
   missing depth or latency (before: an efficiency of 100 % by construction gave continuity 100). Time
   awake typed in as a total no longer counts as exactly one wake-up: continuity is then efficiency and
   time awake only, (0.40 · efficiency + 0.35 · wake after sleep onset) / 0.75. Nothing else changed.
+- **Version 3** (current): stricter, chosen by the owner after comparing Serena with Bevel on the same
+  nights, where Serena scored clearly higher. Bevel and Oura weigh time asleep and
+  sleep depth heavily and timing little or not at all; under version 2 a short, shallow night at the usual
+  time still scored well because timing carried a quarter of the score.
+  - Weights duration 40 · continuity 20 · timing 10 · depth 25 · latency 5 (were 40 · 25 · 25 · 5 · 5).
+  - Duration: each 10 % short of the need costs 20 points, `100 − 200 · (1 − asleep/need)` (was 150:
+    7 of 8 h now 75, was 81; 6 of 8 h now 50, was 63).
+  - Depth: deep 60 % · REM 40 % (was half and half); a share below its range scores
+    `100 · (share / lower)²` (was `100 · share / lower`: 10 % deep against 13 % now 59, was 77).
+  - Continuity, timing and latency curves, the labels and the re-weighting are unchanged. The heart-rate
+    dip stays out of the score: recovery is Hera's.
 
 ## 2. The parts
 
-**Duration (40).** 100 from the need up to 2 h beyond it; each 10 % short costs 15 points (6 of
-8 h → 63); beyond +2 h, 10 points per hour down to 70. The need is the base need plus training
+**Duration (40).** 100 from the need up to 2 h beyond it; each 10 % short costs 20 points (7 of
+8 h → 75, 6 of 8 h → 50); beyond +2 h, 10 points per hour down to 70. The need is the base need plus training
 load and debt payback minus naps (`SleepNeed`). Restricted sleep degrades next-day function
 dose-dependently (Van Dongen et al. 2003).
 
-**Continuity (25).** 40 % efficiency (asleep ÷ in bed: 95 % → 100, 85 % → 80, 75 % → 45,
+**Continuity (20).** 40 % efficiency (asleep ÷ in bed: 95 % → 100, 85 % → 80, 75 % → 45,
 65 % → 0), 35 % wake after sleep onset (10 min → 100, 20 → 85, 50 → 40, 90 → 0), 25 % awakenings
 of at least 2 minutes (≤ 1 → 100, 3 → 70, 5 → 40, 8 → 0). Anchors are the NSF sleep-quality
 indicators (Ohayon et al. 2017); fragmented sleep leaves people sleepier at the same total
 (Bonnet 1986; Stepanski 2002). Only the sub-parts that were measured count (section 3).
 
-**Timing (25).** Up to three sub-parts, each 100 at "as usual":
+**Timing (10).** Up to three sub-parts, each 100 at "as usual":
 
 - *mid*: the night's midpoint against your regular midpoint, Gaussian with σ = 60 min
   (30 min → 88, 1 h → 61, 2 h → 14);
@@ -60,12 +71,16 @@ Mix: mid 40 % · wake 30 % · bed 30 %; without a target bedtime mid 55 % · wak
 over what is known. "Regular" means the circular mean of the nights in the 14 days before (at least
 3). **Going to bed earlier never costs points:** an earlier midpoint counts as on time when the
 wake-up stayed within 15 minutes of the usual one. Irregular timing is linked to worse health at
-equal duration (Phillips et al. 2017; Windred et al. 2024), and it is the part you control most.
+equal duration (Phillips et al. 2017; Windred et al. 2024). Small since version 3: a night at your
+usual time that was short or shallow is not a good night.
 
-**Depth (5).** Half deep share, half REM share of staged sleep, against age-adjusted ranges
+**Depth (25).** 60 % deep share, 40 % REM share of staged sleep, against age-adjusted ranges
 (adults: deep 13–23 %, REM 20–25 %; Carskadon & Dement; Ohayon et al. 2004; Boulos et al. 2019).
-Inside the range 100; below in proportion; above at least 70. Small on purpose: wearable staging
-only moderately agrees with polysomnography (Chinoy et al. 2021). Only with real stages.
+Inside the range 100; below with the square of the share (three quarters of the lower bound → 56,
+half → 25); above −2 per percentage point, at least 70. Deep sleep carries the body's recovery and REM
+the mind's, which is why Bevel and Oura weigh them heavily. Wearable staging only moderately agrees
+with polysomnography (Chinoy et al. 2021): one night's stages are an estimate, the trend is reliable.
+Only with real stages; without them the other parts share its weight.
 
 **Latency (5).** 5–20 min → 100; 0 min → 70 (falling asleep at once signals sleep pressure);
 30 min → 80, 60 → 30, 90 → 0. Only when Serena knows when you went to bed.
@@ -235,8 +250,8 @@ Heute shows the morning's score in three cards; none of them computes anything n
 
 - **„Warum 82?“** (`SleepScore.parts`, `ScorePart`). Each part of the score becomes a row with whole points that
   add up to the score exactly, by largest-remainder rounding (Hamilton's method, ties to the earlier part):
-  - `maxPoints`: the part's weight × 100, rounded so they add up to 100 – 40 · 25 · 25 · 5 · 5 with all five
-    parts, 44 · 28 · 28 without depth and latency (section 1's re-weighting);
+  - `maxPoints`: the part's weight × 100, rounded so they add up to 100 – 40 · 20 · 10 · 25 · 5 with all five
+    parts, 57 · 29 · 14 without depth and latency (section 1's re-weighting);
   - `points`: the part's score × its `maxPoints`, rounded so they add up to the score, never below 0 or above
     the part's `maxPoints`. A score of 82 never shows rows that add up to 81 or 83.
 

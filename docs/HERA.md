@@ -29,7 +29,7 @@ the coming night. Every number is a whole number: durations are in minutes, scor
 | `source`, `app`, `appVersion` | `"serena"`, `"Serena"`, Serena's marketing version |
 | `generatedAt` | When the file was written: ISO 8601 with the device's offset, no fractions |
 | `timeZone` | IANA zone the days were counted in (`"Europe/Vienna"`) |
-| `scoreVersion` | Version of Serena's sleep-score formula, now 2. scoreVersion 2: Durchschlafen wird nur bewertet, wenn es gemessen wurde (details in [SCORE.md](SCORE.md)). When it rises, every night in the file has been recomputed with the new formula. Hera's own copy of the score code (for nights not in the file) has to follow the same version. |
+| `scoreVersion` | Version of Serena's sleep-score formula, now 3. scoreVersion 2: Durchschlafen wird nur bewertet, wenn es gemessen wurde. scoreVersion 3: stricter weights duration 40 · continuity 20 · timing 10 · depth 25 · latency 5, a steeper duration curve and squared stage shortfalls (details in [SCORE.md](SCORE.md)). When it rises, every night in the file has been recomputed with the new formula. Hera's own copy of the score code (for nights not in the file) has to follow the same version. |
 | `nights[]` | Ascending by `day`, only nights Serena knows |
 | `nights[].day` | Wake-up day, `"YYYY-MM-DD"` |
 | `nights[].score` | Serena's sleep score 0–100 |
@@ -48,17 +48,17 @@ escaped, no trailing newline):
 
 ```json
 {"app":"Serena","appVersion":"1.0.0","generatedAt":"2026-12-22T07:05:00+01:00","nights":[
- {"asleepMin":435,"bankMin":-105,"baseNeedMin":480,"components":{"duration":83,"timing":86},
-  "day":"2026-12-21","debtMin":105,"needMin":489,"score":84,"sleepEnd":"2026-12-21T06:55:00+01:00",
+ {"asleepMin":435,"bankMin":-105,"baseNeedMin":480,"components":{"duration":78,"timing":86},
+  "day":"2026-12-21","debtMin":105,"needMin":489,"score":80,"sleepEnd":"2026-12-21T06:55:00+01:00",
   "sleepStart":"2026-12-20T23:40:00+01:00","source":"diary"},
- {"asleepMin":437,"bankMin":-148,"baseNeedMin":480,"components":{"continuity":78,"depth":95,"duration":82,
-  "latency":100,"timing":74},"day":"2026-12-22","debtMin":148,"needMin":495,"score":81,
+ {"asleepMin":437,"bankMin":-148,"baseNeedMin":480,"components":{"continuity":78,"depth":95,"duration":77,
+  "latency":100,"timing":74},"day":"2026-12-22","debtMin":148,"needMin":495,"score":83,
   "sleepEnd":"2026-12-22T06:49:00+01:00","sleepStart":"2026-12-21T23:12:00+01:00","source":"health"}],
- "scoreVersion":2,"source":"serena","timeZone":"Europe/Vienna",
+ "scoreVersion":3,"source":"serena","timeZone":"Europe/Vienna",
  "tonight":{"baseNeedMin":480,"day":"2026-12-23","debtMin":148,"needMin":501},"v":1}
 ```
 
-The diary night has no `continuity`: it is one sleep block with nothing measured around it (scoreVersion 2).
+The diary night has no `continuity`: it is one sleep block with nothing measured around it (since scoreVersion 2).
 
 **Not in the file**: recovery in any form, the score's label (cut-offs 85 / 70 / 55 are in SCORE.md), the
 debt level, naps, any vital (heart rate, HRV, breathing, oxygen, temperature), stage minutes, source app
@@ -595,7 +595,7 @@ asked. While it is true and the file is fresh, Hera sends the one message about 
 ## The contract in short
 
 - **Serena promises**:
-  - one file per device at `<group>/Serena/hera/sleep.json`, format v1 as above, `scoreVersion` 2;
+  - one file per device at `<group>/Serena/hera/sleep.json`, format v1 as above, `scoreVersion` 3;
   - on the iPhone a second one, `<group>/Serena/hera/wake.json`, format v1 as above;
   - both written only while `<group>/Hera/` exists and "An Hera liefern" is on; otherwise earlier files are
     removed;

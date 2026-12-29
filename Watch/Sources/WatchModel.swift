@@ -457,7 +457,7 @@ final class WatchModel {
             (.duration, 88, "7 h 32 min von 7 h 50 min", "Beispiel: knapp an deinem Bedarf."),
             (.continuity, 90, "93 % Schlafeffizienz", "Beispiel: kaum wach in der Nacht."),
             (.timing, 72, "35 min später als sonst", "Beispiel: etwas später ins Bett als sonst."),
-            (.depth, 84, "1 h 20 min Tiefschlaf", "Beispiel: genug Tiefschlaf."),
+            (.depth, 76, "1 h 05 min Tiefschlaf", "Beispiel: etwas wenig Tiefschlaf."),
             (.latency, 85, "12 min", "Beispiel: schnell eingeschlafen."),
         ]
         let total = parts.map { $0.0.weight }.reduce(0, +)

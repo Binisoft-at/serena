@@ -20,7 +20,12 @@ public enum HeraFeed {
     ///   unknown number of wake-ups: continuity is (0.40 · efficiency + 0.35 · wake after sleep onset) / 0.75
     ///   (was: + 0.25 · awakenings, the typed total counted as one wake-up). A night in parts without typed
     ///   minutes still counts its breaks. Curves, weights and everything else are unchanged.
-    public static let scoreVersion = 2
+    /// - 3: stricter, chosen by the owner. Weights duration 40 · continuity 20 · timing 10 · depth 25 ·
+    ///   latency 5 (were 40 · 25 · 25 · 5 · 5). Duration: each 10 % short of the need costs 20 points
+    ///   (`100 − 200 · (1 − asleep/need)`, was 150). Depth: deep 60 % · REM 40 % (was 50 · 50), and a share
+    ///   below its healthy range scores `100 · (share / lower)²` (was linear `100 · share / lower`). Continuity,
+    ///   timing, latency curves, labels and re-weighting are unchanged.
+    public static let scoreVersion = 3
 
     /// The file for `now`: every analysed night of today and the 62 days before (nights after `today` stay in,
     /// as the analysis has them), ascending by day, plus tonight.

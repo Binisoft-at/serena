@@ -64,8 +64,8 @@ struct ScoreCoachTests {
     func time(_ date: Date?) -> String? { date.map { ClockMinutes.text(clock.minutesAfterMidnight($0)) } }
 
     @Test func timingLeverWithTonightsTimes() throws {
-        // Timing 60 of 25 % → 10 points a night; duration 95 → 2 points (below the 3-point line).
-        let advice = try #require(coach(nights(7, parts([.timing: 60, .duration: 95]))))
+        // Timing 0 of 10 % → 10 points a night; duration 95 → 2 points (below the 3-point line).
+        let advice = try #require(coach(nights(7, parts([.timing: 0, .duration: 95]))))
         #expect(advice.nights == 7)
         #expect(advice.levers.map(\.factor) == [.timing])
         let lever = try #require(advice.levers.first)
@@ -83,8 +83,8 @@ struct ScoreCoachTests {
     }
 
     @Test func atMostTwoLeversBiggestFirstWithOneLightsOut() throws {
-        // Duration 70 → 12, timing 60 → 10, latency 0 → 5, continuity 80 → 5 points.
-        let advice = try #require(coach(nights(7, parts([.duration: 70, .timing: 60, .latency: 0, .continuity: 80]))))
+        // Duration 70 → 12, timing 0 → 10, latency 0 → 5, continuity 80 → 4 points.
+        let advice = try #require(coach(nights(7, parts([.duration: 70, .timing: 0, .latency: 0, .continuity: 80]))))
         #expect(advice.levers.map(\.factor) == [.duration, .timing])
         // Both steps name the earlier lights-out (22:40 for the need), so the evening has one time.
         #expect(advice.levers.map { time($0.time) } == ["22:40", "22:40"])
@@ -94,10 +94,10 @@ struct ScoreCoachTests {
     }
 
     @Test func eachLeverNeedsThreeNightsAndThreePoints() throws {
-        // Depth (5 %) at 0 costs 5 points, but only in two nights: not a lever.
+        // Latency (5 %) at 0 costs 5 points, but only in two of five nights – 2 on average: not a lever.
         var list = nights(5, Self.good)
-        list[0] = night(list[0].wakeDay, parts([.depth: 0]))
-        list[1] = night(list[1].wakeDay, parts([.depth: 0]))
+        list[0] = night(list[0].wakeDay, parts([.latency: 0]))
+        list[1] = night(list[1].wakeDay, parts([.latency: 0]))
         #expect(try #require(coach(list)).levers.isEmpty)
         // Exactly 3 points on average counts: latency 40 → 60 × 5 % = 3.
         let latency = try #require(coach(nights(3, parts([.latency: 40]))))

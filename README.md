@@ -30,8 +30,8 @@ tab; "+" (create) is on Heute only.
   Nacht". Except while a night is open, "Schlafnotiz hinzufügen" adds a note to last night. Neither action
   needs the Buddy. Below: tonight's plan (read-only; the alarm row leads to the Wecker tab), tonight's habits
   (a morning routine with steps shows its steps there, each ticked on its own) and today's program step.
-- **Nächte (Nights)** – the Schlafwert (sleep score: duration 40, continuity 25, timing 25 including
-  wake-time consistency, depth 5, latency 5; see [docs/SCORE.md](docs/SCORE.md)) with a plain-language night
+- **Nächte (Nights)** – the Schlafwert (sleep score, version 3: duration 40, continuity 20, timing 10 including
+  wake-time consistency, deep and REM sleep 25, latency 5; see [docs/SCORE.md](docs/SCORE.md)) with a plain-language night
   story. It also has the hypnogram, ratings against your own usual range, sleep vitals (HRV, Schlafpuls,
   Atemfrequenz, heart-rate dip, SpO₂) and trends. "Energie heute" shows today's energy curve, from last
   night only. In the daytime, "Was deinen Schlafwert hebt" names at most two levers. "Was deinen Schlaf
