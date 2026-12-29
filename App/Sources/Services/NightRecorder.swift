@@ -135,8 +135,8 @@ final class NightRecorder {
         let clips = keep(report: report, candidates: capture.candidates, wakeDay: wakeDay)
         save(report: report, clips: clips, wakeDay: wakeDay, startedAt: startedAt, endedAt: end)
         applyRetention()
-        AppLog.info("Night recording saved: \(report.events.count) events, \(clips.count) clips, snore score \(report.snoreScore)",
-                    category: "sound")
+        // Counts only: the log goes out with test notes, and no sleep values belong in it.
+        AppLog.info("Night recording saved: \(report.events.count) events, \(clips.count) clips", category: "sound")
     }
 
     /// Keeps Serena running until the stopped night is saved – also when stopped in the foreground, in case

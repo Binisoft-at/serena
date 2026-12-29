@@ -24,6 +24,8 @@ struct FeedbackEntry: Codable, Identifiable, Equatable, Sendable {
 final class FeedbackStore {
     private(set) var entries: [FeedbackEntry] = []
     @ObservationIgnored let folder: URL
+    /// Small copies of the stored pictures for the list, so typing doesn't read them from disk again.
+    @ObservationIgnored private let thumbnails = NSCache<NSString, UIImage>()
 
     init(folder: URL? = nil) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -67,9 +69,11 @@ final class FeedbackStore {
         save()
     }
 
-    /// Removes every note and picture.
+    /// Removes every note and picture, and the PDFs made from them.
     func clear() {
         try? FileManager.default.removeItem(at: folder)
+        FeedbackPDF.removeExports()
+        thumbnails.removeAllObjects()
         entries = []
         AppLog.info("Test notes cleared", category: "feedback")
     }
@@ -78,12 +82,29 @@ final class FeedbackStore {
         UIImage(contentsOfFile: folder.appendingPathComponent(name).path)
     }
 
+    /// The picture at most 160 points on its longer side, for the list.
+    func thumbnail(_ name: String) -> UIImage? {
+        if let cached = thumbnails.object(forKey: name as NSString) { return cached }
+        guard let image = image(name), image.size.width > 0, image.size.height > 0 else { return nil }
+        let scale = min(1, 160 / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let small = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        thumbnails.setObject(small, forKey: name as NSString)
+        return small
+    }
+
     // MARK: File
 
+    /// Reads the list. A list that can't be read is moved aside, never overwritten by the next note.
     private func load() {
-        guard let data = try? Data(contentsOf: indexURL),
-              let decoded = try? JSONDecoder().decode([FeedbackEntry].self, from: data) else { return }
-        entries = decoded
+        guard FileManager.default.fileExists(atPath: indexURL.path) else { return }
+        do {
+            entries = try JSONDecoder().decode([FeedbackEntry].self, from: Data(contentsOf: indexURL))
+        } catch {
+            let aside = folder.appendingPathComponent("entries-\(Int(Date().timeIntervalSince1970)).unread.json")
+            try? FileManager.default.moveItem(at: indexURL, to: aside)
+            AppLog.warning("Test notes not read, kept aside: \(error.localizedDescription)", category: "feedback")
+        }
     }
 
     private func save() {

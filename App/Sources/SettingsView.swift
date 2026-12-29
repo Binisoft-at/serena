@@ -425,7 +425,7 @@ private struct SettingsHelpSection: View {
             } label: {
                 Label("Protokoll", systemImage: "doc.text.magnifyingglass")
             }
-            if !app.isSandbox {
+            if !app.isSandbox, FeedbackCenter.isTestBuild {
                 Button {
                     FeedbackCenter.shared.open(screenshot: false)
                 } label: {
@@ -440,7 +440,10 @@ private struct SettingsHelpSection: View {
             Text("Hilfe")
                 .foregroundStyle(Palette.textSecondary)
         } footer: {
-            Text("Die Tour läuft auf einer Übungsseite, deine echten Nächte bleiben unberührt. Das Protokoll bleibt auf diesem Gerät – wenn etwas nicht klappt, kopiere es und schick es mit deiner Frage. Test-Notizen sammelst du mit dem schwebenden Knopf (er macht vorher ein Bildschirmfoto) und schickst sie gesammelt als PDF.")
+            Text("Die Tour läuft auf einer Übungsseite, deine echten Nächte bleiben unberührt. Das Protokoll bleibt auf diesem Gerät – wenn etwas nicht klappt, kopiere es und schick es mit deiner Frage."
+                 + (FeedbackCenter.isTestBuild && !app.isSandbox
+                    ? " Test-Notizen sammelst du mit dem schwebenden Knopf (er macht vorher ein Bildschirmfoto) und schickst sie gesammelt als PDF."
+                    : ""))
                 .foregroundStyle(Palette.textSecondary)
         }
     }

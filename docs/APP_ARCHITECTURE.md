@@ -449,21 +449,33 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
 - `SettingsBuddySection` (`App/Sources/Settings/SettingsBuddy.swift`): the „Buddy-Hinweise“ picker (Ausführlich /
   Kompakt / Leise, `SerenaSettings.buddyPresence`), „Kurze Fragen“ (`buddyQuestions`), „Stummgeschaltete Fragen
   wieder erlauben“ (clears `mutedQuestions`) and „Wochenbericht am“ (`reportWeekday`, ISO 1–7, 7 = Sonntag).
-- **Test notes** (`App/Sources/Feedback`): `FeedbackCenter.shared` (`@MainActor @Observable`): `store`
-  (`FeedbackStore`), `showsButton` / `setShowsButton(_:)` (device-only default `serena.feedback.button`; default
-  on only in TestFlight builds, `isTestBuild` = sandbox receipt), `screen` (set by `RootView` to
-  `AppModel.feedbackScreen`: the tab and the open sheet's case name, never content), `install()` (from
-  `RootView`'s task), `open(screenshot:)`, `close()`. The button lives in its own `FeedbackButtonWindow` above the
-  app (level `.normal + 1`; it takes touches only on the button, drag it up or down, `serena.feedback.position`),
-  so it floats over sheets too; it never shows in demo launches. A tap takes a picture of the app's window first
-  (the button isn't in it), then presents `FeedbackView` as a page sheet on the controller in front.
-  `FeedbackStore`: `entries` (`FeedbackEntry`: date, text, screen, build, picture names), `add(text:images:
-  screen:)`, `delete(_:)`, `clear()`, kept in Application Support/Feedback (JSON and JPEGs, excluded from
-  backup, never synced – no CloudKit schema change). `FeedbackView`: the new note (the screenshot attached,
-  more from Photos), the list, „Als PDF senden“ (`FeedbackExport`, a `Transferable` PDF made by `FeedbackPDF`
-  when shared: the notes with their pictures and, with „Protokoll anhängen“, the log's last 400 lines – the log
-  never holds Health values), „Nur den Text kopieren“ and „Liste leeren“. Einstellungen → Hilfe has „Test-Notizen“
-  and the switch „Knopf für Test-Notizen“ (not on the tour's practice page).
+- **Test notes** (`App/Sources/Feedback`), only in TestFlight and development builds (`FeedbackCenter.isTestBuild`,
+  the sandbox receipt) and never in demo launches (`isAvailable`). `FeedbackCenter.shared` (`@MainActor
+  @Observable`): `store` (`FeedbackStore`), `showsButton` / `setShowsButton(_:)` (device-only default
+  `serena.feedback.button`, on by default in test builds), `isOpen`, `screen` (set by `RootView` to
+  `AppModel.feedbackScreen`: the tab and the open sheet's case name, never content), `install()` (from `RootView`'s
+  task; it then follows the active scene and the Hell/Dunkel setting), `open(screenshot:)`, `close()`.
+  - The button and the notes live in `FeedbackButtonWindow`, a window above the app (level `.normal + 1`). It takes
+    touches only on the button and the open notes, and the keyboard only while they are open. Its root
+    (`FeedbackButtonController`) answers the status bar from the app's own controller (the root or the last
+    full-screen cover), and the window takes Serena's appearance setting, so neither the status bar nor the colours
+    change because the button is there. Drag the button up or down (`serena.feedback.position`).
+  - A tap takes a picture of the app's window (at most 2× scale, standard range; the button isn't in it) and
+    presents `FeedbackView` from the button window, never on the app's own controllers: the app's sheets (check-in,
+    a notification's night) open beneath and stay. `FeedbackHostController` reports the sheet gone however it
+    closed, and the button comes back.
+  - `FeedbackStore`: `entries` (`FeedbackEntry`: date, text, screen, build, picture names), `add(text:images:
+    screen:)`, `delete(_:)`, `clear()` (also removes earlier PDFs), `thumbnail(_:)` (cached). Kept in Application
+    Support/Feedback (JSON and JPEGs, excluded from backup, never synced – no CloudKit schema change); a list that
+    can't be read is moved aside, not overwritten.
+  - `FeedbackView`: the new note (the screenshot attached, more from Photos, scaled to 2000 px off the main
+    thread by `FeedbackImage`). A started note – text, or pictures from Photos – is kept however the sheet closes.
+    Then the list, „Als PDF senden“ (`FeedbackExport`, a `Transferable` PDF made by `FeedbackPDF` when shared: the
+    notes with their pictures and, with „Protokoll anhängen“, the log's last 400 lines; the previous PDF is
+    removed first), „Nur den Text kopieren“ and „Liste leeren“.
+  - The log goes out with the notes, so log lines hold counts and states only, never sleep or Health values.
+  - Einstellungen → Hilfe has „Test-Notizen“ and the switch „Knopf für Test-Notizen“ (test builds only, not on the
+    tour's practice page).
 - `SettingsAlarmsLinkSection` (private in `SettingsView.swift`, „Wecker und Zeitplan“): „Nächster Wecker“
   read-only and „Im Tab „Wecker“ ändern“ → `showAlarms()`. Settings has no schedule, waking or alarm-sound
   section of its own any more.

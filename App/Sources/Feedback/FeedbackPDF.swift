@@ -41,10 +41,22 @@ enum FeedbackPDF {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HHmm"
+        removeExports()
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Serena-Testnotizen-\(formatter.string(from: Date())).pdf")
+            .appendingPathComponent("\(exportPrefix)\(formatter.string(from: Date())).pdf")
         try make(export).write(to: url, options: .atomic)
         return url
+    }
+
+    static let exportPrefix = "Serena-Testnotizen-"
+
+    /// Removes the PDFs made before (they hold screenshots), when the next one is made and when the list is cleared.
+    static func removeExports() {
+        let folder = FileManager.default.temporaryDirectory
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where name.hasPrefix(exportPrefix) && name.hasSuffix(".pdf") {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
     }
 
     static func make(_ export: FeedbackExport) -> Data {
@@ -94,6 +106,28 @@ enum FeedbackPDF {
             .joined(separator: " · ")
     }
 
+    /// `line` cut at spaces into pieces of at most `limit` characters (a longer word is cut where it must).
+    static func pieces(_ line: String, limit: Int) -> [String] {
+        guard line.count > limit else { return [line] }
+        var result: [String] = []
+        var current = ""
+        for word in line.split(separator: " ", omittingEmptySubsequences: false) {
+            var rest = Substring(word)
+            if !current.isEmpty, current.count + 1 + rest.count > limit {
+                result.append(current)
+                current = ""
+            }
+            while rest.count > limit {
+                if !current.isEmpty { result.append(current); current = "" }
+                result.append(String(rest.prefix(limit)))
+                rest = rest.dropFirst(limit)
+            }
+            current = current.isEmpty ? String(rest) : current + " " + rest
+        }
+        if !current.isEmpty { result.append(current) }
+        return result
+    }
+
     static func pictures(_ count: Int) -> String { "\(count) \(count == 1 ? "Bild" : "Bilder")" }
 
     private static func notesText(_ notes: Int) -> String { "\(notes) \(notes == 1 ? "Notiz" : "Notizen")" }
@@ -118,11 +152,12 @@ enum FeedbackPDF {
             y += height
         }
 
-        /// Line by line, so a long text (the log) runs on over pages.
+        /// Line by line, so a long text (the log) runs on over pages; a very long paragraph in pieces, so no piece
+        /// is taller than a page.
         mutating func text(_ string: String, font: UIFont, color: UIColor = .black) {
             let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
             let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
-            for line in string.components(separatedBy: "\n") {
+            for line in string.components(separatedBy: "\n").flatMap({ FeedbackPDF.pieces($0, limit: 1000) }) {
                 let piece = (line.isEmpty ? " " : line) as NSString
                 let bounds = piece.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
                                                 options: options, attributes: attributes, context: nil)
