@@ -243,7 +243,13 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
   read after every accepted sign), `isRefreshDue(now:)`, `refreshIfDue(now:)`, `lastSuccessfulRead` (when the
   last successful read began, kept across launches), `hasHealthNight(_:)`, `healthNightDays`,
   `usualSourceIsHealth(days:minimum:before:)`). A `refresh` asked for while a read runs is no longer dropped: the
-  running read reads once more. `openNight` is for the brief only (merged nights, no 18 h limit); the wake rules
+  running read reads once more; `refreshIfDue` (the app coming to the front) does the same, so a background read
+  that started before the watch synced is followed by one more. Saving a read keeps the overnight values the
+  cache had for the same night when the new read has none (`HealthDayRecord.keepingVitals(of:)`: a vitals query
+  that failed, or heart rate not synced yet, never wipes them). The log line "Health read: … nights n, heart rate
+  n, HRV n, breathing n" counts the nights with those values (counts only). Once per run, when the app comes to
+  the front, `checkHealthAccessOnce()` asks `HealthSource.needsAuthorizationRequest()` and shows Health's form
+  again when some of Serena's types were never asked for. `openNight` is for the brief only (merged nights, no 18 h limit); the wake rules
   use `NightFlow.openNight` on the raw records.
 - Design system `Shared/Theme/SerenaTheme.swift`:
   - `Palette`: `background`, `surface`, `surfaceRaised`, `textPrimary`, `textSecondary`, `divider`,
@@ -362,7 +368,8 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
 - `final class HealthKitSource: HealthSource` with `init()`. It reads sleep, heart rate, HRV, respiratory
   rate, SpO₂ and the day factors; no wrist temperature. Sources are named with
   `SleepSource.health(bundleID:name:productType:)`. Background delivery: sleep `.immediate`, heart rate and HRV
-  `.hourly`. The observer's completion handler is called at once (HealthKit backs off and stops background
+  `.hourly`. `needsAuthorizationRequest()` is `getRequestStatusForAuthorization` == `.shouldRequest`. The
+  observer's completion handler is called at once (HealthKit backs off and stops background
   delivery after three unanswered callbacks); in the background the callback holds the task "Health observer"
   until `AnalysisStore` has taken its own. It never writes to Health (`toShare: []`).
 - The watch reads its own sleep with `WatchHealthReader` (*Watch score* below). Its time window and its copies of
@@ -442,6 +449,21 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
 - `SettingsBuddySection` (`App/Sources/Settings/SettingsBuddy.swift`): the „Buddy-Hinweise“ picker (Ausführlich /
   Kompakt / Leise, `SerenaSettings.buddyPresence`), „Kurze Fragen“ (`buddyQuestions`), „Stummgeschaltete Fragen
   wieder erlauben“ (clears `mutedQuestions`) and „Wochenbericht am“ (`reportWeekday`, ISO 1–7, 7 = Sonntag).
+- **Test notes** (`App/Sources/Feedback`): `FeedbackCenter.shared` (`@MainActor @Observable`): `store`
+  (`FeedbackStore`), `showsButton` / `setShowsButton(_:)` (device-only default `serena.feedback.button`; default
+  on only in TestFlight builds, `isTestBuild` = sandbox receipt), `screen` (set by `RootView` to
+  `AppModel.feedbackScreen`: the tab and the open sheet's case name, never content), `install()` (from
+  `RootView`'s task), `open(screenshot:)`, `close()`. The button lives in its own `FeedbackButtonWindow` above the
+  app (level `.normal + 1`; it takes touches only on the button, drag it up or down, `serena.feedback.position`),
+  so it floats over sheets too; it never shows in demo launches. A tap takes a picture of the app's window first
+  (the button isn't in it), then presents `FeedbackView` as a page sheet on the controller in front.
+  `FeedbackStore`: `entries` (`FeedbackEntry`: date, text, screen, build, picture names), `add(text:images:
+  screen:)`, `delete(_:)`, `clear()`, kept in Application Support/Feedback (JSON and JPEGs, excluded from
+  backup, never synced – no CloudKit schema change). `FeedbackView`: the new note (the screenshot attached,
+  more from Photos), the list, „Als PDF senden“ (`FeedbackExport`, a `Transferable` PDF made by `FeedbackPDF`
+  when shared: the notes with their pictures and, with „Protokoll anhängen“, the log's last 400 lines – the log
+  never holds Health values), „Nur den Text kopieren“ and „Liste leeren“. Einstellungen → Hilfe has „Test-Notizen“
+  and the switch „Knopf für Test-Notizen“ (not on the tour's practice page).
 - `SettingsAlarmsLinkSection` (private in `SettingsView.swift`, „Wecker und Zeitplan“): „Nächster Wecker“
   read-only and „Im Tab „Wecker“ ändern“ → `showAlarms()`. Settings has no schedule, waking or alarm-sound
   section of its own any more.

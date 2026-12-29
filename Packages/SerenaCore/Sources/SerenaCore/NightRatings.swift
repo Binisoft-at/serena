@@ -160,7 +160,8 @@ public enum NightRatings {
         result.append(RatedFactor(
             factor: .timeAsleep, rating: Rating(score: asleepScore), score: Int(asleepScore.rounded()),
             valueText: SerenaFormat.duration(m.asleepMinutes),
-            typicalText: typical(earlier.compactMap { $0.metrics?.asleepMinutes }, format: SerenaFormat.duration),
+            typicalText: typical(earlier.compactMap { $0.metrics?.asleepMinutes }, value: m.asleepMinutes,
+                                 format: SerenaFormat.duration),
             explanation: gap >= -10
                 ? "Du hast \(SerenaFormat.duration(m.asleepMinutes)) geschlafen und deinen Schlafbedarf von \(SerenaFormat.duration(need)) gedeckt."
                 : "Du hast \(SerenaFormat.duration(m.asleepMinutes)) geschlafen, \(SerenaFormat.duration(-gap)) weniger als dein Schlafbedarf von \(SerenaFormat.duration(need))."))
@@ -171,7 +172,7 @@ public enum NightRatings {
             result.append(RatedFactor(
                 factor: .heartRateDip, rating: Rating(score: score), score: Int(score.rounded()),
                 valueText: SerenaFormat.percent(dip),
-                typicalText: typicalPercent(earlier.compactMap { $0.vitals?.heartRateDip }),
+                typicalText: typicalPercent(earlier.compactMap { $0.vitals?.heartRateDip }, value: dip),
                 explanation: dip >= 0.10
                     ? "Deine Herzfrequenz lag im Schlaf \(SerenaFormat.percent(dip)) unter deinem Tageswert – dein Körper ist gut zur Ruhe gekommen."
                     : "Deine Herzfrequenz ist im Schlaf nur um \(SerenaFormat.percent(max(0, dip))) gesunken; spätes Essen, Alkohol, spätes Training oder eine Erkältung können sie hochhalten."))
@@ -185,7 +186,8 @@ public enum NightRatings {
                 result.append(RatedFactor(
                     factor: .rem, rating: Rating(score: score), score: Int(score.rounded()),
                     valueText: "\(SerenaFormat.duration(m.remMinutes)) · \(SerenaFormat.percent(rem))",
-                    typicalText: typical(earlier.compactMap { $0.metrics?.remMinutes }, format: SerenaFormat.duration),
+                    typicalText: typical(earlier.compactMap { $0.metrics?.remMinutes }, value: m.remMinutes,
+                                         format: SerenaFormat.duration),
                     explanation: stageText("Dein REM-Schlaf", share: rem, range: ranges.rem)))
             }
             if let deep = m.share(of: .deep) {
@@ -193,7 +195,8 @@ public enum NightRatings {
                 result.append(RatedFactor(
                     factor: .deep, rating: Rating(score: score), score: Int(score.rounded()),
                     valueText: "\(SerenaFormat.duration(m.deepMinutes)) · \(SerenaFormat.percent(deep))",
-                    typicalText: typical(earlier.compactMap { $0.metrics?.deepMinutes }, format: SerenaFormat.duration),
+                    typicalText: typical(earlier.compactMap { $0.metrics?.deepMinutes }, value: m.deepMinutes,
+                                         format: SerenaFormat.duration),
                     explanation: stageText("Dein Tiefschlaf", share: deep, range: ranges.deep)))
             }
         }
@@ -206,7 +209,8 @@ public enum NightRatings {
             result.append(RatedFactor(
                 factor: .efficiency, rating: Rating(score: efficiencyScore), score: Int(efficiencyScore.rounded()),
                 valueText: SerenaFormat.percent(m.efficiency),
-                typicalText: typicalPercent(measuredNights.filter(\.efficiencyMeasured).map(\.efficiency)),
+                typicalText: typicalPercent(measuredNights.filter(\.efficiencyMeasured).map(\.efficiency),
+                                            value: m.efficiency),
                 explanation: m.efficiency >= 0.85
                     ? "Du hast \(SerenaFormat.percent(m.efficiency)) deiner Zeit im Bett geschlafen."
                     : "Du hast \(SerenaFormat.percent(m.efficiency)) deiner Zeit im Bett geschlafen; gesund sind 85 % oder mehr."))
@@ -235,7 +239,7 @@ public enum NightRatings {
             } else if !m.awakeningsMeasured {
                 result.append(RatedFactor(
                     factor: .continuity, rating: rating, score: score, valueText: "\(awake) wach",
-                    typicalText: typical(measuredWaso, format: SerenaFormat.duration).map { $0 + " wach" },
+                    typicalText: typical(measuredWaso, value: m.wasoMinutes, unit: " wach", format: SerenaFormat.duration),
                     explanation: (m.wasoMinutes <= 20
                         ? "Nach dem Einschlafen warst du insgesamt nur \(awake) wach."
                         : "Nach dem Einschlafen warst du insgesamt \(awake) wach – das hat die Nacht unterbrochen.")
@@ -244,7 +248,7 @@ public enum NightRatings {
                 result.append(RatedFactor(
                     factor: .continuity, rating: rating, score: score,
                     valueText: "\(wakeUps) · \(awake) wach",
-                    typicalText: typical(measuredWaso, format: SerenaFormat.duration).map { $0 + " wach" },
+                    typicalText: typical(measuredWaso, value: m.wasoMinutes, unit: " wach", format: SerenaFormat.duration),
                     explanation: m.awakenings <= 1 && m.wasoMinutes <= 20
                         ? "Gut durchgeschlafen: \(m.awakenings == 0 ? "keine Wachphase" : wakeUps), \(awake) wach."
                         : (m.awakenings == 0 ? "Du warst insgesamt \(awake) wach" : "Du warst \(SerenaFormat.times(m.awakenings)) wach, insgesamt \(awake)")
@@ -263,7 +267,8 @@ public enum NightRatings {
             result.append(RatedFactor(
                 factor: .latency, rating: Rating(score: score), score: Int(score.rounded()),
                 valueText: SerenaFormat.duration(latency),
-                typicalText: typical(earlier.compactMap { $0.metrics?.latencyMinutes }, format: SerenaFormat.duration),
+                typicalText: typical(earlier.compactMap { $0.metrics?.latencyMinutes }, value: latency,
+                                     format: SerenaFormat.duration),
                 explanation: latency < 5
                     ? "Du bist in weniger als 5 Minuten eingeschlafen; so schnell geht das meist nur, wenn dir Schlaf fehlt."
                     : latency <= 20 ? "Du bist in \(SerenaFormat.duration(latency)) eingeschlafen, genau im idealen Bereich von 5 bis 20 Minuten."
@@ -291,17 +296,31 @@ public enum NightRatings {
         ScoringCurves.curve(dip * 100, [(0, 20), (7, 55), (12, 80), (18, 100)])
     }
 
-    /// "Sonst 7 h 5 min – 7 h 50 min" (usually …): the middle half of earlier nights.
-    static func typical(_ values: [Double], format: (Double) -> String) -> String? {
+    /// "Sonst 7 h 5 min – 7 h 50 min" (usually …): the middle half of earlier nights. With the night's own
+    /// `value` outside that range it adds " · heute weniger" or " · heute mehr", so a rating against the healthy
+    /// range („Ausgezeichnet“) never reads as if the night were as usual – the trend cards say the same
+    /// („Unter normal“). `unit` goes after the range ("wach").
+    static func typical(_ values: [Double], value: Double? = nil, unit: String = "",
+                        format: (Double) -> String) -> String? {
         guard let range = TypicalRange.of(values, minimum: typicalMinimum) else { return nil }
-        return "Sonst \(format(range.lowerBound)) – \(format(range.upperBound))"
+        return "Sonst \(format(range.lowerBound)) – \(format(range.upperBound))\(unit)" + comparison(value, range)
     }
 
-    /// "Sonst 91–94 %" for fractions.
-    static func typicalPercent(_ values: [Double]) -> String? {
+    /// "Sonst 91–94 %" for fractions, with the same comparison as `typical`.
+    static func typicalPercent(_ values: [Double], value: Double? = nil) -> String? {
         guard let range = TypicalRange.of(values, minimum: typicalMinimum) else { return nil }
         let low = SerenaFormat.percent(range.lowerBound).replacingOccurrences(of: " %", with: "")
-        return "Sonst \(low)–\(SerenaFormat.percent(range.upperBound))"
+        return "Sonst \(low)–\(SerenaFormat.percent(range.upperBound))" + comparison(value, range)
+    }
+
+    /// " · heute weniger" / " · heute mehr" when `value` lies outside `range` by more than a tenth of its
+    /// width (the trend cards' margin), else "".
+    static func comparison(_ value: Double?, _ range: ClosedRange<Double>) -> String {
+        guard let value else { return "" }
+        let margin = (range.upperBound - range.lowerBound) * 0.1
+        if value < range.lowerBound - margin { return " · heute weniger" }
+        if value > range.upperBound + margin { return " · heute mehr" }
+        return ""
     }
 
     /// `name` is the stage with its possessive, as the subject ("Dein Tiefschlaf").

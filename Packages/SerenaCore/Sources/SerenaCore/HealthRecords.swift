@@ -121,6 +121,22 @@ public struct HealthDayRecord: Codable, Equatable, Sendable, Identifiable {
         return try? JSONDecoder().decode(HealthDayRecord.self, from: data)
     }
 
+    /// This record with the overnight values of `cached` filled in where this read has none, when both hold
+    /// the same night (their sleep overlaps): a vitals query that failed, or heart rate the watch hadn't
+    /// synced yet, never wipes values an earlier read of that night had. A value this read has always wins.
+    public func keepingVitals(of cached: HealthDayRecord?) -> HealthDayRecord {
+        guard let cached, cached.vitals != nil || cached.series != nil,
+              let span = night?.asleepSpan, let cachedSpan = cached.night?.asleepSpan,
+              span.lowerBound < cachedSpan.upperBound, cachedSpan.lowerBound < span.upperBound
+        else { return self }
+        var kept = self
+        if let old = cached.vitals {
+            kept.vitals = vitals.map { $0.filling(from: old) } ?? old
+        }
+        if kept.series == nil { kept.series = cached.series }
+        return kept
+    }
+
     /// The analysis input for a set of records plus the diary (in-bed-only nights included; the analysis
     /// keeps them only for days without a night).
     public static func input(_ records: [HealthDayRecord], logs: [NightLog], settings: SerenaSettings,

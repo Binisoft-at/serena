@@ -22,6 +22,9 @@ protocol HealthSource: AnyObject {
     func records(from: String, to: String, clock: DayClock) async throws -> [HealthDayRecord]
     /// Registers background delivery and observer queries; calls `onChange` when sleep or vitals arrive.
     func observeChanges(_ onChange: @escaping @MainActor () -> Void)
+    /// Health still has to show its permission form for some of the types Serena reads (an update asked for
+    /// more, or the form was cancelled). Whether reading was allowed iOS never tells.
+    func needsAuthorizationRequest() async -> Bool
 }
 
 /// The analysis behind the Heute and Nächte screens, the Buddy, the widgets, the watch and the Hera file:
@@ -91,6 +94,8 @@ final class AnalysisStore {
     @ObservationIgnored private var readAgainDays: Int?
     /// Reads started by `refreshSoon` that haven't begun yet: the background task stays until they have.
     @ObservationIgnored private var queuedReads = 0
+    /// Health's permission state was checked in this run (`checkHealthAccessOnce`).
+    @ObservationIgnored private var accessChecked = false
 
     init(context: ModelContext, settings: SettingsStore, health: HealthSource?, isDemo: Bool, clock: DayClock = .current) {
         self.context = context
@@ -126,7 +131,10 @@ final class AnalysisStore {
         // iPhone is unlocked while Serena still runs (often seconds after an alarm stopped on the lock screen).
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
                                             queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshIfDue() }
+            MainActor.assumeIsolated {
+                self?.checkHealthAccessOnce()
+                self?.refreshIfDue()
+            }
         })
         observers.append(center.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification,
                                             object: nil, queue: .main) { [weak self] _ in
@@ -147,11 +155,16 @@ final class AnalysisStore {
         return now.timeIntervalSince(lastRefresh) >= Self.foregroundRefreshAfter
     }
 
-    /// Reads Health again when a read is due (`isRefreshDue`) and none is running – the one running is as
-    /// fresh as this one would be.
+    /// Reads Health again when a read is due (`isRefreshDue`). While one runs, that one reads once more
+    /// afterwards: it may have started in the background before the watch synced (a read resumed on opening),
+    /// and dropping the opening's read left a night without its heart rate until the next opening.
     func refreshIfDue(now: Date = Date()) {
-        guard healthConnected, !isRefreshing, isRefreshDue(now: now) else { return }
-        refreshSoon()
+        guard healthConnected, isRefreshDue(now: now) else { return }
+        if isRefreshing {
+            readAgain = true
+        } else {
+            refreshSoon()
+        }
     }
 
     /// A wake sign was accepted (an alarm stopped, "Ich bin wach", the morning opening, a check-in): read
@@ -164,6 +177,19 @@ final class AnalysisStore {
         lastWakeAt = max(lastWakeAt ?? at, at)
         guard healthConnected else { return }
         refreshSoon()
+    }
+
+    /// Once per run, when the app comes to the front: if Health still has to show its form for some of
+    /// Serena's types, it is shown again and the history read (heart rate, HRV and breathing stay empty
+    /// without it). All Serena can check – iOS hides whether reading was allowed.
+    private func checkHealthAccessOnce() {
+        guard !accessChecked, healthAsked, !isDemo, let health, health.isAvailable else { return }
+        accessChecked = true
+        Task {
+            guard await health.needsAuthorizationRequest() else { return }
+            AppLog.notice("Health form shown again: some types weren't asked for yet", category: "health")
+            await connectHealth()
+        }
     }
 
     /// Asks for Health access, then reads the last 90 days.
@@ -227,7 +253,13 @@ final class AnalysisStore {
             if count >= Self.historyDays {
                 UserDefaults.standard.set(Self.builderVersion, forKey: Self.builderVersionKey)
             }
-            AppLog.info("Health read: \(fresh.count) days from \(from)", category: "health")
+            // Counts only, never values: how many nights came with their overnight heart rate, HRV and
+            // breathing (a night without them while the watch measured them points at a read or access problem).
+            let nights = fresh.filter { $0.night != nil }
+            let kept = records.filter { $0.key >= from }.values.filter { $0.night != nil }
+            AppLog.info("Health read: \(fresh.count) days from \(from); nights \(nights.count), heart rate "
+                        + "\(kept.filter { $0.vitals?.heartRate != nil }.count), HRV \(kept.filter { $0.vitals?.hrv != nil }.count), "
+                        + "breathing \(kept.filter { $0.vitals?.respiratoryRate != nil }.count)", category: "health")
         } catch {
             // Health is locked while the iPhone is locked; the unlock or the next foreground refresh catches up.
             lastRefreshError = Self.problemText(error)
@@ -441,9 +473,11 @@ final class AnalysisStore {
         }
     }
 
-    /// Saves fresh records; days in the range Health no longer has are removed from the cache.
+    /// Saves fresh records; days in the range Health no longer has are removed from the cache. A fresh night
+    /// without overnight values keeps those the cache had for the same night (`keepingVitals(of:)`).
     private func store(_ fresh: [HealthDayRecord], from: String, to: String) {
-        let byDay = Dictionary(fresh.map { ($0.wakeDay, $0) }, uniquingKeysWith: { _, last in last })
+        let byDay = Dictionary(fresh.map { ($0.wakeDay, $0.keepingVitals(of: records[$0.wakeDay])) },
+                               uniquingKeysWith: { _, last in last })
         let descriptor = FetchDescriptor<HealthDay>()
         let existing = (try? context.fetch(descriptor)) ?? []
         var seen = Set<String>()

@@ -439,7 +439,8 @@ alarm control on Heute**: nothing here changes a setting.
 - **Trends**: one card per metric – „Schlafwert“, „Schlafdauer“, „REM-Schlaf“, „Tiefschlaf“,
   „Herzfrequenz-Absenkung“, „Schlafkonto“, „Schlafenszeit“, „Aufwachzeit“, „Einschlafzeit“,
   „Schlafeffizienz“, „Schlafpuls“, „HRV im Schlaf“, „Atemfrequenz“ – with the value, its status and a
-  sparkline of the last 14 nights over the band of your typical range.
+  sparkline of the last 14 nights over the band of your typical range (only the nights in those 14 days that
+  have a value; the ring on the last point only when the card's own night has one, else „Keine Daten“).
 - **History** („Alle Nächte“): all nights by week or month; filter by source, tag, score band, weekday;
   search notes; swipe to edit or delete diary nights.
 - **Empty state**: the 64 pt Buddy tile (not in „Leise“), „Hier erscheint deine Nacht, sobald eine
@@ -456,7 +457,10 @@ Title: the night's date ("So., 22. Nov."). Then, top to bottom:
 3. **Contributor grid** (2 columns): „Schlafdauer“, „Herzfrequenz-Absenkung“, „REM-Schlaf“,
    „Tiefschlaf“, „Schlafeffizienz“, „Durchschlafen“, „Einschlafzeit“, „Schlafzeitpunkt“, grouped
    Ausgezeichnet → Schwach, then „Nicht gemessen“. Tap → the value, the rule („7–9 h für Erwachsene“),
-   your typical range and one sentence on how to change it.
+   your typical range and one sentence on how to change it. The word rates against the healthy range; the
+   „Sonst …“ line adds „· heute weniger“ / „· heute mehr“ when the night lies outside your own range, so
+   „REM-Schlaf: Ausgezeichnet“ (a healthy share) never hides that it was less than usual (the trend card says
+   „Unter normal“).
 4. Source line, e.g. „Gemessen mit Apple Watch · Zubettgehen aus deinem Tagebuch“, or „Von dir im
    Tagebuch eingetragen“. Apple's devices by type, other apps by their name („Gemessen mit Sleep Cycle“),
    never a device's or a person's name.

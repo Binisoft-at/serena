@@ -668,7 +668,8 @@ private struct SleepTrendCardView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(isLarge ? 0.5 : 0.8)
             Spacer(minLength: 0)
-            BandSparkline(samples: card.samples, band: card.band, color: Palette.metric(card.metric))
+            BandSparkline(samples: card.samples, band: card.band, color: Palette.metric(card.metric),
+                          marksLast: card.value != nil)
                 .frame(height: 34)
         }
         .frame(maxWidth: .infinity, minHeight: 146, alignment: .topLeading)

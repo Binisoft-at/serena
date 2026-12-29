@@ -170,7 +170,8 @@ public struct TrendCard: Codable, Equatable, Sendable, Identifiable {
     public var band: ClosedRange<Double>?
     /// "Typisch: 7 h 5 min – 7 h 50 min", "Typisch: 78–88 %", "Typisch: 74–87".
     public var bandText: String?
-    /// The recent nights, oldest first, the card's night last.
+    /// The nights with a value among the card's night and the `nights` − 1 wake days before it, oldest first;
+    /// the card's night is the last one only when it has a value (`value` non-nil).
     public var samples: [TrendSample]
     /// Nights still needed before the band appears.
     public var nightsToBand: Int
@@ -233,7 +234,10 @@ public enum SleepTrends {
         let current = all.last { $0.day == day }
         let earlier = all.filter { $0.day < day }.suffix(bandWindow)
         let band = metric == .sleepBank ? nil : TypicalRange.of(earlier.map(\.value), minimum: bandMinimum)
-        let samples = Array(all.suffix(nights))
+        // The last `nights` wake days, not the last `nights` values: a gap stays a gap, and an old night never
+        // stands in for the card's own night ("Die letzten 14 Nächte").
+        let firstDay = clock.day(day, adding: -(max(1, nights) - 1))
+        let samples = all.filter { $0.day >= firstDay }
         let (status, tone) = classify(metric, value: current?.value, band: band, earlierCount: earlier.count)
         let bandText = band.map { "Typisch: \(metric.rangeText($0))" }
         let valueText: String

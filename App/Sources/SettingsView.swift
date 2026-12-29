@@ -425,13 +425,29 @@ private struct SettingsHelpSection: View {
             } label: {
                 Label("Protokoll", systemImage: "doc.text.magnifyingglass")
             }
+            if !app.isSandbox {
+                Button {
+                    FeedbackCenter.shared.open(screenshot: false)
+                } label: {
+                    Label(notesTitle, systemImage: "text.bubble")
+                }
+                Toggle(isOn: Binding(get: { FeedbackCenter.shared.showsButton },
+                                     set: { FeedbackCenter.shared.setShowsButton($0) })) {
+                    Label("Knopf für Test-Notizen", systemImage: "hand.tap")
+                }
+            }
         } header: {
             Text("Hilfe")
                 .foregroundStyle(Palette.textSecondary)
         } footer: {
-            Text("Die Tour läuft auf einer Übungsseite, deine echten Nächte bleiben unberührt. Das Protokoll bleibt auf diesem Gerät – wenn etwas nicht klappt, kopiere es und schick es mit deiner Frage.")
+            Text("Die Tour läuft auf einer Übungsseite, deine echten Nächte bleiben unberührt. Das Protokoll bleibt auf diesem Gerät – wenn etwas nicht klappt, kopiere es und schick es mit deiner Frage. Test-Notizen sammelst du mit dem schwebenden Knopf (er macht vorher ein Bildschirmfoto) und schickst sie gesammelt als PDF.")
                 .foregroundStyle(Palette.textSecondary)
         }
+    }
+
+    private var notesTitle: String {
+        let count = FeedbackCenter.shared.store.entries.count
+        return count == 0 ? "Test-Notizen" : "Test-Notizen (\(count))"
     }
 }
 

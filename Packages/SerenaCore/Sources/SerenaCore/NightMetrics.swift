@@ -224,3 +224,25 @@ public struct NightMetrics: Codable, Equatable, Sendable {
                                                     end: night.segments.first?.end ?? Date(), stage: .asleep)])!
     }
 }
+
+
+extension NightVitals {
+    /// These values, with each one that is missing taken from `other` (the same night read earlier).
+    public func filling(from other: NightVitals) -> NightVitals {
+        NightVitals(heartRate: heartRate ?? other.heartRate, heartRateMin: heartRateMin ?? other.heartRateMin,
+                    restingHeartRate: restingHeartRate ?? other.restingHeartRate, hrv: hrv ?? other.hrv,
+                    respiratoryRate: respiratoryRate ?? other.respiratoryRate, oxygen: oxygen ?? other.oxygen,
+                    oxygenMin: oxygenMin ?? other.oxygenMin, wristTemperature: wristTemperature ?? other.wristTemperature,
+                    breathingDisturbances: breathingDisturbances ?? other.breathingDisturbances,
+                    daytimeHeartRate: daytimeHeartRate ?? other.daytimeHeartRate)
+    }
+}
+
+extension HealthNight {
+    /// From the first minute asleep to the last (nil without sleep).
+    public var asleepSpan: ClosedRange<Date>? {
+        let asleep = segments.filter { $0.stage.isAsleep }
+        guard let start = asleep.map(\.start).min(), let end = asleep.map(\.end).max(), end > start else { return nil }
+        return start...end
+    }
+}

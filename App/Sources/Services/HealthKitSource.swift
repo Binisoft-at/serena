@@ -29,6 +29,18 @@ final class HealthKitSource: HealthSource {
 
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
+    func needsAuthorizationRequest() async -> Bool {
+        guard isAvailable else { return false }
+        return await withCheckedContinuation { continuation in
+            store.getRequestStatusForAuthorization(toShare: [], read: HealthKitTypes.readTypes) { status, error in
+                if let error {
+                    AppLog.notice("Health request status unknown: \(error.localizedDescription)", category: "health")
+                }
+                continuation.resume(returning: status == .shouldRequest)
+            }
+        }
+    }
+
     func requestAuthorization() async -> Bool {
         guard isAvailable else { return false }
         do {

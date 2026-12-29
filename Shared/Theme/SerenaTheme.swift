@@ -539,6 +539,9 @@ struct BandSparkline: View {
     let samples: [TrendSample]
     var band: ClosedRange<Double>?
     var color: Color = Palette.accent
+    /// The ring on the last point marks the card's own night; off when that night has no value, so an older
+    /// night doesn't look like it.
+    var marksLast = true
 
     var body: some View {
         Canvas { context, size in
@@ -567,7 +570,7 @@ struct BandSparkline: View {
                 if index == 0 { line.move(to: point) } else { line.addLine(to: point) }
             }
             context.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-            if let last = values.last {
+            if marksLast, let last = values.last {
                 let point = CGPoint(x: x(values.count - 1), y: y(last))
                 context.fill(Path(ellipseIn: CGRect(x: point.x - 4.5, y: point.y - 4.5, width: 9, height: 9)),
                              with: .color(Palette.surface))

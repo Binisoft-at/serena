@@ -17,6 +17,9 @@ struct RootView: View {
             .onOpenURL { url in app.open(url) }
             .task {
                 app.startServices()
+                // The test notes' floating button (TestFlight builds; never in demo launches).
+                FeedbackCenter.shared.screen = { [app] in app.feedbackScreen }
+                FeedbackCenter.shared.install()
                 // The tour opens by itself once after install (and as "What's new" after updates).
                 try? await Task.sleep(for: .milliseconds(900))
                 app.offerTourIfNeeded()
