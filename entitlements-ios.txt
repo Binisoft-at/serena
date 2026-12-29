@@ -1,0 +1,4 @@
+ok: Serena.app has every entitlement from Config/iOS/Serena.entitlements
+ok: Serena.app/Watch/SerenaWatch.app has every entitlement from Config/watchOS/SerenaWatch.entitlements
+ok: Serena.app/Watch/SerenaWatch.app/PlugIns/SerenaWatchWidgets.appex has every entitlement from Config/WatchWidgets/SerenaWatchWidgets.entitlements
+ok: Serena.app/PlugIns/SerenaWidgets.appex has every entitlement from Config/Widgets/SerenaWidgets.entitlements
