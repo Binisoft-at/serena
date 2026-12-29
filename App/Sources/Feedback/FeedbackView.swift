@@ -62,6 +62,7 @@ struct FeedbackView: View {
             }
         }
         .tint(Palette.accent)
+        .onAppear { FeedbackCenter.shared.sender.reload() }
         .onDisappear(perform: keepDraft)
     }
 
@@ -317,7 +318,7 @@ struct FeedbackSetupView: View {
             } header: {
                 Text("GitHub")
             } footer: {
-                Text("Einmal einrichten:\n1. Claude legt mit dir ein privates GitHub-Repository mit einem Eingang an und sagt dir seinen Namen.\n2. Auf github.com: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Bei „Repository access“ nur dieses Repository wählen, bei „Permissions“ „Contents“ und „Pull requests“ auf „Read and write“.\n3. Namen und Schlüssel hier eintragen. Der Schlüssel bleibt im Schlüsselbund dieses iPhones und geht nur an GitHub.")
+                Text("Einmal für alle Binisoft-Apps einrichten:\n1. Das private GitHub-Repository für die Test-Notizen, zum Beispiel „Binisoft-at/test-notes“. Claude legt darin Serenas Eingang an.\n2. Auf github.com: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Bei „Repository access“ nur dieses Repository wählen, bei „Permissions“ „Contents“ und „Pull requests“ auf „Read and write“.\n3. Namen und Schlüssel hier eintragen. Sie liegen im gemeinsamen Schlüsselbund deiner Binisoft-Apps, gehen nur an GitHub, und jede App kann sie dann nutzen.")
             }
             Section {
                 Button {
@@ -352,12 +353,15 @@ struct FeedbackSetupView: View {
                         repository = ""
                         token = ""
                     }
+                } footer: {
+                    Text("Die Verbindung gilt für alle deine Binisoft-Apps; entfernst du sie hier, ist sie überall weg.")
                 }
             }
         }
         .navigationTitle("An Claude senden")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            sender.reload()
             if repository.isEmpty { repository = sender.repository }
         }
     }

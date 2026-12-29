@@ -473,18 +473,23 @@ Types other parts rely on. Names and signatures are fixed; everything else is up
     Then the list, „Als PDF senden“ (`FeedbackExport`, a `Transferable` PDF made by `FeedbackPDF` when shared: the
     notes with their pictures and, with „Protokoll anhängen“, the log's last 400 lines; the previous PDF is
     removed first), „Nur den Text kopieren“ and „Liste leeren“.
-  - **„An Claude senden“** (`FeedbackSender`, `FeedbackGitHub`, `FeedbackPacket`): one button sends the notes
-    not sent yet into the person's own **private** GitHub repository and comments on its inbox pull request
-    (open, from the branch `inbox`). Claude's session is subscribed to that pull request, so the comment – the
-    notes' text, with `@` defused – reaches its chat on its own. One commit per send on `inbox`:
-    `notes/<yyyy-MM-dd-HHmmss>/notes.md`, the pictures (`<note>-<picture>.jpg`) and, with „Protokoll anhängen“,
-    `log.txt`. Sent notes stay in the list, marked „an Claude gesendet“, until „Gesendete aus der Liste
-    löschen“. Setup in the notes („„An Claude senden“ einrichten“, `FeedbackSetupView`): the repository
-    (`serena.feedback.repository`, device-only default) and a fine-grained token for that repository alone with
-    Contents and Pull requests: read and write, kept in this device's keychain (`FeedbackKeychain`, service
-    `at.binisoft.serena.testnotes`, `…ThisDeviceOnly`, not synced). „Prüfen und sichern“ checks that the inbox
-    exists before keeping anything. Nothing of it is in the repository; the log names only error kinds, never
-    the token or the repository. `FeedbackPacket` and `FeedbackGitHub` are Foundation only.
+  - **„An Claude senden“** (`FeedbackSender`, `FeedbackGitHub`, `FeedbackPacket`), the Binisoft test-notes
+    convention shared by all apps: one **private** GitHub repository for every app (e.g. `Binisoft-at/test-notes`;
+    sending is refused unless GitHub says it is private), per app a branch `inbox-<app>` – Serena's
+    `inbox-serena` – with an open (draft) pull request to `main` titled "Serena: Testnotizen", which Serena's
+    Claude session follows (a pull request's events go to one session only). One send = one commit on
+    `inbox-serena` with `serena/<yyyy-MM-dd-HHmmss>/notes.md`, the pictures (`<note>-<picture>.jpg`) and, with
+    „Protokoll anhängen“, `log.txt`; then one comment whose first line is
+    `<!-- binisoft-test-notes v1 app=serena -->`, then the notes' text (`@` defused, at most 60 000 characters)
+    and the folder. The app finds the pull request with `GET /repos/{repo}/pulls?state=open&head={owner}:inbox-serena`.
+    Sent notes stay in the list, marked „an Claude gesendet“, until „Gesendete aus der Liste löschen“.
+  - The connection is entered once in any Binisoft app („„An Claude senden“ einrichten“, `FeedbackSetupView`): the
+    repository and a fine-grained token for that repository alone with Contents and Pull requests: read and
+    write. `FeedbackKeychain` keeps it in the shared keychain group (service `at.binisoft.test-notes`, account
+    `github`, synchronizable, after first unlock) as JSON `{"repository":"…","token":"…"}`; removing it in one app
+    removes it for all, and the app says so. „Prüfen und sichern“ checks that the repository is private and
+    Serena's inbox exists before keeping anything. Nothing of it is in the repository; the log names only error
+    kinds and counts, never the token or the repository. `FeedbackPacket` and `FeedbackGitHub` are Foundation only.
   - The log goes out with the notes, so log lines hold counts and states only, never sleep or Health values.
   - Einstellungen → Hilfe has „Test-Notizen“ and the switch „Knopf für Test-Notizen“ (test builds only, not on the
     tour's practice page).

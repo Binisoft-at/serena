@@ -7,14 +7,18 @@ import FoundationNetworking
 /// inbox pull request. Claude's session watches that pull request, so the comment – the notes' text – arrives in its
 /// chat on its own, and the pictures and the log are in the commit next to it.
 ///
-/// One-time setup (docs/APP_ARCHITECTURE.md, *Test notes*): a private repository with an open pull request from the
-/// branch `inbox`, and a fine-grained token for that repository alone with Contents and Pull requests: read and write.
-/// The token is the person's, kept in this device's keychain (`FeedbackKeychain`); nothing of it is in the app.
+/// The Binisoft way for all apps (docs/APP_ARCHITECTURE.md, *Test notes*): one private repository (e.g.
+/// `Binisoft-at/test-notes`), per app a branch `inbox-<app>` with an open (draft) pull request to `main` that the
+/// app's Claude session follows, and one fine-grained token for that repository alone with Contents and Pull
+/// requests: read and write. The token is the person's, in the shared keychain (`FeedbackKeychain`). Sending is
+/// refused unless GitHub says the repository is private.
 struct FeedbackGitHub: Sendable {
     /// "owner/name".
     let repository: String
     let token: String
-    static let branch = "inbox"
+    /// The app's name in the shared repository: its branch, its folder, its comments' marker.
+    static let app = "serena"
+    static let branch = "inbox-\(app)"
     static let api = URL(string: "https://api.github.com")!
 
     /// "owner/name" from what was typed: also takes a github.com link; nil when it isn't one.
@@ -31,8 +35,11 @@ struct FeedbackGitHub: Sendable {
         return parts.joined(separator: "/")
     }
 
-    /// The inbox pull request's number; throws a plain-German error when something is missing.
+    /// The inbox pull request's number, once GitHub has said the repository is private; throws a plain-German
+    /// error when something is missing.
     func inbox() async throws -> Int {
+        let repo = try await call("GET", "/repos/\(repository)")
+        guard (repo as? [String: Any])?["private"] as? Bool == true else { throw FeedbackSendError.notPrivate }
         let owner = repository.split(separator: "/").first.map(String.init) ?? ""
         let pulls = try await call("GET", "/repos/\(repository)/pulls?state=open&head=\(owner):\(Self.branch)")
         guard let first = (pulls as? [[String: Any]])?.first, let number = first["number"] as? Int else {
@@ -107,6 +114,7 @@ enum FeedbackSendError: Error, Equatable, LocalizedError {
     case forbidden
     case notFound
     case noInbox
+    case notPrivate
     case tooLarge
     case network(String)
     case http(Int, String)
@@ -126,11 +134,12 @@ enum FeedbackSendError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notSetUp: "„An Claude senden“ ist noch nicht eingerichtet."
-        case .badRepository: "Das Repository bitte als „Name/Repository“ eingeben, zum Beispiel „Binisoft-at/serena-feedback“."
+        case .badRepository: "Das Repository bitte als „Name/Repository“ eingeben, zum Beispiel „Binisoft-at/test-notes“."
         case .unauthorized: "GitHub kennt diesen Schlüssel nicht (mehr). Erstelle einen neuen und trag ihn hier ein."
         case .forbidden: "Der Schlüssel darf das nicht. Er braucht für dieses Repository „Contents“ und „Pull requests“ mit „Read and write“."
         case .notFound: "Repository nicht gefunden. Prüf den Namen und ob der Schlüssel Zugriff auf genau dieses Repository hat."
-        case .noInbox: "Im Repository gibt es keinen offenen Eingang (Pull Request vom Zweig „inbox“). Sag Claude Bescheid, dann legt Claude ihn an."
+        case .noInbox: "Im Repository gibt es keinen offenen Eingang für Serena (Pull Request vom Zweig „\(FeedbackGitHub.branch)“). Sag Claude Bescheid, dann legt Claude ihn an."
+        case .notPrivate: "Das Repository ist öffentlich. Test-Notizen gehen nur in ein privates Repository, weil Bildschirmfotos Schlafdaten zeigen können."
         case .tooLarge: "Das war zu groß für GitHub. Schick weniger Bilder auf einmal."
         case .network(let text): "Keine Verbindung zu GitHub: \(text)"
         case .http(let status, let message): "GitHub hat mit \(status) geantwortet\(message.isEmpty ? "" : ": \(message)")."

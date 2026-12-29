@@ -4,37 +4,57 @@ import Security
 import UIKit
 import BinisoftKit
 
-/// The person's GitHub token for „An Claude senden“: in this device's keychain only (not synced, not in backups'
-/// plain data), never in the app or the repository.
+/// The connection for „An Claude senden“, shared by all Binisoft apps: one private repository and the person's
+/// fine-grained token for it, entered once in any app. In the shared keychain group (service
+/// `at.binisoft.test-notes`, account `github`, synced through iCloud Keychain, readable after the first unlock), as
+/// JSON `{"repository":"…","token":"…"}`; never in the app or a repository. Removing it disconnects every app.
 enum FeedbackKeychain {
-    private static let service = "at.binisoft.serena.testnotes"
-    private static let account = "github-token"
+    struct Connection: Codable, Equatable, Sendable {
+        var repository: String
+        var token: String
+    }
+
+    private static let service = "at.binisoft.test-notes"
+    private static let account = "github"
 
     private static var base: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
-         kSecAttrAccount as String: account]
+         kSecAttrAccount as String: account,
+         kSecAttrSynchronizable as String: kSecAttrSynchronizableAny]
     }
 
-    static var token: String? {
+    static var connection: Connection? {
         var query = base
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data,
-              let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty else { return nil }
-        return text
+              let connection = try? JSONDecoder().decode(Connection.self, from: data),
+              !connection.repository.isEmpty, !connection.token.isEmpty else { return nil }
+        return connection
     }
 
-    /// Stores the token, or removes it with nil or an empty text. Returns whether it worked.
+    /// Stores the connection for all apps, or removes it with nil. Returns whether it worked.
     @discardableResult
-    static func setToken(_ token: String?) -> Bool {
+    static func set(_ connection: Connection?) -> Bool {
         SecItemDelete(base as CFDictionary)
-        guard let token = token?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else { return true }
-        var add = base
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        add[kSecValueData as String] = Data(token.utf8)
+        guard let connection, let data = try? JSONEncoder().encode(connection) else { return true }
+        var add: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                  kSecAttrService as String: service,
+                                  kSecAttrAccount as String: account,
+                                  kSecAttrSynchronizable as String: true,
+                                  kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+                                  kSecValueData as String: data]
+        if let group = SecureStore.sharedGroup {
+            var shared = add
+            shared[kSecAttrAccessGroup as String] = group
+            let status = SecItemAdd(shared as CFDictionary, nil)
+            if status == errSecSuccess { return true }
+            // The build doesn't have the group after all: keep it for this app alone.
+            guard status == errSecMissingEntitlement else { return false }
+        }
+        add[kSecAttrAccessGroup as String] = nil
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 }
@@ -45,8 +65,6 @@ enum FeedbackKeychain {
 @MainActor
 @Observable
 final class FeedbackSender {
-    static let repositoryKey = "serena.feedback.repository"
-
     private(set) var repository: String
     private(set) var hasToken: Bool
     private(set) var isSending = false
@@ -55,11 +73,19 @@ final class FeedbackSender {
     private(set) var failed = false
 
     init() {
-        repository = UserDefaults.standard.string(forKey: Self.repositoryKey) ?? ""
-        hasToken = FeedbackKeychain.token != nil
+        let connection = FeedbackKeychain.connection
+        repository = connection?.repository ?? ""
+        hasToken = connection != nil
     }
 
     var isSetUp: Bool { !repository.isEmpty && hasToken }
+
+    /// Another Binisoft app may have set up or removed the shared connection since.
+    func reload() {
+        let connection = FeedbackKeychain.connection
+        repository = connection?.repository ?? ""
+        hasToken = connection != nil
+    }
 
     /// Checks the repository and the token against GitHub (the inbox must exist), then keeps both. Returns the
     /// error text, or nil when it worked.
@@ -68,7 +94,7 @@ final class FeedbackSender {
             return FeedbackSendError.badRepository.errorDescription
         }
         let token = token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? (FeedbackKeychain.token ?? "") : token.trimmingCharacters(in: .whitespacesAndNewlines)
+            ? (FeedbackKeychain.connection?.token ?? "") : token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else { return "Bitte den Schlüssel (Token) eintragen." }
         do {
             _ = try await FeedbackGitHub(repository: repository, token: token).inbox()
@@ -76,18 +102,19 @@ final class FeedbackSender {
             AppLog.notice("Test notes: setup not checked (\(Self.kind(error)))", category: "feedback")
             return error.localizedDescription
         }
-        guard FeedbackKeychain.setToken(token) else { return "Der Schlüssel ließ sich nicht im Schlüsselbund sichern." }
+        guard FeedbackKeychain.set(.init(repository: repository, token: token)) else {
+            return "Der Schlüssel ließ sich nicht im Schlüsselbund sichern."
+        }
         self.repository = repository
-        UserDefaults.standard.set(repository, forKey: Self.repositoryKey)
         hasToken = true
         status = nil
         AppLog.info("Test notes: sending to GitHub set up", category: "feedback")
         return nil
     }
 
+    /// Removes the connection – for all Binisoft apps, as they share it.
     func removeSetup() {
-        FeedbackKeychain.setToken(nil)
-        UserDefaults.standard.removeObject(forKey: Self.repositoryKey)
+        FeedbackKeychain.set(nil)
         repository = ""
         hasToken = false
         status = nil
@@ -96,7 +123,8 @@ final class FeedbackSender {
     /// Sends every note not sent yet. Keeps running for a short while if the app goes to the background.
     func send(store: FeedbackStore, withLog: Bool) async {
         guard !isSending else { return }
-        guard isSetUp, let token = FeedbackKeychain.token else {
+        reload()
+        guard isSetUp, let token = FeedbackKeychain.connection?.token else {
             report(FeedbackSendError.notSetUp.errorDescription ?? "", failed: true)
             return
         }
@@ -149,6 +177,7 @@ final class FeedbackSender {
         case .forbidden: "403"
         case .notFound: "404"
         case .noInbox: "no inbox"
+        case .notPrivate: "not private"
         case .tooLarge: "413"
         case .network: "network"
         case .http(let status, _): "\(status)"

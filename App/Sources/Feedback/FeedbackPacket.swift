@@ -15,17 +15,17 @@ struct FeedbackEntry: Codable, Identifiable, Equatable, Sendable {
     var sentAt: Date? = nil
 }
 
-/// What one „An Claude senden“ delivers (`FeedbackGitHub`): a folder `notes/<time>/` on the inbox branch with
+/// What one „An Claude senden“ delivers (`FeedbackGitHub`): a folder `serena/<time>/` on the inbox branch with
 /// `notes.md` (every note, its screen, build and pictures), the pictures (`<note>-<picture>.jpg`) and, if wanted,
 /// `log.txt`; and the comment on the inbox pull request, which carries the notes' text so it reaches Claude's chat
-/// at once. Foundation only, so it is the same on every platform.
+/// at once. Its first line marks it for the Binisoft test-notes convention (`marker`). Foundation only.
 struct FeedbackPacket: Sendable, Equatable {
     struct File: Sendable, Equatable {
         var path: String
         var data: Data
     }
 
-    /// "notes/2026-12-29-180512".
+    /// "serena/2026-12-29-180512".
     var folder: String
     var files: [File]
     var comment: String
@@ -35,6 +35,10 @@ struct FeedbackPacket: Sendable, Equatable {
 
     /// GitHub takes at most 65 536 characters in a comment; the rest is in `notes.md`.
     static let commentLimit = 60_000
+    /// The app's folder in the shared repository.
+    static let app = "serena"
+    /// The comment's first line.
+    static let marker = "<!-- binisoft-test-notes v1 app=\(app) -->"
 
     /// - Parameters:
     ///   - image: the JPEG of a stored picture name, nil when it is gone.
@@ -42,11 +46,11 @@ struct FeedbackPacket: Sendable, Equatable {
     ///   - log: the log's last lines, or nil.
     static func make(entries: [FeedbackEntry], image: (String) -> Data?, header: [String], log: String?,
                      now: Date, timeZone: TimeZone) -> FeedbackPacket {
-        let folder = "notes/" + format(now, "yyyy-MM-dd-HHmmss", timeZone: timeZone)
+        let folder = "\(app)/" + format(now, "yyyy-MM-dd-HHmmss", timeZone: timeZone)
         var files: [File] = []
         var markdown = ["# Serena – Test-Notizen", ""] + header.map { $0 + "  " }
             + ["Gesendet: \(stamp(now, timeZone: timeZone))", ""]
-        var comment = ["**Test-Notizen aus Serena** · \(notes(entries.count)) · Ordner `\(folder)/`",
+        var comment = [marker, "**Test-Notizen aus Serena** · \(notes(entries.count)) · Ordner `\(folder)/`",
                        header.joined(separator: " · "), ""]
         var pictureCount = 0
         for (index, entry) in entries.enumerated() {
@@ -75,7 +79,7 @@ struct FeedbackPacket: Sendable, Equatable {
             comment.append("Protokoll: `log.txt`")
         }
         files.insert(File(path: "\(folder)/notes.md", data: Data(markdown.joined(separator: "\n").utf8)), at: 0)
-        comment[0] += pictureCount > 0 ? " · \(pictures(pictureCount))" : ""
+        comment[1] += pictureCount > 0 ? " · \(pictures(pictureCount))" : ""
         var body = comment.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         if body.count > commentLimit {
             body = String(body.prefix(commentLimit)) + "\n\n… (gekürzt – alles steht in `notes.md`)"
