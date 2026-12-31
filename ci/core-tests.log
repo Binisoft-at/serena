@@ -1,0 +1,1648 @@
+Building for debugging...
+[0/16] Write sources
+[3/16] Copying Fixtures
+[4/16] Write swift-version-24593BA9C3E375BF.txt
+[6/22] Compiling BinisoftKitCore AppEnvironment.swift
+[7/22] Compiling BinisoftKitCore AppLog.swift
+[8/22] Compiling BinisoftKitCore SyncStatus.swift
+[9/22] Emitting module BinisoftKitCore
+[10/22] Compiling BinisoftKitCore Import.swift
+[11/22] Compiling BinisoftKitCore Records.swift
+[12/23] Compiling BinisoftKitCore Tour.swift
+[13/24] Wrapping AST for BinisoftKitCore for debugging
+[15/82] Emitting module SerenaCore
+[16/100] Compiling SerenaCore AIPrompts.swift
+[17/100] Compiling SerenaCore ActivityCounts.swift
+[18/100] Compiling SerenaCore AlarmEdits.swift
+[19/100] Compiling SerenaCore AlarmPlanner.swift
+[20/100] Compiling SerenaCore Baselines.swift
+[21/100] Compiling SerenaCore BedtimeAdvisor.swift
+[22/100] Compiling SerenaCore BriefFace.swift
+[23/100] Compiling SerenaCore BuddyBrief.swift
+[24/100] Compiling SerenaCore BuddyMessage.swift
+[25/100] Compiling SerenaCore BuddyQuestions.swift
+[26/100] Compiling SerenaCore BuiltInGuides.swift
+[27/100] Compiling SerenaCore BuiltInPrograms.swift
+[28/100] Compiling SerenaCore Chronotype.swift
+[29/100] Compiling SerenaCore DayAnalysis.swift
+[30/100] Compiling SerenaCore DayClock.swift
+[31/100] Compiling SerenaCore DayFactors.swift
+[32/100] Compiling SerenaCore DemoSleep.swift
+[33/100] Compiling SerenaCore EnergyForecast.swift
+[34/100] Compiling SerenaCore ExchangeFormat.swift
+[35/100] Compiling SerenaCore FactorAdvice.swift
+[36/100] Compiling SerenaCore GentleWake.swift
+[37/100] Compiling SerenaCore GuideScript+Guide.swift
+[38/100] Compiling SerenaCore GuideScript.swift
+[39/100] Compiling SerenaCore Habits.swift
+[40/100] Compiling SerenaCore HealthRecords.swift
+[41/100] Compiling SerenaCore HeraFeed.swift
+[42/100] Compiling SerenaCore HeraMorningReader.swift
+[43/100] Compiling SerenaCore HeraSleepFormat.swift
+[44/100] Compiling SerenaCore HeraWakeFormat.swift
+[45/100] Compiling SerenaCore HeraWriter.swift
+[46/100] Compiling SerenaCore HomeScore.swift
+[47/100] Compiling SerenaCore ImpactBoard.swift
+[48/100] Compiling SerenaCore InsightPatterns.swift
+[49/100] Compiling SerenaCore Insights.swift
+[50/100] Compiling SerenaCore NightBuilder.swift
+[51/100] Compiling SerenaCore NightFlow.swift
+[52/100] Compiling SerenaCore NightLog.swift
+[53/100] Compiling SerenaCore NightMessage.swift
+[54/100] Compiling SerenaCore NightMetrics.swift
+[55/100] Compiling SerenaCore NightRatings.swift
+[56/100] Compiling SerenaCore NightStory.swift
+[57/100] Compiling SerenaCore NightTopics.swift
+[58/100] Compiling SerenaCore NightVitalsBuilder.swift
+[59/100] Compiling SerenaCore Programs.swift
+[60/100] Compiling SerenaCore QuestionLog.swift
+[61/100] Compiling SerenaCore Regularity.swift
+[62/100] Compiling SerenaCore RoutineChecklist.swift
+[63/100] Compiling SerenaCore ScoreBasis.swift
+[64/100] Compiling SerenaCore ScoreCoach.swift
+[65/100] Compiling SerenaCore ScoreOverview.swift
+[66/100] Compiling SerenaCore SerenaCSV+Export.swift
+[67/100] Compiling SerenaCore SerenaCSV+Import.swift
+[68/100] Compiling SerenaCore SerenaCSV+Programs.swift
+[69/100] Compiling SerenaCore SerenaCSV+Records.swift
+[70/100] Compiling SerenaCore SerenaCSV+Rows.swift
+[71/100] Compiling SerenaCore SerenaCSV+Settings.swift
+[72/100] Compiling SerenaCore SerenaCSV.swift
+[73/100] Compiling SerenaCore SerenaFormat.swift
+[74/100] Compiling SerenaCore SerenaSettings.swift
+[75/100] Compiling SerenaCore SerenaTour.swift
+[76/100] Compiling SerenaCore SleepData.swift
+[77/100] Compiling SerenaCore SleepDebt.swift
+[78/100] Compiling SerenaCore SleepNeed.swift
+[79/100] Compiling SerenaCore SleepScore.swift
+[80/100] Compiling SerenaCore SleepTrends.swift
+[81/100] Compiling SerenaCore SmartWake.swift
+[82/100] Compiling SerenaCore SoundEvents.swift
+[83/100] Compiling SerenaCore SoundEventsAnalysis.swift
+[84/100] Compiling SerenaCore ThaliaExchangeWriter.swift
+[85/100] Compiling SerenaCore ThaliaFeed.swift
+[86/100] Compiling SerenaCore TrendReport+Text.swift
+[87/100] Compiling SerenaCore TrendReport.swift
+[88/100] Compiling SerenaCore Trends.swift
+[89/100] Compiling SerenaCore WakeSignals.swift
+[90/100] Compiling SerenaCore WatchEvent.swift
+[91/101] Wrapping AST for SerenaCore for debugging
+[93/135] Emitting module SerenaCoreTests
+[94/145] Compiling SerenaCoreTests AlarmEditTests.swift
+[95/145] Compiling SerenaCoreTests BriefFaceTests.swift
+[96/145] Compiling SerenaCoreTests BuddyBriefTests.swift
+[97/145] Compiling SerenaCoreTests BuddyMessageTests.swift
+[98/145] Compiling SerenaCoreTests BuddyQuestionsTests.swift
+[99/145] Compiling SerenaCoreTests DayAnalysisTests.swift
+[100/145] Compiling SerenaCoreTests DiaryNightsTests.swift
+[101/145] Compiling SerenaCoreTests FactorAdviceTests.swift
+[102/145] Compiling SerenaCoreTests HeraMorningTests.swift
+[103/145] Compiling SerenaCoreTests HeraReaderTests.swift
+[104/145] Compiling SerenaCoreTests HeraTests.swift
+[105/145] Compiling SerenaCoreTests ThaliaExchangeTests.swift
+[106/145] Compiling SerenaCoreTests ThaliaExtrasTests.swift
+[107/145] Compiling SerenaCoreTests ThaliaFactsTests.swift
+[108/145] Compiling SerenaCoreTests ThaliaFilesTests.swift
+[109/145] Compiling SerenaCoreTests TrendReportTests.swift
+[110/145] Compiling SerenaCoreTests VitalsKeepTests.swift
+[111/145] Compiling SerenaCoreTests WakeSignalTests.swift
+[112/145] Compiling SerenaCoreTests WakeTests.swift
+[113/145] Compiling SerenaCoreTests WatchEventTests.swift
+[114/145] Compiling SerenaCoreTests resource_bundle_accessor.swift
+[115/145] Compiling SerenaCoreTests RhythmTests.swift
+[116/145] Compiling SerenaCoreTests RoutineChecklistTests.swift
+[117/145] Compiling SerenaCoreTests ScoreBasisTests.swift
+[118/145] Compiling SerenaCoreTests ScoreCoachTests.swift
+[119/145] Compiling SerenaCoreTests ScoreMeasuredTests.swift
+[120/145] Compiling SerenaCoreTests ScoreOverviewTests.swift
+[121/145] Compiling SerenaCoreTests ScoreTimingTests.swift
+[122/145] Compiling SerenaCoreTests ScoringTests.swift
+[123/145] Compiling SerenaCoreTests SettingsDecodingTests.swift
+[124/145] Compiling SerenaCoreTests SoundTests.swift
+[125/145] Compiling SerenaCoreTests SourceSelectionTests.swift
+[126/145] Compiling SerenaCoreTests HeraWakeTests.swift
+[127/145] Compiling SerenaCoreTests HomeScoreTests.swift
+[128/145] Compiling SerenaCoreTests ImportTests+Content.swift
+[129/145] Compiling SerenaCoreTests ImportTests+Edges.swift
+[130/145] Compiling SerenaCoreTests ImportTests.swift
+[131/145] Compiling SerenaCoreTests InsightsTests.swift
+[132/145] Compiling SerenaCoreTests NightBuilderTests.swift
+[133/145] Compiling SerenaCoreTests NightMessageTests.swift
+[134/145] Compiling SerenaCoreTests NightStoryTests.swift
+[135/145] Compiling SerenaCoreTests NightTopicsTests.swift
+[136/145] Compiling SerenaCoreTests QuestionLogTests.swift
+[137/146] Wrapping AST for SerenaCoreTests for debugging
+[138/146] /__w/serena/serena/Packages/SerenaCore/.build/x86_64-unknown-linux-gnu/debug/SerenaCorePackageDiscoveredTests.derived/all-discovered-tests.swift
+[139/146] Write sources
+[141/149] Emitting module SerenaCorePackageDiscoveredTests
+[142/149] Compiling SerenaCorePackageDiscoveredTests all-discovered-tests.swift
+[143/149] Compiling SerenaCorePackageDiscoveredTests SerenaCoreTests.swift
+[144/150] /__w/serena/serena/Packages/SerenaCore/.build/x86_64-unknown-linux-gnu/debug/SerenaCorePackageTests.derived/runner.swift
+[145/150] Write sources
+[146/150] Wrapping AST for SerenaCorePackageDiscoveredTests for debugging
+[148/152] Compiling SerenaCorePackageTests runner.swift
+[149/152] Emitting module SerenaCorePackageTests
+[150/153] Wrapping AST for SerenaCorePackageTests for debugging
+[151/153] Write Objects.LinkFileList
+[152/153] Linking SerenaCorePackageTests.xctest
+Build complete! (77.19s)
+Test Suite 'All tests' started at 2026-12-30 23:44:43.302
+Test Suite 'debug.xctest' started at 2026-12-30 23:44:43.303
+Test Suite 'debug.xctest' passed at 2026-12-30 23:44:43.303
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'All tests' passed at 2026-12-30 23:44:43.304
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.0 (0.0) seconds
+◇ Test run started.
+↳ Testing Library Version: 6.2.4 (5ee435b15ad40ec)
+↳ Target Platform: x86_64-unknown-linux-gnu
+◇ Suite "Tour" started.
+◇ Suite "Insights: day factors" started.
+◇ Suite "Formats" started.
+◇ Suite "Import: the format's definition" started.
+◇ Suite "Wake signs: the file's day and the next alarm" started.
+◇ Suite "Thalia exchange" started.
+◇ Suite "Insights: broken input" started.
+◇ Suite "Watch events" started.
+◇ Suite "Programs and guides: edge cases" started.
+◇ Suite "Thalia exchange: files" started.
+◇ Suite "Morning alarm draft" started.
+◇ Suite "Score coach" started.
+◇ Suite "Impact board" started.
+◇ Suite "Import: the docs match the code" started.
+◇ Suite "Rhythm: chronotype" started.
+◇ Suite "Hera morning file" started.
+◇ Suite "Insights: trend edge cases" started.
+◇ Suite "Buddy brief" started.
+◇ Suite "Routine checklist" started.
+◇ Suite "Import: settings rows" started.
+◇ Suite "Night vitals and the analysis pipeline" started.
+◇ Suite "Sleep need" started.
+◇ Suite "Trend report" started.
+◇ Suite "Import: edge cases of values and files" started.
+◇ Suite "Diary nights" started.
+◇ Suite "Score overview" started.
+◇ Suite "Night story and ratings" started.
+◇ Suite "Insights: statistics and honesty" started.
+◇ Suite "Sleep Score: only what was measured" started.
+◇ Suite "Rhythm: regularity" started.
+◇ Suite "Sleep sources: classification, primary source, in-bed window" started.
+◇ Suite "Buddy" started.
+◇ Suite "Programs: days, tasks and the plan" started.
+◇ Suite "Sleep Score" started.
+◇ Suite "The watch's own score" started.
+◇ Suite "Wake signs: clock changes" started.
+◇ Suite "A night's overnight values survive a read without them" started.
+◇ Suite "Question log" started.
+◇ Suite "Wake signs" started.
+◇ Suite "Import: edge cases of keys, issues and order" started.
+◇ Suite "Heute night topics" started.
+◇ Suite "Night message timing" started.
+◇ Suite "Buddy questions" started.
+◇ Suite "Demo sleep" started.
+◇ Suite "Sleep Score: wake-ups not measured" started.
+◇ Suite "Settings decoding" started.
+◇ Suite "Import: row errors and leniency" started.
+◇ Suite "Guides: markup, timing and chunks" started.
+◇ Suite "Nights from samples" started.
+◇ Suite "Sleep debt" started.
+◇ Suite "Insights: trends" started.
+◇ Suite "Thalia exchange: facts" started.
+◇ Suite "The typical line says when a night is outside your usual range" started.
+◇ Suite "Thalia exchange: extras" started.
+◇ Suite "Activity counts" started.
+◇ Suite "Rhythm: energy forecast" started.
+◇ Suite "Insights: factors and patterns" started.
+◇ Suite "Hera file" started.
+◇ Suite "Night sounds" started.
+◇ Suite "Import: the sample file" started.
+◇ Suite "Clip retention" started.
+◇ Suite "Rhythm: nights in" started.
+◇ Suite "Personal baselines" started.
+◇ Suite "AI prompts" started.
+◇ Suite "Brief faces and the watch's merge" started.
+◇ Suite "Hera wake file" started.
+◇ Suite "Import: round trip and re-import" started.
+◇ Suite "Night message text" started.
+◇ Suite "Health cache and brief" started.
+◇ Suite "Alarm planner" started.
+◇ Suite "Night message plan" started.
+◇ Suite "Hera reader" started.
+◇ Suite "Gentle wake" started.
+◇ Suite "Sleep Score: timing" started.
+◇ Suite "Rhythm: bedtime advisor" started.
+◇ Suite "Heute score" started.
+◇ Suite "Wake signs: clears and the diary" started.
+◇ Suite "Smart wake" started.
+◇ Suite "Factor advice" started.
+◇ Test newStepsForPeopleWhoTookTheTour() started.
+◇ Test catalogIsConsistent() started.
+◇ Test stepsNameTheCurrentTabs() started.
+◇ Test outcomeFromTheAnalysis() started.
+◇ Test usualBedtimeComesFromTheNights() started.
+◇ Test decodingIsLenient() started.
+◇ Test lateWorkoutAndLateCaffeineUseTheNightsBedtime() started.
+◇ Test nextAlarmFromThePlanOrTheSnooze() started.
+◇ Test diaryTagsMoveToTheDayBefore() started.
+◇ Test germanNumberFormats() started.
+◇ Test aMorningWhoseAlarmWasStoppedIsOver() started.
+◇ Test everyFieldIsAColumnAndEveryColumnIsUsed() started.
+◇ Test fnvHashes() started.
+◇ Test textsWithOuterWhitespaceStayUnchanged() started.
+◇ Test awakeAtOnlyForTheFileDay() started.
+◇ Test fileDaySwitchesAtSixAndFollowsTheOpenNight() started.
+◇ Test nightsCountForTheWakeUpDay() started.
+◇ Test hugeAndOutOfRangeOutcomeNumbersDecodeWithoutTrapping() started.
+◇ Test impossibleDayValuesCountAsUnknown() started.
+◇ Test healthNightsGiveNoFacts() started.
+◇ Test dayFollowsTimeZone() started.
+◇ Test factsHaveKindsIdsRefsAndDates() started.
+◇ Test impossibleOutcomeValuesCountAsUnknown() started.
+◇ Test writtenFilesReadBack() started.
+◇ Test amountsWrittenAsText() started.
+◇ Test brokenNightsDoNotPoisonTheStatistics() started.
+◇ Test fixturesReadAndMatchOwnOutput() started.
+◇ Test syncWritesOnlyChangesAndCleansUp() started.
+◇ Test changesDeletionsOtherDevicesAndSwitches() started.
+◇ Test everyKindRoundTripsAsAMessage() started.
+◇ Test markupWithLineBreaksAndWordlessTextIsHandled() started.
+◇ Test aStartDayThatIsNoDateMeansNotStarted() started.
+◇ Test chunksWithATinyLimitStillEnd() started.
+◇ Test ownTasksAreFoundForARestart() started.
+◇ Test secondsAndBreathingRejectWhatCannotBeTimed() started.
+◇ Test wakeSignsFromTheWatch() started.
+◇ Test targetsOutOfRangeStayOnTheClock() started.
+◇ Test anUnknownKindIsDropped() started.
+◇ Test programDaysDecodeWithADayOfAtLeastOne() started.
+◇ Test switchingOnAFreeMorningKeepsItsPlannedTime() started.
+◇ Test previewPlanUsesTheDraft() started.
+◇ Test useRegularRoundTrips() started.
+◇ Test switchingOnAFreeMorningStoresAWakeOverride() started.
+◇ Test summaryFollowsDevicesAndSmartWake() started.
+◇ Test staticConfirmationReadsTheSettings() started.
+◇ Test newTimeStoresAnOverride() started.
+◇ Test unchangedDraftDoesNotUndoAChangeFromElsewhere() started.
+◇ Test opensARegularMorning() started.
+◇ Test opensAFreeMorning() started.
+◇ Test sameChangeFromElsewhereWritesNothing() started.
+◇ Test switchingOffStoresASkip() started.
+◇ Test opensAnOverride() started.
+◇ Test undoAfterFertigRestoresTheMorning() started.
+◇ Test unchangedDraftKeepsTheSettings() started.
+◇ Test wakeTimeDoesNotCountWhileOff() started.
+◇ Test confirmationNamesTheDay() started.
+◇ Test sourceJSONHeartbeat() started.
+◇ Test regularTimeRemovesTheOverride() started.
+◇ Test opensASkippedMorning() started.
+◇ Test filesChangeOnlyWhenTheirFactsDo() started.
+◇ Test applyTouchesOnlyThisMorning() started.
+◇ Test aSecondTapOnTheSkipButtonBringsTheMorningBack() started.
+◇ Test restorePutsBackOneMorning() started.
+◇ Test wakeStaysOnTheClock() started.
+◇ Test aFailingDayFileDoesNotStopTheOthers() started.
+◇ Test fixturesReadAndOwnFilesMatchThem() started.
+◇ Test aNightLandsInTheFileOfItsWakeUpDay() started.
+◇ Test habitsTicksRoutinesAndSwitches() started.
+◇ Test coachReadsAWholeAnalysis() started.
+◇ Test changedMovedDeletedAndSyncedNights() started.
+◇ Test atMostTwoLeversBiggestFirstWithOneLightsOut() started.
+◇ Test eveningTextsCarryNoPointsAndNoDebt() started.
+◇ Test onlyTheLastSevenRecentNightsCount() started.
+◇ Test everyEveningLineReachesTheBuddyRow() started.
+◇ Test eachLeverNeedsThreeNightsAndThreePoints() started.
+◇ Test continuityStepFollowsWhatWasWeak() started.
+◇ Test demoNightsShowImpactsAndLockedTags() started.
+◇ Test timingLeverWithTonightsTimes() started.
+◇ Test aiPromptDocContainsEveryPromptAsTheAppWritesIt() started.
+◇ Test csvFormatDocNamesEveryColumnAndSettingKey() started.
+◇ Test alarmFreeFreeNightsArePreferred() started.
+◇ Test answersTravelAndAreNoWakeSign() started.
+◇ Test blankTagsAndInvalidDiaryDaysAreSkipped() started.
+◇ Test aLengthBelowOneDoesNotCrash() started.
+◇ Test fixtureSaysHeraSends() started.
+◇ Test categoryBands() started.
+◇ Test socialJetLagBands() started.
+◇ Test missingOrFalseMeansSerenaSends() started.
+◇ Test sendsIsAStrictBool() started.
+◇ Test unreadableIsUnknown() started.
+◇ Test readFromAFolder() started.
+◇ Test nightBelongsToItsWakeUpWeekday() started.
+◇ Test notHerasFileMeansSerenaSends() started.
+◇ Test threeDaysIsTheLimit() started.
+◇ Test germanTitles() started.
+◇ Test shorterFreeNightsNeedNoCorrection() started.
+◇ Test needsTwoFreeAndThreeWorkNights() started.
+◇ Test midSleepsCatchUpCorrectionAndSocialJetLag() started.
+◇ Test duplicateStepsGetDistinctIds() started.
+◇ Test aRoutineTickWithAStepOpenAfterTheSyncGoes() started.
+◇ Test eachRoutineHasItsOwnStepIds() started.
+◇ Test earlierNightsAreRepairedOnlyWhenTickedStepByStep() started.
+◇ Test mergeKeepsTheIPhonesBuddyWhicheverNightWins() started.
+◇ Test nothingTicksWindDownOnItsOwn() started.
+◇ Test emptySetsAreNoCondition() started.
+◇ Test routineGroupsFollowTheCatalogOrder() started.
+◇ Test aRoutineEditedAfterANightLeavesThatNightAlone() started.
+◇ Test defaultSettingsGiveAnEmptyList() started.
+◇ Test anImportedRoutineTickTicksItsSteps() started.
+◇ Test anEditedRoutinesNightUnderItsOldTimingIsRepairedToo() started.
+◇ Test stepRefsAreRecognised() started.
+◇ Test csvExportLeavesStepTicksOut() started.
+◇ Test theAppGroupFileNeverCarriesTheBuddy() started.
+◇ Test routinesWithStepsGetTheirOwnGroup() started.
+◇ Test aNewQuestionOrWeekIsSentAgain() started.
+◇ Test hugeDayCountsDoNotOverflow() started.
+◇ Test theExportSummaryCountsWhatTheFileHolds() started.
+◇ Test extremeWeekdaysAndWeeksDoNotTrap() started.
+◇ Test unknownFieldsAndANewerVersionAreIgnored() started.
+◇ Test datesWithZOrFractionsRead() started.
+◇ Test habitsAndStepLessRoutinesSimplyFlip() started.
+◇ Test eveningProgressCountsEveryItem() started.
+◇ Test emptySentDayStillMeansHeraSends() started.
+◇ Test aBriefFromBeforeTheBuddyStillDecodes() started.
+◇ Test progressTexts() started.
+◇ Test twoDevicesTickingAtOnceGetTheRoutineTick() started.
+◇ Test theBriefRoundTripsWithTheBuddy() started.
+◇ Test morningRoutinesFollowTheSameRule() started.
+◇ Test stepIdsSurviveReorderCaseAndSpacing() started.
+◇ Test changesAreIdentifiable() started.
+◇ Test roundTripsAndReadsOlderPayloads() started.
+◇ Test blankStepsAreNoItems() started.
+◇ Test rollingAverageGuardsItsRange() started.
+◇ Test thaliaGetsTheRoutineButNoSteps() started.
+◇ Test aRoutineTickWithOpenStepsDoesNotCountAsDone() started.
+◇ Test repairLeavesHabitsStepLessRoutinesAndStepsAlone() started.
+◇ Test madeFromAnOfferAndAReport() started.
+◇ Test reconcileFixesOnlyRoutinesWithSteps() started.
+◇ Test aWholeRoutineWithStepsStaysConsistent() started.
+◇ Test recentDaysAreThaliasWindow() started.
+◇ Test currentDayFollowsTheRoutinesTiming() started.
+◇ Test stepIdIsPinned() started.
+◇ Test tonightFollowsAnEditOfTheSteps() started.
+◇ Test habitsOnAreItemsButNeverWindDownOrAutomatic() started.
+◇ Test entriesRoundTrip() started.
+◇ Test lastStepTicksTheRoutineAndAnUntickUnticksIt() started.
+◇ Test staleAndUnknownStepTicksOnlyFlip() started.
+◇ Test analysisRoundTripsThroughJSON() started.
+◇ Test perNightValuesGoToTheNightTheyOverlap() started.
+◇ Test tonightFollowsAnOpenNight() started.
+◇ Test vitalsCountOnlyReadingsWhileAsleep() started.
+◇ Test rowsApplyToTheSettings() started.
+◇ Test diaryLightsOutGivesLatencyAndEfficiency() started.
+◇ Test pipelineScoresEveryNightAndPlansTonight() started.
+◇ Test strainIsCappedAndCanComeFromEnergy() started.
+◇ Test diaryOnlyNightsAreAnalysedToo() started.
+◇ Test needAndDebtTogether() started.
+◇ Test paybackAndNapLimits() started.
+◇ Test reboundNightsAfterShortNightsDontCount() started.
+◇ Test freeNightsPersonaliseTheBase() started.
+◇ Test hasReportMatchesTheReport() started.
+◇ Test lines() started.
+◇ Test partsAddUpAndExplainThemselves() started.
+◇ Test headlineTemplates() started.
+◇ Test eveningReportsAreCalm() started.
+◇ Test demoReports() started.
+◇ Test copyIsCalm() started.
+◇ Test emptyState() started.
+◇ Test summarySentences() started.
+◇ Test withoutHistoryTheGoalIsTheNeed() started.
+◇ Test timestampsWithoutSecondsAndAppleHealthStamps() started.
+◇ Test stepsOfferHabitsThatArentOnYet() started.
+◇ Test noticesAndTheBuddyLine() started.
+◇ Test hugeNumbersAreReportedNotCrashed() started.
+◇ Test clockTimesKeepTheirHourWhenDaylightSavingTimeChanges() started.
+◇ Test chatterWithoutAFenceAndACutOffFenceAreSkipped() started.
+◇ Test rowNumbersCountBlankRowsAndKeepMultilineCellsInOneRow() started.
+◇ Test smartWindowStaysWithinWhatAnAlarmCanUse() started.
+◇ Test theDiaryMatchesThalia() started.
+◇ Test emptyHabitAndWorkdayListsRoundTrip() started.
+◇ Test morningHabitsCountForTheirMorningUntilSixPM() started.
+◇ Test copiesMergeAlikeOnEveryDevice() started.
+◇ Test theAnalysisCountsTheDiaryNights() started.
+◇ Test anOrdinaryNightStaysAsItIs() started.
+◇ Test anAfternoonNapHasNoTimes() started.
+◇ Test anOpenSecondBlockWaitsForTheWakeUp() started.
+◇ Test aRatingOnlyRecordDoesNotTakeTheNight() started.
+◇ Test aNapPastNoonKeepsTheNight() started.
+◇ Test monthsAcrossTheYear() started.
+◇ Test theRuleIsIdempotent() started.
+◇ Test aNightWithoutAScoreReadsAsSuch() started.
+◇ Test noSentenceWithFewerThanThreeNightsOnASide() started.
+◇ Test fewNightsMeanTheRangeIsStillBeingLearned() started.
+◇ Test weeksAcrossTheYearBoundary() started.
+◇ Test averagesIgnoreUnscoredNightsAndAreCircular() started.
+◇ Test twoBlocksAreOneNight() started.
+◇ Test standoutNightAfterAWeekOfOrdinaryOnes() started.
+◇ Test typicalRangeIsTheMiddleHalf() started.
+◇ Test unmeasuredWakeUpsAreNeverCalledRestless() started.
+◇ Test daysShowTheLastSevenDaysWithGaps() started.
+◇ Test heartRateDipNeedsTheDaytimeRate() started.
+◇ Test debtClosesTheStoryWithTonightsLightsOut() started.
+◇ Test theCurrentWeekIsPartial() started.
+◇ Test formatsLikePeopleSayIt() started.
+◇ Test bedtimeBandWorksAcrossMidnight() started.
+◇ Test kinds() started.
+◇ Test rangeTexts() started.
+◇ Test codableRoundTrip() started.
+◇ Test demoNightsAddUp() started.
+◇ Test barsStartAtTheFirstScoredNight() started.
+◇ Test shortBrokenNightIsCalledThat() started.
+◇ Test sleepBankShowsDebtAndBalance() started.
+◇ Test brokenValuesDontCount() started.
+◇ Test trendCardsCompareWithTheTypicalRange() started.
+◇ Test emptyInput() started.
+◇ Test monthsOfTheLastNinetyDays() started.
+◇ Test aQuietWindowWithOlderNightsNamesTheWindow() started.
+◇ Test headlinesStayCalmAndWithinTheNumbers() started.
+◇ Test ratingsCoverEveryMeasuredAspect() started.
+◇ Test distributionsAndQuantiles() started.
+◇ Test goalStreaksUseExactlyTheHabitRule() started.
+◇ Test lockedFactorsShowTheirProgress() started.
+◇ Test tiesAtTheEdgeOfTheBestQuarterStayTogether() started.
+◇ Test weekdayPatternNeedsMoreThanChance() started.
+◇ Test sentenceIsTheTrendSentence() started.
+◇ Test effectsCarryAConfidenceInterval() started.
+◇ Test typedAwakeTimeIsATotalNotOneWakeUp() started.
+◇ Test aTappedDiaryNightReachesHeraWithoutContinuity() started.
+◇ Test oneBlockWithoutTimeInBedHasNoContinuity() started.
+◇ Test ratingsSayNotMeasuredForOneBlock() started.
+◇ Test olderCachedMetricsStillDecode() started.
+◇ Test storyNamesTheTimeAwakeButNoCount() started.
+◇ Test anInBedWindowKeepsEfficiencyOnlyContinuity() started.
+◇ Test partsCountTheirBreaksAndATypedTotalLeavesTheCountOpen() started.
+◇ Test twoHourShiftEveryOtherDay() started.
+◇ Test oneBlockShowsNoEfficiencyInTrendsRecordsOrCoaching() started.
+◇ Test sameTimesEveryDayArePerfectlyRegular() started.
+◇ Test bedtimesAroundMidnightHaveASmallSpread() started.
+◇ Test eachEpisodeHasItsOwnPrimary() started.
+◇ Test labelBands() started.
+◇ Test anInBedFarBeforeSleepIsIgnored() started.
+◇ Test explanationInGerman() started.
+◇ Test coverageAndOrderAmongCandidates() started.
+◇ Test aTrackingAppsBedtimeBeatsTheScheduledOne() started.
+◇ Test aPartialWatchNightNoLongerHidesAFullOne() started.
+◇ Test fixedOffsetZoneGivesTheSameResult() started.
+◇ Test watchStaysPrimaryAndSleepCycleGivesTheBedtime() started.
+◇ Test inBedOnlyNightsAreReportedNotScored() started.
+◇ Test oldCachedNightsStillDecode() started.
+◇ Test napsCountAsSleep() started.
+◇ Test inBedOnlyNightsSurviveTheDeviceCache() started.
+◇ Test missingDaysAreUnknownNotAwake() started.
+◇ Test eveningIsCalm() started.
+◇ Test windowIsKeptBetweenOneAndFourWeeks() started.
+◇ Test morningOffersTheNightOrAsksForWhatIsMissing() started.
+◇ Test analysedNightsNameTheirSourceByItsDisplayName() started.
+◇ Test aPlanFromLastEveningDoesNotHoldTheMorningBack() started.
+◇ Test phaseBoundaries() started.
+◇ Test tooFewDayPairsGiveNoIndex() started.
+◇ Test dayIsQuietUnlessFull() started.
+◇ Test aNightInBedOnlyIsNamedWithItsSource() started.
+◇ Test reportLineOnlyDuringTheDay() started.
+◇ Test staleOnlyWhenTheLastReadIsKnownAndOld() started.
+◇ Test theDiaryBeatsTheIPhoneButNotATrackingApp() started.
+◇ Test morningStartsWithTheWakeUpAndEndsAtNoon() started.
+◇ Test quietSaysNothingButTheEmptyStateStays() started.
+◇ Test presenceDecodesLeniently() started.
+◇ Test noPressureAndNoBannedPhrases() started.
+◇ Test reentryAfterThreeDaysAway() started.
+◇ Test thirdPartyAppsKeepTheirKindAndName() started.
+◇ Test dayNumbersAndStatus() started.
+◇ Test nothingAtNight() started.
+◇ Test builtInProgramsAreConsistent() started.
+◇ Test programsDecodeLeniently() started.
+◇ Test sleepCycleAloneGivesLatencyButNoWakeUps() started.
+◇ Test dayRowsMergeIntoAnExistingProgram() started.
+◇ Test jetLagShiftsStepByStep() started.
+◇ Test programTargetsOverrideTheSchedule() started.
+◇ Test regularMidpointIsCircularAndExcludesTonight() started.
+◇ Test tasksHaveStableIDsAndProgress() started.
+◇ Test diaryNightsBecomeMetrics() started.
+◇ Test builtInContentRoundTripsThroughCSV() started.
+◇ Test shortBrokenLateNightIsPoor() started.
+◇ Test moreSleepScoresHigherUpToTheNeed() started.
+◇ Test subScoreCurves() started.
+◇ Test goodStagedNightIsExcellentWithFiveContributors() started.
+◇ Test labels() started.
+◇ Test unknownBedtimeAndNoHistoryLeaveOutLatencyAndTiming() started.
+◇ Test onlyAnEndedNightIsScored() started.
+◇ Test theWatchsScoreEqualsTheIPhones() started.
+◇ Test withoutStagesDepthIsLeftOutAndReweighted() started.
+◇ Test refreshesWithoutAPlan() started.
+◇ Test aDiaryOnlyNightScoresAlike() started.
+◇ Test theAnchorIsTheWakeSignElseThePlan() started.
+◇ Test anOlderBasisServesThreeDaysAndNeverALaterOne() started.
+◇ Test theBriefCarriesTonightsBasis() started.
+◇ Test nextAlarmOnTheDaysTheClocksChange() started.
+◇ Test theCacheKeepsTheLatestBasisOfTheNewestThreeNights() started.
+◇ Test aReadWithoutVitalsKeepsThoseOfTheSameNight() started.
+◇ Test startsOnTheWallClock() started.
+◇ Test noNightOrNoCacheChangesNothing() started.
+◇ Test refreshesFollowTheMorningsAnchor() started.
+◇ Test aNightIsSettledOnceHealthHasIt() started.
+◇ Test anotherNightOfTheDayDoesntInherit() started.
+◇ Test threeHoursAreRealHours() started.
+◇ Test fileDaySwitchesAtSixOnTheWallClock() started.
+◇ Test aValueOfTheNewReadWinsAndAMissingOneIsFilledIn() started.
+◇ Test storageRoundTripsAndIsLenient() started.
+◇ Test dropsNoteTheirTime() started.
+◇ Test mutesAreFollowed() started.
+◇ Test ignoredQuestionsPauseAllQuestions() started.
+◇ Test undoKeepsThePin() started.
+◇ Test pausesFromTheQuestionsOwnAnswers() started.
+◇ Test recordingIsIdempotentAndWinsOverADrop() started.
+◇ Test statsAndStreaks() started.
+◇ Test eighteenHoursAreRealHours() started.
+◇ Test answersHaveTheirTitles() started.
+◇ Test aDayKeepsItsFirstPin() started.
+◇ Test checkInOnlyForTheNightThatJustEnded() started.
+◇ Test alarmStopCountsAtAnyHourButNotStaleOrAhead() started.
+◇ Test firstSignStaysAndAnEarlierOneOnlyWithinFiveMinutes() started.
+◇ Test morningAndExplicitStarts() started.
+◇ Test openedOnAnAlarmMorningFromTheWindowStart() started.
+◇ Test issuesKeepTheOrderTheyWereFoundIn() started.
+◇ Test buttonFromFiveOrAnHourBeforeThePlan() started.
+◇ Test pruneKeeps180Days() started.
+◇ Test routinesWithTheSameTitleExportInTheSameOrder() started.
+◇ Test daysMoveOn() started.
+◇ Test openedOnAWeekendFollowsThePlan() started.
+◇ Test stateDecodesWhateverItCan() started.
+◇ Test programTargetsWithLessThanSevenHoursInBedAreFlagged() started.
+◇ Test aLateWatchStopReplacesOpened() started.
+◇ Test keysWithOtherSpellingMatchTheExistingRecords() started.
+◇ Test anAlarmStopAfterOpenedEndsTheDiaryNight() started.
+◇ Test demoNightsHaveTheirTopics() started.
+◇ Test debtOnlyFromFifteenMinutes() started.
+◇ Test oneUnbrokenBlockIsNotMeasured() started.
+◇ Test theSameProblemTwiceInOneRowIsListedOnce() started.
+◇ Test theNeedComesFromTheNightsNeedFirst() started.
+◇ Test typedAwakeMinutesShowWithoutACount() started.
+◇ Test feelingText() started.
+◇ Test checkInButtonRule() started.
+◇ Test withoutMetricsOnlyTheDiaryShows() started.
+◇ Test hiddenStyleGivesNothing() started.
+◇ Test timesAcrossMidnightAndDaylightSavingTime() started.
+◇ Test healthIsUsual() started.
+◇ Test aStagedNight() started.
+◇ Test noWakeUps() started.
+◇ Test withoutASign() started.
+◇ Test activeOnlyWithEvidenceOfBeingUp() started.
+◇ Test triggerDelay() started.
+◇ Test afterTheSign() started.
+◇ Test eligibilityLeavesOutWhatIsKnown() started.
+◇ Test pickedOnTheDayBeforeFromNoon() started.
+◇ Test demoNightsLookLikeRealOnes() started.
+◇ Test pausesKeepQuestionsAway() started.
+◇ Test copyIsCalm() started.
+◇ Test theMorningRecheckOnlyDrops() started.
+◇ Test demoContext() started.
+◇ Test ratingSaysNotMeasuredAndKeepsTheTypicalBandClean() started.
+◇ Test updateSettlesPastPins() started.
+◇ Test offersForTheMorningAndTheEvening() started.
+◇ Test whyLines() started.
+◇ Test continuityCountsEfficiencyOnly() started.
+◇ Test updatePinsTomorrowOnce() started.
+◇ Test priorities() started.
+◇ Test oneQuestionPerCalendarDay() started.
+◇ Test notInTheCSVExport() started.
+◇ Test theBankUsesDiaryTagsAndCalmTexts() started.
+◇ Test whatCountsAsMeasured() started.
+◇ Test nightMessageRoundTripsAndFallsBack() started.
+◇ Test olderSettingsGetTheNewDefaults() started.
+◇ Test buddyQuestionSettingsRoundTripAndFallBack() started.
+◇ Test nightMessageInTheCSV() started.
+◇ Test badValuesFallBackWithoutLosingTheRest() started.
+◇ Test noTypeColumnIsGuessed() started.
+◇ Test valueReaders() started.
+◇ Test wakeDayFromAFullTimestamp() started.
+◇ Test semicolonsAliasesFencesAndDecimalCommas() started.
+◇ Test ratingWithSlashIsRejected() started.
+◇ Test newFieldsRoundTrip() started.
+◇ Test chunkHashesAreStable() started.
+◇ Test stableIDsAreStable() started.
+◇ Test voiceChoice() started.
+◇ Test emptyFileIsExplained() started.
+◇ Test pauseAndBreathingForms() started.
+◇ Test builtInGuidesParseCleanly() started.
+◇ Test markupBecomesTimedSteps() started.
+◇ Test badRowsAreSkippedWithAReason() started.
+◇ Test germanDisplayTexts() started.
+◇ Test longSpeechSplitsAtSentenceEnds() started.
+◇ Test overlappingSamplesBecomeOneTimeline() started.
+◇ Test napsAndSplitNights() started.
+◇ Test clockHelpers() started.
+◇ Test guidesDecodeLeniently() started.
+◇ Test priorityListWins() started.
+◇ Test levels() started.
+◇ Test ignoredSourceIsLeftOut() started.
+◇ Test watchIsPrimaryAndPhoneGivesBedtime() started.
+◇ Test weightsRunFromOneToAQuarter() started.
+◇ Test enoughSleepMeansNoDebt() started.
+◇ Test nightsWithoutDataAreSkipped() started.
+◇ Test napsCountWithTheFollowingNight() started.
+◇ Test steadyHourShortBuildsHighDebt() started.
+◇ Test surplusRepaysButCannotBeBankedAhead() started.
+◇ Test rollingSevenDayAverage() started.
+◇ Test periodOverPeriod() started.
+◇ Test filterAndSortCanBeStored() started.
+◇ Test sorting() started.
+◇ Test isoWeeks() started.
+◇ Test personalRecords() started.
+◇ Test nothingFromAppleHealth() started.
+◇ Test groupsByWeekMonthAndWeekday() started.
+◇ Test filters() started.
+◇ Test aLateMorningNapNeverReplacesTheNight() started.
+◇ Test openSecondPartWaitsForTheWakeUp() started.
+◇ Test timeZoneDecidesTheDay() started.
+◇ Test deliverSwitchIsOnByDefaultAndSynced() started.
+◇ Test separateSleepsOfOneWakeDayAddUp() started.
+◇ Test copiesMergeAlikeOnEveryDevice() started.
+◇ Test factsAreTheSameOnEveryDevice() started.
+◇ Test nightsAsTheFlowRecordsThem() started.
+◇ Test ratingAndHabitsOnlyWhenThere() started.
+◇ Test programDaysWhenEveryTaskIsTicked() started.
+◇ Test aLongBreakStillGivesOneNight() started.
+◇ Test theExtrasFixtureIsSerenasOwnFile() started.
+◇ Test latencyOnlyWithBothTimes() started.
+◇ Test awakeAddsBreaksAndTypedTime() started.
+◇ Test extrasHaveIdsRefsAndDates() started.
+◇ Test debtFromSevenDiaryNights() started.
+◇ Test belowAndAboveAreNamed() started.
+◇ Test remBelowYourUsualMinutesSaysSoNextToItsRating() started.
+◇ Test aNewGoalRewritesTheDebtDays() started.
+◇ Test epochDecodesLeniently() started.
+◇ Test glitchSamplesAreSkipped() started.
+◇ Test stillWristReadsZero() started.
+◇ Test oneProgramPerKeyOnEveryDevice() started.
+◇ Test streamingInChunksEqualsBatch() started.
+◇ Test energyOnlyWhenRated() started.
+◇ Test gapsShowAsLowCoverageAndDuplicatesAreIgnored() started.
+◇ Test turningTheWristCounts() started.
+◇ Test sourceListsStartedPrograms() started.
+◇ Test theFixtureNightGainsOnlyItsTimeAwake() started.
+◇ Test bedtimeSpreadFromFourNights() started.
+◇ Test flushPeeksAndTheCompleteEpochFollows() started.
+◇ Test extraMetricsFitThaliasTable() started.
+◇ Test levelBetweenPoints() started.
+◇ Test wakeOffTheQuarterHourStartsTheGridAfterIt() started.
+◇ Test movementCountsTheSameAtAnySampleRate() started.
+◇ Test shortNightLowersTheDayAndLengthensGrogginess() started.
+◇ Test lateBodyClockMovesTheDayLater() started.
+◇ Test forecastIsDeterministic() started.
+◇ Test sleepDebtMutesTheDay() started.
+◇ Test steadyStateMatchesTheClassicModel() started.
+◇ Test restedDayHasTwoPeaksAndAnAfternoonDip() started.
+◇ Test grogginessLastsHalfAnHourToAnHourAndAHalf() started.
+◇ Test tooFewNightsShowNothing() started.
+◇ Test inputsFromNightsUseTheCircularMean() started.
+◇ Test builtInEffectsAreFoundAndRanked() started.
+◇ Test whatTheBestNightsHaveInCommon() started.
+◇ Test factorWordingAndUnknownDays() started.
+◇ Test bestAndWorstNightsWithTheirTags() started.
+◇ Test wholeReportInOneCall() started.
+◇ Test germanSentencesKeepTheirWordOrder() started.
+◇ Test weekdayPatternOfHRVReadsInPercent() started.
+◇ Test oneFactorAgainstOneMetric() started.
+◇ Test statistics() started.
+◇ Test streaksOfNightsMeetingTheGoal() started.
+◇ Test weekdayPatternNamesTheShortestNights() started.
+◇ Test factorsOfADayMeetTheNightThatEndsNextMorning() started.
+◇ Test noVitalsStagesOrDiaryTextGoOut() started.
+◇ Test missingPartsStayMissing() started.
+◇ Test bankDebtAndRounding() started.
+◇ Test diaryNightFollowsTheFormula() started.
+◇ Test noiseAloneShowsNothing() started.
+◇ Test readerIsTolerant() started.
+◇ Test snoreMinutesPercentAndScore() started.
+◇ Test followsTheAnalysis() started.
+◇ Test fixtureBytes() started.
+◇ Test loudNoisesTakeTheirLabelAndBodySoundsAreNoNoise() started.
+◇ Test windowIsTodayAndTheSixtyTwoDaysBefore() started.
+◇ Test snoringHeardWithoutABreakIsAnEpisode() started.
+◇ Test writerWritesOnChangeAndOnceADay() started.
+◇ Test eventsPerKind() started.
+◇ Test labelsMapToKinds() started.
+◇ Test clipsBestPerKind() started.
+◇ Test televisionWithPausesIsNotSleepTalking() started.
+◇ Test soundsHeardTogetherGetTheirOwnIDs() started.
+◇ Test settingsFromTheSample() started.
+◇ Test eveningTimesBelongToTheEveningBefore() started.
+◇ Test fiveMinuteTimeline() started.
+◇ Test sampleImportsWithoutErrors() started.
+◇ Test rulesAndObservationsDecodeLeniently() started.
+◇ Test habitChecksPointToRoutinesAndBuiltIns() started.
+◇ Test settingValuesReadLikeTheApp() started.
+◇ Test reportIsCodableAndLenient() started.
+◇ Test digitalSilenceAndBrokenLevelsAreSkipped() started.
+◇ Test emptyNightIsQuiet() started.
+◇ Test manySnoringEpisodesKeepOnlyTheBest() started.
+◇ Test titlesAndSummaryInGerman() started.
+◇ Test snoreScoreScale() started.
+◇ Test roomLevelsAndLoudestMoments() started.
+◇ Test emptySpansAndOddWindows() started.
+◇ Test twoHoursOfHeavySnoring() started.
+◇ Test loudTelevisionIsNoiseNotTalking() started.
+◇ Test gapsDontCountAsRecordedTime() started.
+◇ Test usualTimingAveragesAcrossMidnight() started.
+◇ Test olderThanTheKeepDaysGo() started.
+◇ Test healthBeatsDiaryForTheSameDay() started.
+◇ Test openDiaryNightIsLeftOut() started.
+◇ Test healthNightKeepsItsAwakeGap() started.
+◇ Test windowExcludesTodayAndOldDays() started.
+◇ Test logTransformForHRV() started.
+◇ Test sameDayValuesAreAveragedAndJunkSkipped() started.
+◇ Test confidenceRampsFromFiveToFourteenDays() started.
+◇ Test diaryNightGivesOnsetLatencyAndAlarm() started.
+◇ Test everyPromptsExampleImportsCleanly() started.
+◇ Test changesCloserThanFiveMinutesAreSpacedOut() started.
+◇ Test contextAddsScheduleAndExistingKeys() started.
+◇ Test mergeKeepsWhatOnlyTheIPhoneHas() started.
+◇ Test theIPhonesHealthValueWinsThenTheWatchsHealthValue() started.
+◇ Test theNewFieldsRoundTrip() started.
+◇ Test aStaleTonightDoesNotMoveTheEvening() started.
+◇ Test facesThroughOneMorning() started.
+◇ Test aNewerDayWinsAndAFutureDayIsIgnored() started.
+◇ Test promptsListTheColumnsAndRules() started.
+◇ Test forWidgetsKeepsOnlyWhatTheFacesShow() started.
+◇ Test yesterdaysNightIsNeverTheScore() started.
+◇ Test aDiaryNightWaitsForHealthUntilNoon() started.
+◇ Test eachDeviceKeepsOnlyWhatItsOwnSurfacesShow() started.
+◇ Test stampsCarryTheOffsetWithoutFractions() started.
+◇ Test alarmOffAndAnOldOpenNight() started.
+◇ Test whyLineAndLostPoints() started.
+◇ Test theMeasuredNightEndsAnOpenNightNobodyClosed() started.
+◇ Test briefsFromAnOlderBuildStillDecode() started.
+◇ Test missingValuesAreLeftOut() started.
+◇ Test oldNightsAndNoNights() started.
+◇ Test fixtureBytes() started.
+◇ Test sixteenKilobytesAtMost() started.
+◇ Test faceChangesAreTheRealChangesOnly() started.
+◇ Test writerWritesOnChangeAndOnceADay() started.
+◇ Test exactKeysAndNoHealthValues() started.
+◇ Test readerRoundTripAndRefusals() started.
+◇ Test removeKeepsTheFolderWhileSleepIsThere() started.
+◇ Test exportWritesIsoWhenAClockTimeWouldLandElsewhere() started.
+◇ Test secondsAndManualOriginSurviveAnImport() started.
+◇ Test exportThenImportIsUnchanged() started.
+◇ Test exportImportsIntoAnEmptyAppAsTheSameRecords() started.
+◇ Test variants() started.
+◇ Test customTagsKeepTheirSpelling() started.
+◇ Test recordsRoundTripAndFeedTheAnalysis() started.
+◇ Test nothingWithoutScoreMetricsOrNeed() started.
+◇ Test theFixtureNight() started.
+◇ Test identifiers() started.
+◇ Test seriesAreThinnedAndClipped() started.
+◇ Test calm() started.
+◇ Test reimportingTheSameFileChangesNothing() started.
+◇ Test wakeTimeStaysOnTheClockWhenTheClocksChange() started.
+◇ Test weekendMorningsHaveNoAlarm() started.
+◇ Test snoozeRingsAgainWithBackup() started.
+◇ Test oddDaysAndMinutes() started.
+◇ Test weekAndUpcoming() started.
+◇ Test noAlarmAtAll() started.
+◇ Test stoppingOnTheWatchCancelsThePhone() started.
+◇ Test occurrenceDecodesLeniently() started.
+◇ Test idsAreStableAndDiffsAreMinimal() started.
+◇ Test backupDelayFollowsTheSettings() started.
+◇ Test skipOverrideAndClear() started.
+◇ Test beforeTheWakeTimeTheAlarmIsToday() started.
+◇ Test backupStaysWantedAfterTheWakeTime() started.
+◇ Test devicesDecideTheRings() started.
+◇ Test whoSends() started.
+◇ Test schedulesAheadOrWhenDue() started.
+◇ Test nextAlarmIsMondayOnTheWatchWithPhoneBackup() started.
+◇ Test seenAfterTheMessageEndsTheReplacements() started.
+◇ Test afterTheDeliveryNeverASecondOne() started.
+◇ Test clearedAfterTheMessage() started.
+◇ Test silentReplacementOfTheDeliveredMessage() started.
+◇ Test clearedBeforeTheMessage() started.
+◇ Test aPendingRequestIsReplacedOnlyWhenSomethingChanged() started.
+◇ Test noFirstDeliveryFrom14() started.
+◇ Test aRecordOfAnotherDayCountsAsNone() started.
+◇ Test healthUsersWaitForTheirHealthNight() started.
+◇ Test healthOnlyMorning() started.
+◇ Test seenBeforeAnySignDoesNotCancelTheDay() started.
+◇ Test recordStoresNoTextAndNoTime() started.
+◇ Test seenInSerenaBeforeTheMessage() started.
+◇ Test goneFromNotificationCenterNeverComesAgain() started.
+◇ Test scoreThatIsNoNumberSkipsTheNight() started.
+◇ Test heraFolderGate() started.
+◇ Test replacementsCountFromTheFirstDelivery() started.
+◇ Test onlyForTheDaysScoredNight() started.
+◇ Test reasonsNameTheDayElseThePosition() started.
+◇ Test scoreOutsideZeroToHundredSkipsTheNight() started.
+◇ Test tonightMayBeMissing() started.
+◇ Test nightsMustBeThereAndBeAList() started.
+◇ Test decodingTheTypeSkipsTheSameNights() started.
+◇ Test silentRampAndInstantAlarm() started.
+◇ Test repeatsUntilStopped() started.
+◇ Test volumeFollowsLoudness() started.
+◇ Test absurdValuesStayBounded() started.
+◇ Test componentOutsideZeroToHundredOrNoNumberSkipsTheNight() started.
+◇ Test rampRisesMonotonically() started.
+◇ Test regularClockTimeIsTheCircularMeanOfEarlierDays() started.
+◇ Test aLateWakeUpIsExplained() started.
+◇ Test snoozedRampStartsHalfway() started.
+◇ Test analysisJudgesTheWakeUpAgainstTheUsualOne() started.
+◇ Test wakePartForgivesFifteenMinutes() started.
+◇ Test earlierToBedNeverCostsPoints() started.
+◇ Test partsMixAndReweight() started.
+◇ Test weightsOfVersionThreePutDurationAndDepthFirst() started.
+◇ Test bestScheduleWithoutAChronotype() started.
+◇ Test bestScheduleFollowsTheChronotype() started.
+◇ Test typicalLatencyIsTheKeptMedian() started.
+◇ Test lightsOutRoundsDownToFiveMinutes() started.
+◇ Test lightsOutForAWakeTarget() started.
+◇ Test bestScheduleFollowsWorkdaysForALateType() started.
+◇ Test tipFromTheRealCoach() started.
+◇ Test scheduleCheckAgainstTheNeed() started.
+◇ Test recommendationForTheNightsPlan() started.
+◇ Test whyTexts() started.
+◇ Test noTipInTheEveningOrAtNight() started.
+◇ Test ratingWordsFollowTheGridsCutOffs() started.
+◇ Test snoozeClearsAndOnlyLaterSignsCount() started.
+◇ Test tipUsesTheCoachsTopLever() started.
+◇ Test backToBedWithinThreeHoursClears() started.
+◇ Test reconcileClearsBackInBedAndClosesLateNights() started.
+◇ Test pointsAlwaysAddUpExactly() started.
+◇ Test aNightClosedElsewhereIsASign() started.
+◇ Test noTipWithoutAWeakPart() started.
+◇ Test eyebrowNeverShowsAnOldNightAsLastNight() started.
+◇ Test pointsText() started.
+◇ Test heroLine() started.
+◇ Test partsAddUpToTheScoreWithAllFiveParts() started.
+◇ Test onlyTheCostliestPartIsMarked() started.
+◇ Test unknownContributorsStillShow() started.
+◇ Test tipFallsBackToTheWeakestPartsAdvice() started.
+◇ Test styleFollowsThePhaseAndTheOpenNight() started.
+◇ Test missingPartsAreReweightedToHundred() started.
+◇ Test partsOfPerfectAndEmptyScores() started.
+◇ Test planRoundTripsAndDecodesLeniently() started.
+◇ Test gapsDontTrigger() started.
+◇ Test briefHeartRateSpikeOrSmallRiseDoesNotWake() started.
+◇ Test twitchesBelowTheThresholdDontWake() started.
+◇ Test shortNightHasNoSmartWindow() started.
+◇ Test sparseHeartRateBeforeTheWindowStillGivesABaseline() started.
+◇ Test restlessSleeperNeedsABiggerBurst() started.
+◇ Test reasonTitlesAndRingAtTheWakeTime() started.
+◇ Test burstAt0638WakesThen() started.
+◇ Test shorterEpochsScoreTheSameMinutes() started.
+◇ Test alreadyAwakeWithoutContext() started.
+◇ Test gapsDontLowerTheThreshold() started.
+◇ Test summaryIsCodableAndLenient() started.
+◇ Test noDataStillRingsAtLatest() started.
+◇ Test stillNightWakesAtLatest() started.
+◇ Test brokenInputIsIgnored() started.
+◇ Test planFromSettings() started.
+◇ Test nothingBeforeTheWindow() started.
+◇ Test movementBeatsALaterHeartRateRise() started.
+◇ Test heartRateRiseWakes() started.
+◇ Test liveEngineWaitsThenWakesAndLatches() started.
+◇ Test movementBeforeTheMinimumSleepDoesNotWake() started.
+◇ Test alreadyAwakeWithContextBeforeTheWindow() started.
+◇ Test noWindowRingsAsPlanned() started.
+◇ Test stepsFitTheDirectionAndUseBuiltInHabits() started.
+◇ Test everyQuestionAndStandardFactorHasAdvice() started.
+✔ Test catalogIsConsistent() passed after 3.091 seconds.
+✔ Test newStepsForPeopleWhoTookTheTour() passed after 3.092 seconds.
+✔ Test stepsNameTheCurrentTabs() passed after 3.091 seconds.
+✔ Test decodingIsLenient() passed after 3.092 seconds.
+✔ Test usualBedtimeComesFromTheNights() passed after 3.092 seconds.
+✔ Test diaryTagsMoveToTheDayBefore() passed after 3.091 seconds.
+✔ Test germanNumberFormats() passed after 3.096 seconds.
+✔ Test nextAlarmFromThePlanOrTheSnooze() passed after 3.113 seconds.
+✔ Test everyFieldIsAColumnAndEveryColumnIsUsed() passed after 3.113 seconds.
+✔ Test fnvHashes() passed after 3.113 seconds.
+✔ Test outcomeFromTheAnalysis() passed after 3.115 seconds.
+✔ Test lateWorkoutAndLateCaffeineUseTheNightsBedtime() passed after 3.116 seconds.
+✔ Test aMorningWhoseAlarmWasStoppedIsOver() passed after 3.116 seconds.
+✔ Test fileDaySwitchesAtSixAndFollowsTheOpenNight() passed after 3.123 seconds.
+✔ Test hugeAndOutOfRangeOutcomeNumbersDecodeWithoutTrapping() passed after 3.123 seconds.
+✔ Test awakeAtOnlyForTheFileDay() passed after 3.125 seconds.
+✔ Test impossibleDayValuesCountAsUnknown() passed after 3.125 seconds.
+✔ Test dayFollowsTimeZone() passed after 3.125 seconds.
+✔ Test healthNightsGiveNoFacts() passed after 3.125 seconds.
+✔ Test impossibleOutcomeValuesCountAsUnknown() passed after 3.125 seconds.
+✔ Test factsHaveKindsIdsRefsAndDates() passed after 3.126 seconds.
+✔ Test amountsWrittenAsText() passed after 3.125 seconds.
+✔ Test nightsCountForTheWakeUpDay() passed after 3.128 seconds.
+✔ Test textsWithOuterWhitespaceStayUnchanged() passed after 3.129 seconds.
+✔ Test fixturesReadAndMatchOwnOutput() passed after 3.128 seconds.
+✔ Test writtenFilesReadBack() passed after 3.137 seconds.
+✔ Test changesDeletionsOtherDevicesAndSwitches() passed after 3.141 seconds.
+✔ Test markupWithLineBreaksAndWordlessTextIsHandled() passed after 3.143 seconds.
+✔ Test aStartDayThatIsNoDateMeansNotStarted() passed after 3.143 seconds.
+✔ Test everyKindRoundTripsAsAMessage() passed after 3.143 seconds.
+✔ Test chunksWithATinyLimitStillEnd() passed after 3.143 seconds.
+✔ Test ownTasksAreFoundForARestart() passed after 3.143 seconds.
+✔ Test wakeSignsFromTheWatch() passed after 3.143 seconds.
+✔ Test secondsAndBreathingRejectWhatCannotBeTimed() passed after 3.143 seconds.
+✔ Test targetsOutOfRangeStayOnTheClock() passed after 3.144 seconds.
+✔ Test anUnknownKindIsDropped() passed after 3.144 seconds.
+✔ Test programDaysDecodeWithADayOfAtLeastOne() passed after 3.144 seconds.
+✔ Test switchingOnAFreeMorningKeepsItsPlannedTime() passed after 3.144 seconds.
+✔ Test previewPlanUsesTheDraft() passed after 3.144 seconds.
+✔ Test switchingOnAFreeMorningStoresAWakeOverride() passed after 3.143 seconds.
+✔ Test summaryFollowsDevicesAndSmartWake() passed after 3.143 seconds.
+✔ Test useRegularRoundTrips() passed after 3.144 seconds.
+✔ Test newTimeStoresAnOverride() passed after 3.143 seconds.
+✔ Test staticConfirmationReadsTheSettings() passed after 3.143 seconds.
+✔ Test unchangedDraftDoesNotUndoAChangeFromElsewhere() passed after 3.143 seconds.
+✔ Test opensARegularMorning() passed after 3.143 seconds.
+✔ Test opensAFreeMorning() passed after 3.143 seconds.
+✔ Test sameChangeFromElsewhereWritesNothing() passed after 3.143 seconds.
+✔ Test switchingOffStoresASkip() passed after 3.143 seconds.
+✔ Test opensAnOverride() passed after 3.143 seconds.
+✔ Test undoAfterFertigRestoresTheMorning() passed after 3.143 seconds.
+✔ Test unchangedDraftKeepsTheSettings() passed after 3.143 seconds.
+✔ Test wakeTimeDoesNotCountWhileOff() passed after 3.143 seconds.
+✔ Test confirmationNamesTheDay() passed after 3.143 seconds.
+✔ Test regularTimeRemovesTheOverride() passed after 3.143 seconds.
+✔ Test opensASkippedMorning() passed after 3.143 seconds.
+✔ Test sourceJSONHeartbeat() passed after 3.143 seconds.
+✔ Test applyTouchesOnlyThisMorning() passed after 3.143 seconds.
+✔ Test aSecondTapOnTheSkipButtonBringsTheMorningBack() passed after 3.143 seconds.
+✔ Test restorePutsBackOneMorning() passed after 3.143 seconds.
+✔ Test wakeStaysOnTheClock() passed after 3.143 seconds.
+✔ Test brokenNightsDoNotPoisonTheStatistics() passed after 3.145 seconds.
+✔ Test syncWritesOnlyChangesAndCleansUp() passed after 3.145 seconds.
+✔ Test fixturesReadAndOwnFilesMatchThem() passed after 3.143 seconds.
+✔ Test aFailingDayFileDoesNotStopTheOthers() passed after 3.143 seconds.
+✔ Test filesChangeOnlyWhenTheirFactsDo() passed after 3.143 seconds.
+✔ Test coachReadsAWholeAnalysis() passed after 3.143 seconds.
+✔ Test atMostTwoLeversBiggestFirstWithOneLightsOut() passed after 3.143 seconds.
+✔ Test aNightLandsInTheFileOfItsWakeUpDay() passed after 3.143 seconds.
+✔ Test onlyTheLastSevenRecentNightsCount() passed after 3.142 seconds.
+✔ Test eveningTextsCarryNoPointsAndNoDebt() passed after 3.143 seconds.
+✔ Test eachLeverNeedsThreeNightsAndThreePoints() passed after 3.142 seconds.
+✔ Test continuityStepFollowsWhatWasWeak() passed after 3.142 seconds.
+✔ Test everyEveningLineReachesTheBuddyRow() passed after 3.142 seconds.
+✔ Test timingLeverWithTonightsTimes() passed after 3.142 seconds.
+✔ Test aiPromptDocContainsEveryPromptAsTheAppWritesIt() passed after 3.142 seconds.
+✔ Test csvFormatDocNamesEveryColumnAndSettingKey() passed after 3.142 seconds.
+✔ Test alarmFreeFreeNightsArePreferred() passed after 3.142 seconds.
+✔ Test answersTravelAndAreNoWakeSign() passed after 3.142 seconds.
+✔ Test blankTagsAndInvalidDiaryDaysAreSkipped() passed after 3.145 seconds.
+✔ Test aLengthBelowOneDoesNotCrash() passed after 3.142 seconds.
+✔ Test fixtureSaysHeraSends() passed after 3.142 seconds.
+✔ Test categoryBands() passed after 3.142 seconds.
+✔ Test socialJetLagBands() passed after 3.142 seconds.
+✔ Test missingOrFalseMeansSerenaSends() passed after 3.142 seconds.
+✔ Test sendsIsAStrictBool() passed after 3.142 seconds.
+✔ Test unreadableIsUnknown() passed after 3.142 seconds.
+✔ Test readFromAFolder() passed after 3.142 seconds.
+✔ Test nightBelongsToItsWakeUpWeekday() passed after 3.142 seconds.
+✔ Test threeDaysIsTheLimit() passed after 3.142 seconds.
+✔ Test notHerasFileMeansSerenaSends() passed after 3.142 seconds.
+✔ Test germanTitles() passed after 3.142 seconds.
+✔ Test shorterFreeNightsNeedNoCorrection() passed after 3.142 seconds.
+✔ Test needsTwoFreeAndThreeWorkNights() passed after 3.142 seconds.
+✔ Test midSleepsCatchUpCorrectionAndSocialJetLag() passed after 3.141 seconds.
+✔ Test duplicateStepsGetDistinctIds() passed after 3.141 seconds.
+✔ Test aRoutineTickWithAStepOpenAfterTheSyncGoes() passed after 3.141 seconds.
+✔ Test eachRoutineHasItsOwnStepIds() passed after 3.141 seconds.
+✔ Test earlierNightsAreRepairedOnlyWhenTickedStepByStep() passed after 3.141 seconds.
+✔ Test mergeKeepsTheIPhonesBuddyWhicheverNightWins() passed after 3.141 seconds.
+✔ Test nothingTicksWindDownOnItsOwn() passed after 3.141 seconds.
+✔ Test emptySetsAreNoCondition() passed after 3.141 seconds.
+✔ Test routineGroupsFollowTheCatalogOrder() passed after 3.141 seconds.
+✔ Test aRoutineEditedAfterANightLeavesThatNightAlone() passed after 3.141 seconds.
+✔ Test defaultSettingsGiveAnEmptyList() passed after 3.141 seconds.
+✔ Test anImportedRoutineTickTicksItsSteps() passed after 3.141 seconds.
+✔ Test anEditedRoutinesNightUnderItsOldTimingIsRepairedToo() passed after 3.141 seconds.
+✔ Test stepRefsAreRecognised() passed after 3.141 seconds.
+✔ Test changedMovedDeletedAndSyncedNights() passed after 3.143 seconds.
+✔ Test theAppGroupFileNeverCarriesTheBuddy() passed after 3.141 seconds.
+✔ Test routinesWithStepsGetTheirOwnGroup() passed after 3.141 seconds.
+✔ Test aNewQuestionOrWeekIsSentAgain() passed after 3.141 seconds.
+✔ Test hugeDayCountsDoNotOverflow() passed after 3.141 seconds.
+✔ Test habitsTicksRoutinesAndSwitches() passed after 3.143 seconds.
+✔ Test extremeWeekdaysAndWeeksDoNotTrap() passed after 3.141 seconds.
+✔ Test unknownFieldsAndANewerVersionAreIgnored() passed after 3.143 seconds.
+✔ Test datesWithZOrFractionsRead() passed after 3.141 seconds.
+✔ Test eveningProgressCountsEveryItem() passed after 3.141 seconds.
+✔ Test habitsAndStepLessRoutinesSimplyFlip() passed after 3.141 seconds.
+✔ Test emptySentDayStillMeansHeraSends() passed after 3.141 seconds.
+✔ Test aBriefFromBeforeTheBuddyStillDecodes() passed after 3.141 seconds.
+✔ Test progressTexts() passed after 3.141 seconds.
+✔ Test twoDevicesTickingAtOnceGetTheRoutineTick() passed after 3.141 seconds.
+✔ Test theBriefRoundTripsWithTheBuddy() passed after 3.141 seconds.
+✔ Test morningRoutinesFollowTheSameRule() passed after 3.141 seconds.
+✔ Test changesAreIdentifiable() passed after 3.140 seconds.
+✔ Test stepIdsSurviveReorderCaseAndSpacing() passed after 3.141 seconds.
+✔ Test roundTripsAndReadsOlderPayloads() passed after 3.140 seconds.
+✔ Test blankStepsAreNoItems() passed after 3.140 seconds.
+✔ Test rollingAverageGuardsItsRange() passed after 3.141 seconds.
+✔ Test thaliaGetsTheRoutineButNoSteps() passed after 3.140 seconds.
+✔ Test aRoutineTickWithOpenStepsDoesNotCountAsDone() passed after 3.140 seconds.
+✔ Test repairLeavesHabitsStepLessRoutinesAndStepsAlone() passed after 3.140 seconds.
+✔ Test theExportSummaryCountsWhatTheFileHolds() passed after 3.141 seconds.
+✔ Test csvExportLeavesStepTicksOut() passed after 3.141 seconds.
+✔ Test reconcileFixesOnlyRoutinesWithSteps() passed after 3.140 seconds.
+✔ Test aWholeRoutineWithStepsStaysConsistent() passed after 3.140 seconds.
+✔ Test currentDayFollowsTheRoutinesTiming() passed after 3.140 seconds.
+✔ Test stepIdIsPinned() passed after 3.140 seconds.
+✔ Test recentDaysAreThaliasWindow() passed after 3.140 seconds.
+✔ Test habitsOnAreItemsButNeverWindDownOrAutomatic() passed after 3.140 seconds.
+✔ Test tonightFollowsAnEditOfTheSteps() passed after 3.140 seconds.
+✔ Test lastStepTicksTheRoutineAndAnUntickUnticksIt() passed after 3.140 seconds.
+✔ Test staleAndUnknownStepTicksOnlyFlip() passed after 3.140 seconds.
+✔ Test analysisRoundTripsThroughJSON() passed after 3.140 seconds.
+✔ Test entriesRoundTrip() passed after 3.140 seconds.
+✔ Test tonightFollowsAnOpenNight() passed after 3.140 seconds.
+✔ Test vitalsCountOnlyReadingsWhileAsleep() passed after 3.140 seconds.
+✔ Test perNightValuesGoToTheNightTheyOverlap() passed after 3.140 seconds.
+✔ Test diaryLightsOutGivesLatencyAndEfficiency() passed after 3.140 seconds.
+✔ Test rowsApplyToTheSettings() passed after 3.140 seconds.
+✔ Test strainIsCappedAndCanComeFromEnergy() passed after 3.140 seconds.
+✔ Test diaryOnlyNightsAreAnalysedToo() passed after 3.140 seconds.
+✔ Test needAndDebtTogether() passed after 3.140 seconds.
+✔ Test paybackAndNapLimits() passed after 3.140 seconds.
+✔ Test reboundNightsAfterShortNightsDontCount() passed after 3.140 seconds.
+✔ Test freeNightsPersonaliseTheBase() passed after 3.140 seconds.
+✔ Test pipelineScoresEveryNightAndPlansTonight() passed after 3.140 seconds.
+✔ Test lines() passed after 3.140 seconds.
+✔ Test partsAddUpAndExplainThemselves() passed after 3.140 seconds.
+✔ Test headlineTemplates() passed after 3.140 seconds.
+✔ Test demoNightsShowImpactsAndLockedTags() passed after 3.144 seconds.
+✔ Test madeFromAnOfferAndAReport() passed after 3.141 seconds.
+✔ Test copyIsCalm() passed after 3.140 seconds.
+✔ Test summarySentences() passed after 3.140 seconds.
+✔ Test demoReports() passed after 3.140 seconds.
+✔ Test withoutHistoryTheGoalIsTheNeed() passed after 3.140 seconds.
+✔ Test timestampsWithoutSecondsAndAppleHealthStamps() passed after 3.140 seconds.
+✔ Test emptyState() passed after 3.140 seconds.
+✔ Test eveningReportsAreCalm() passed after 3.140 seconds.
+✔ Test hugeNumbersAreReportedNotCrashed() passed after 3.139 seconds.
+✔ Test clockTimesKeepTheirHourWhenDaylightSavingTimeChanges() passed after 3.139 seconds.
+✔ Test chatterWithoutAFenceAndACutOffFenceAreSkipped() passed after 3.139 seconds.
+✔ Test rowNumbersCountBlankRowsAndKeepMultilineCellsInOneRow() passed after 3.139 seconds.
+✔ Test theDiaryMatchesThalia() passed after 3.139 seconds.
+✔ Test emptyHabitAndWorkdayListsRoundTrip() passed after 3.139 seconds.
+✔ Test smartWindowStaysWithinWhatAnAlarmCanUse() passed after 3.139 seconds.
+✔ Test morningHabitsCountForTheirMorningUntilSixPM() passed after 3.139 seconds.
+✔ Test copiesMergeAlikeOnEveryDevice() passed after 3.139 seconds.
+✔ Test theAnalysisCountsTheDiaryNights() passed after 3.139 seconds.
+✔ Test anOrdinaryNightStaysAsItIs() passed after 3.139 seconds.
+✔ Test anAfternoonNapHasNoTimes() passed after 3.139 seconds.
+✔ Test anOpenSecondBlockWaitsForTheWakeUp() passed after 3.139 seconds.
+✔ Test aRatingOnlyRecordDoesNotTakeTheNight() passed after 3.139 seconds.
+✔ Test aNapPastNoonKeepsTheNight() passed after 3.139 seconds.
+✔ Test monthsAcrossTheYear() passed after 3.139 seconds.
+✔ Test theRuleIsIdempotent() passed after 3.139 seconds.
+✔ Test aNightWithoutAScoreReadsAsSuch() passed after 3.139 seconds.
+✔ Test noSentenceWithFewerThanThreeNightsOnASide() passed after 3.139 seconds.
+✔ Test fewNightsMeanTheRangeIsStillBeingLearned() passed after 3.139 seconds.
+✔ Test weeksAcrossTheYearBoundary() passed after 3.139 seconds.
+✔ Test averagesIgnoreUnscoredNightsAndAreCircular() passed after 3.139 seconds.
+✔ Test twoBlocksAreOneNight() passed after 3.139 seconds.
+✔ Test typicalRangeIsTheMiddleHalf() passed after 3.139 seconds.
+✔ Test unmeasuredWakeUpsAreNeverCalledRestless() passed after 3.139 seconds.
+✔ Test daysShowTheLastSevenDaysWithGaps() passed after 3.139 seconds.
+✔ Test heartRateDipNeedsTheDaytimeRate() passed after 3.139 seconds.
+✔ Test debtClosesTheStoryWithTonightsLightsOut() passed after 3.139 seconds.
+✔ Test theCurrentWeekIsPartial() passed after 3.139 seconds.
+✔ Test formatsLikePeopleSayIt() passed after 3.139 seconds.
+✔ Test bedtimeBandWorksAcrossMidnight() passed after 3.139 seconds.
+✔ Test kinds() passed after 3.139 seconds.
+✔ Test rangeTexts() passed after 3.139 seconds.
+✔ Test codableRoundTrip() passed after 3.139 seconds.
+✔ Test noticesAndTheBuddyLine() passed after 3.141 seconds.
+✔ Test barsStartAtTheFirstScoredNight() passed after 3.139 seconds.
+✔ Test shortBrokenNightIsCalledThat() passed after 3.139 seconds.
+✔ Test sleepBankShowsDebtAndBalance() passed after 3.139 seconds.
+✔ Test brokenValuesDontCount() passed after 3.139 seconds.
+✔ Test trendCardsCompareWithTheTypicalRange() passed after 3.139 seconds.
+✔ Test emptyInput() passed after 3.139 seconds.
+✔ Test monthsOfTheLastNinetyDays() passed after 3.139 seconds.
+✔ Test aQuietWindowWithOlderNightsNamesTheWindow() passed after 3.139 seconds.
+✔ Test headlinesStayCalmAndWithinTheNumbers() passed after 3.139 seconds.
+✔ Test ratingsCoverEveryMeasuredAspect() passed after 3.139 seconds.
+✔ Test distributionsAndQuantiles() passed after 3.139 seconds.
+✔ Test goalStreaksUseExactlyTheHabitRule() passed after 3.139 seconds.
+✔ Test stepsOfferHabitsThatArentOnYet() passed after 3.141 seconds.
+✔ Test tiesAtTheEdgeOfTheBestQuarterStayTogether() passed after 3.139 seconds.
+✔ Test standoutNightAfterAWeekOfOrdinaryOnes() passed after 3.139 seconds.
+✔ Test weekdayPatternNeedsMoreThanChance() passed after 3.139 seconds.
+✔ Test sentenceIsTheTrendSentence() passed after 3.139 seconds.
+✔ Test effectsCarryAConfidenceInterval() passed after 3.139 seconds.
+✔ Test typedAwakeTimeIsATotalNotOneWakeUp() passed after 3.139 seconds.
+✔ Test aTappedDiaryNightReachesHeraWithoutContinuity() passed after 3.139 seconds.
+✔ Test oneBlockWithoutTimeInBedHasNoContinuity() passed after 3.139 seconds.
+✔ Test ratingsSayNotMeasuredForOneBlock() passed after 3.139 seconds.
+✔ Test olderCachedMetricsStillDecode() passed after 3.139 seconds.
+✔ Test storyNamesTheTimeAwakeButNoCount() passed after 3.139 seconds.
+✔ Test anInBedWindowKeepsEfficiencyOnlyContinuity() passed after 3.139 seconds.
+✔ Test partsCountTheirBreaksAndATypedTotalLeavesTheCountOpen() passed after 3.139 seconds.
+✔ Test twoHourShiftEveryOtherDay() passed after 3.139 seconds.
+✔ Test oneBlockShowsNoEfficiencyInTrendsRecordsOrCoaching() passed after 3.139 seconds.
+✔ Test sameTimesEveryDayArePerfectlyRegular() passed after 3.139 seconds.
+✔ Test lockedFactorsShowTheirProgress() passed after 3.140 seconds.
+✔ Test bedtimesAroundMidnightHaveASmallSpread() passed after 3.139 seconds.
+✔ Test labelBands() passed after 3.139 seconds.
+✔ Test eachEpisodeHasItsOwnPrimary() passed after 3.139 seconds.
+✔ Test anInBedFarBeforeSleepIsIgnored() passed after 3.139 seconds.
+✔ Test explanationInGerman() passed after 3.139 seconds.
+✔ Test aTrackingAppsBedtimeBeatsTheScheduledOne() passed after 3.139 seconds.
+✔ Test coverageAndOrderAmongCandidates() passed after 3.139 seconds.
+✔ Test watchStaysPrimaryAndSleepCycleGivesTheBedtime() passed after 3.139 seconds.
+✔ Test aPartialWatchNightNoLongerHidesAFullOne() passed after 3.139 seconds.
+✔ Test fixedOffsetZoneGivesTheSameResult() passed after 3.139 seconds.
+✔ Test inBedOnlyNightsAreReportedNotScored() passed after 3.139 seconds.
+✔ Test oldCachedNightsStillDecode() passed after 3.139 seconds.
+✔ Test napsCountAsSleep() passed after 3.139 seconds.
+✔ Test missingDaysAreUnknownNotAwake() passed after 3.139 seconds.
+✔ Test inBedOnlyNightsSurviveTheDeviceCache() passed after 3.139 seconds.
+✔ Test eveningIsCalm() passed after 3.139 seconds.
+✔ Test morningOffersTheNightOrAsksForWhatIsMissing() passed after 3.139 seconds.
+✔ Test analysedNightsNameTheirSourceByItsDisplayName() passed after 3.139 seconds.
+✔ Test aPlanFromLastEveningDoesNotHoldTheMorningBack() passed after 3.139 seconds.
+✔ Test tooFewDayPairsGiveNoIndex() passed after 3.139 seconds.
+✔ Test demoNightsAddUp() passed after 3.141 seconds.
+✔ Test phaseBoundaries() passed after 3.139 seconds.
+✔ Test aNightInBedOnlyIsNamedWithItsSource() passed after 3.139 seconds.
+✔ Test dayIsQuietUnlessFull() passed after 3.139 seconds.
+✔ Test staleOnlyWhenTheLastReadIsKnownAndOld() passed after 3.139 seconds.
+✔ Test windowIsKeptBetweenOneAndFourWeeks() passed after 3.139 seconds.
+✔ Test theDiaryBeatsTheIPhoneButNotATrackingApp() passed after 3.139 seconds.
+✔ Test morningStartsWithTheWakeUpAndEndsAtNoon() passed after 3.139 seconds.
+✔ Test reportLineOnlyDuringTheDay() passed after 3.139 seconds.
+✔ Test presenceDecodesLeniently() passed after 3.139 seconds.
+✔ Test reentryAfterThreeDaysAway() passed after 3.139 seconds.
+✔ Test thirdPartyAppsKeepTheirKindAndName() passed after 3.139 seconds.
+✔ Test dayNumbersAndStatus() passed after 3.139 seconds.
+✔ Test nothingAtNight() passed after 3.139 seconds.
+✔ Test builtInProgramsAreConsistent() passed after 3.139 seconds.
+✔ Test programsDecodeLeniently() passed after 3.139 seconds.
+✔ Test sleepCycleAloneGivesLatencyButNoWakeUps() passed after 3.139 seconds.
+✔ Test dayRowsMergeIntoAnExistingProgram() passed after 3.139 seconds.
+✔ Test jetLagShiftsStepByStep() passed after 3.139 seconds.
+✔ Test programTargetsOverrideTheSchedule() passed after 3.139 seconds.
+✔ Test quietSaysNothingButTheEmptyStateStays() passed after 3.139 seconds.
+✔ Test regularMidpointIsCircularAndExcludesTonight() passed after 3.139 seconds.
+✔ Test diaryNightsBecomeMetrics() passed after 3.139 seconds.
+✔ Test tasksHaveStableIDsAndProgress() passed after 3.139 seconds.
+✔ Test shortBrokenLateNightIsPoor() passed after 3.139 seconds.
+✔ Test moreSleepScoresHigherUpToTheNeed() passed after 3.139 seconds.
+✔ Test subScoreCurves() passed after 3.139 seconds.
+✔ Test labels() passed after 3.139 seconds.
+✔ Test builtInContentRoundTripsThroughCSV() passed after 3.139 seconds.
+✔ Test unknownBedtimeAndNoHistoryLeaveOutLatencyAndTiming() passed after 3.139 seconds.
+✔ Test onlyAnEndedNightIsScored() passed after 3.139 seconds.
+✔ Test withoutStagesDepthIsLeftOutAndReweighted() passed after 3.139 seconds.
+✔ Test refreshesWithoutAPlan() passed after 3.139 seconds.
+✔ Test aDiaryOnlyNightScoresAlike() passed after 3.139 seconds.
+✔ Test theAnchorIsTheWakeSignElseThePlan() passed after 3.139 seconds.
+✔ Test anOlderBasisServesThreeDaysAndNeverALaterOne() passed after 3.139 seconds.
+✔ Test theBriefCarriesTonightsBasis() passed after 3.139 seconds.
+✔ Test nextAlarmOnTheDaysTheClocksChange() passed after 3.139 seconds.
+✔ Test theCacheKeepsTheLatestBasisOfTheNewestThreeNights() passed after 3.139 seconds.
+✔ Test aReadWithoutVitalsKeepsThoseOfTheSameNight() passed after 3.139 seconds.
+✔ Test startsOnTheWallClock() passed after 3.139 seconds.
+✔ Test noNightOrNoCacheChangesNothing() passed after 3.139 seconds.
+✔ Test refreshesFollowTheMorningsAnchor() passed after 3.139 seconds.
+✔ Test aNightIsSettledOnceHealthHasIt() passed after 3.139 seconds.
+✔ Test anotherNightOfTheDayDoesntInherit() passed after 3.139 seconds.
+✔ Test threeHoursAreRealHours() passed after 3.139 seconds.
+✔ Test fileDaySwitchesAtSixOnTheWallClock() passed after 3.139 seconds.
+✔ Test aValueOfTheNewReadWinsAndAMissingOneIsFilledIn() passed after 3.139 seconds.
+✔ Test storageRoundTripsAndIsLenient() passed after 3.139 seconds.
+✔ Test dropsNoteTheirTime() passed after 3.139 seconds.
+✔ Test mutesAreFollowed() passed after 3.139 seconds.
+✔ Test ignoredQuestionsPauseAllQuestions() passed after 3.139 seconds.
+✔ Test undoKeepsThePin() passed after 3.139 seconds.
+✔ Test pausesFromTheQuestionsOwnAnswers() passed after 3.139 seconds.
+✔ Test recordingIsIdempotentAndWinsOverADrop() passed after 3.139 seconds.
+✔ Test statsAndStreaks() passed after 3.139 seconds.
+✔ Test eighteenHoursAreRealHours() passed after 3.139 seconds.
+✔ Test answersHaveTheirTitles() passed after 3.139 seconds.
+✔ Test aDayKeepsItsFirstPin() passed after 3.139 seconds.
+✔ Test checkInOnlyForTheNightThatJustEnded() passed after 3.139 seconds.
+✔ Test alarmStopCountsAtAnyHourButNotStaleOrAhead() passed after 3.139 seconds.
+✔ Test firstSignStaysAndAnEarlierOneOnlyWithinFiveMinutes() passed after 3.139 seconds.
+✔ Test morningAndExplicitStarts() passed after 3.139 seconds.
+✔ Test openedOnAnAlarmMorningFromTheWindowStart() passed after 3.139 seconds.
+✔ Test issuesKeepTheOrderTheyWereFoundIn() passed after 3.139 seconds.
+✔ Test buttonFromFiveOrAnHourBeforeThePlan() passed after 3.139 seconds.
+✔ Test pruneKeeps180Days() passed after 3.139 seconds.
+✔ Test routinesWithTheSameTitleExportInTheSameOrder() passed after 3.139 seconds.
+✔ Test daysMoveOn() passed after 3.139 seconds.
+✔ Test openedOnAWeekendFollowsThePlan() passed after 3.138 seconds.
+✔ Test stateDecodesWhateverItCan() passed after 3.138 seconds.
+✔ Test programTargetsWithLessThanSevenHoursInBedAreFlagged() passed after 3.138 seconds.
+✔ Test aLateWatchStopReplacesOpened() passed after 3.138 seconds.
+✔ Test keysWithOtherSpellingMatchTheExistingRecords() passed after 3.138 seconds.
+✔ Test anAlarmStopAfterOpenedEndsTheDiaryNight() passed after 3.139 seconds.
+✔ Test demoNightsHaveTheirTopics() passed after 3.139 seconds.
+✔ Test debtOnlyFromFifteenMinutes() passed after 3.138 seconds.
+✔ Test oneUnbrokenBlockIsNotMeasured() passed after 3.139 seconds.
+✔ Test theSameProblemTwiceInOneRowIsListedOnce() passed after 3.138 seconds.
+✔ Test typedAwakeMinutesShowWithoutACount() passed after 3.139 seconds.
+✔ Test theNeedComesFromTheNightsNeedFirst() passed after 3.138 seconds.
+✔ Test feelingText() passed after 3.138 seconds.
+✔ Test goodStagedNightIsExcellentWithFiveContributors() passed after 3.139 seconds.
+✔ Test checkInButtonRule() passed after 3.138 seconds.
+✔ Test withoutMetricsOnlyTheDiaryShows() passed after 3.138 seconds.
+✔ Test timesAcrossMidnightAndDaylightSavingTime() passed after 3.138 seconds.
+✔ Test hiddenStyleGivesNothing() passed after 3.139 seconds.
+✔ Test healthIsUsual() passed after 3.138 seconds.
+✔ Test aStagedNight() passed after 3.138 seconds.
+✔ Test withoutASign() passed after 3.138 seconds.
+✔ Test noWakeUps() passed after 3.138 seconds.
+✔ Test activeOnlyWithEvidenceOfBeingUp() passed after 3.138 seconds.
+✔ Test triggerDelay() passed after 3.138 seconds.
+✔ Test afterTheSign() passed after 3.138 seconds.
+✔ Test eligibilityLeavesOutWhatIsKnown() passed after 3.138 seconds.
+✔ Test pickedOnTheDayBeforeFromNoon() passed after 3.138 seconds.
+✔ Test pausesKeepQuestionsAway() passed after 3.138 seconds.
+✔ Test demoContext() passed after 3.138 seconds.
+✔ Test theMorningRecheckOnlyDrops() passed after 3.138 seconds.
+✔ Test ratingSaysNotMeasuredAndKeepsTheTypicalBandClean() passed after 3.138 seconds.
+✔ Test copyIsCalm() passed after 3.138 seconds.
+✔ Test demoNightsLookLikeRealOnes() passed after 3.138 seconds.
+✔ Test updateSettlesPastPins() passed after 3.138 seconds.
+✔ Test offersForTheMorningAndTheEvening() passed after 3.138 seconds.
+✔ Test whyLines() passed after 3.138 seconds.
+✔ Test continuityCountsEfficiencyOnly() passed after 3.138 seconds.
+✔ Test updatePinsTomorrowOnce() passed after 3.138 seconds.
+✔ Test priorities() passed after 3.138 seconds.
+✔ Test oneQuestionPerCalendarDay() passed after 3.138 seconds.
+✔ Test theBankUsesDiaryTagsAndCalmTexts() passed after 3.138 seconds.
+✔ Test notInTheCSVExport() passed after 3.138 seconds.
+✔ Test whatCountsAsMeasured() passed after 3.138 seconds.
+✔ Test nightMessageRoundTripsAndFallsBack() passed after 3.138 seconds.
+✔ Test buddyQuestionSettingsRoundTripAndFallBack() passed after 3.138 seconds.
+✔ Test olderSettingsGetTheNewDefaults() passed after 3.138 seconds.
+✔ Test badValuesFallBackWithoutLosingTheRest() passed after 3.138 seconds.
+✔ Test nightMessageInTheCSV() passed after 3.138 seconds.
+✔ Test noTypeColumnIsGuessed() passed after 3.138 seconds.
+✔ Test valueReaders() passed after 3.138 seconds.
+✔ Test wakeDayFromAFullTimestamp() passed after 3.138 seconds.
+✔ Test semicolonsAliasesFencesAndDecimalCommas() passed after 3.138 seconds.
+✔ Test ratingWithSlashIsRejected() passed after 3.138 seconds.
+✔ Test newFieldsRoundTrip() passed after 3.138 seconds.
+✔ Test chunkHashesAreStable() passed after 3.138 seconds.
+✔ Test stableIDsAreStable() passed after 3.138 seconds.
+✔ Test voiceChoice() passed after 3.138 seconds.
+✔ Test emptyFileIsExplained() passed after 3.138 seconds.
+✔ Test pauseAndBreathingForms() passed after 3.138 seconds.
+✔ Test builtInGuidesParseCleanly() passed after 3.138 seconds.
+✔ Test markupBecomesTimedSteps() passed after 3.138 seconds.
+✔ Test badRowsAreSkippedWithAReason() passed after 3.138 seconds.
+✔ Test germanDisplayTexts() passed after 3.138 seconds.
+✔ Test longSpeechSplitsAtSentenceEnds() passed after 3.138 seconds.
+✔ Test overlappingSamplesBecomeOneTimeline() passed after 3.138 seconds.
+✔ Test napsAndSplitNights() passed after 3.137 seconds.
+✔ Test clockHelpers() passed after 3.137 seconds.
+✔ Test guidesDecodeLeniently() passed after 3.138 seconds.
+✔ Test priorityListWins() passed after 3.137 seconds.
+✔ Test levels() passed after 3.137 seconds.
+✔ Test ignoredSourceIsLeftOut() passed after 3.137 seconds.
+✔ Test watchIsPrimaryAndPhoneGivesBedtime() passed after 3.138 seconds.
+✔ Test weightsRunFromOneToAQuarter() passed after 3.137 seconds.
+✔ Test enoughSleepMeansNoDebt() passed after 3.137 seconds.
+✔ Test nightsWithoutDataAreSkipped() passed after 3.137 seconds.
+✔ Test napsCountWithTheFollowingNight() passed after 3.137 seconds.
+✔ Test steadyHourShortBuildsHighDebt() passed after 3.137 seconds.
+✔ Test rollingSevenDayAverage() passed after 3.137 seconds.
+✔ Test surplusRepaysButCannotBeBankedAhead() passed after 3.137 seconds.
+✔ Test periodOverPeriod() passed after 3.137 seconds.
+✔ Test filterAndSortCanBeStored() passed after 3.137 seconds.
+✔ Test sorting() passed after 3.137 seconds.
+✔ Test personalRecords() passed after 3.137 seconds.
+✔ Test isoWeeks() passed after 3.137 seconds.
+✔ Test groupsByWeekMonthAndWeekday() passed after 3.137 seconds.
+✔ Test filters() passed after 3.137 seconds.
+✔ Test aLateMorningNapNeverReplacesTheNight() passed after 3.137 seconds.
+✔ Test nothingFromAppleHealth() passed after 3.137 seconds.
+✔ Test openSecondPartWaitsForTheWakeUp() passed after 3.137 seconds.
+✔ Test timeZoneDecidesTheDay() passed after 3.137 seconds.
+✔ Test deliverSwitchIsOnByDefaultAndSynced() passed after 3.137 seconds.
+✔ Test separateSleepsOfOneWakeDayAddUp() passed after 3.137 seconds.
+✔ Test copiesMergeAlikeOnEveryDevice() passed after 3.137 seconds.
+✔ Test factsAreTheSameOnEveryDevice() passed after 3.137 seconds.
+✔ Test nightsAsTheFlowRecordsThem() passed after 3.137 seconds.
+✔ Test ratingAndHabitsOnlyWhenThere() passed after 3.137 seconds.
+✔ Test programDaysWhenEveryTaskIsTicked() passed after 3.137 seconds.
+✔ Test aLongBreakStillGivesOneNight() passed after 3.137 seconds.
+✔ Test theExtrasFixtureIsSerenasOwnFile() passed after 3.137 seconds.
+✔ Test awakeAddsBreaksAndTypedTime() passed after 3.137 seconds.
+✔ Test latencyOnlyWithBothTimes() passed after 3.137 seconds.
+✔ Test extrasHaveIdsRefsAndDates() passed after 3.137 seconds.
+✔ Test debtFromSevenDiaryNights() passed after 3.137 seconds.
+✔ Test belowAndAboveAreNamed() passed after 3.137 seconds.
+✔ Test remBelowYourUsualMinutesSaysSoNextToItsRating() passed after 3.137 seconds.
+✔ Test aNewGoalRewritesTheDebtDays() passed after 3.137 seconds.
+✔ Test epochDecodesLeniently() passed after 3.137 seconds.
+✔ Test glitchSamplesAreSkipped() passed after 3.137 seconds.
+✔ Test stillWristReadsZero() passed after 3.137 seconds.
+✔ Test oneProgramPerKeyOnEveryDevice() passed after 3.137 seconds.
+✔ Test streamingInChunksEqualsBatch() passed after 3.137 seconds.
+✔ Test energyOnlyWhenRated() passed after 3.137 seconds.
+✔ Test gapsShowAsLowCoverageAndDuplicatesAreIgnored() passed after 3.137 seconds.
+✔ Test turningTheWristCounts() passed after 3.137 seconds.
+✔ Test theFixtureNightGainsOnlyItsTimeAwake() passed after 3.137 seconds.
+✔ Test sourceListsStartedPrograms() passed after 3.137 seconds.
+✔ Test bedtimeSpreadFromFourNights() passed after 3.137 seconds.
+✔ Test flushPeeksAndTheCompleteEpochFollows() passed after 3.137 seconds.
+✔ Test extraMetricsFitThaliasTable() passed after 3.137 seconds.
+✔ Test levelBetweenPoints() passed after 3.137 seconds.
+✔ Test wakeOffTheQuarterHourStartsTheGridAfterIt() passed after 3.137 seconds.
+✔ Test movementCountsTheSameAtAnySampleRate() passed after 3.137 seconds.
+✔ Test shortNightLowersTheDayAndLengthensGrogginess() passed after 3.137 seconds.
+✔ Test lateBodyClockMovesTheDayLater() passed after 3.136 seconds.
+✔ Test forecastIsDeterministic() passed after 3.136 seconds.
+✔ Test sleepDebtMutesTheDay() passed after 3.136 seconds.
+✔ Test steadyStateMatchesTheClassicModel() passed after 3.137 seconds.
+✔ Test restedDayHasTwoPeaksAndAnAfternoonDip() passed after 3.136 seconds.
+✔ Test grogginessLastsHalfAnHourToAnHourAndAHalf() passed after 3.136 seconds.
+✔ Test tooFewNightsShowNothing() passed after 3.136 seconds.
+✔ Test inputsFromNightsUseTheCircularMean() passed after 3.136 seconds.
+✔ Test builtInEffectsAreFoundAndRanked() passed after 3.136 seconds.
+✔ Test whatTheBestNightsHaveInCommon() passed after 3.136 seconds.
+✔ Test bestAndWorstNightsWithTheirTags() passed after 3.136 seconds.
+✔ Test wholeReportInOneCall() passed after 3.136 seconds.
+✔ Test germanSentencesKeepTheirWordOrder() passed after 3.136 seconds.
+✔ Test weekdayPatternOfHRVReadsInPercent() passed after 3.136 seconds.
+✔ Test factorWordingAndUnknownDays() passed after 3.136 seconds.
+✔ Test oneFactorAgainstOneMetric() passed after 3.136 seconds.
+✔ Test statistics() passed after 3.136 seconds.
+✔ Test streaksOfNightsMeetingTheGoal() passed after 3.136 seconds.
+✔ Test weekdayPatternNamesTheShortestNights() passed after 3.136 seconds.
+✔ Test factorsOfADayMeetTheNightThatEndsNextMorning() passed after 3.136 seconds.
+✔ Test noVitalsStagesOrDiaryTextGoOut() passed after 3.136 seconds.
+✔ Test missingPartsStayMissing() passed after 3.136 seconds.
+✔ Test bankDebtAndRounding() passed after 3.136 seconds.
+✔ Test diaryNightFollowsTheFormula() passed after 3.136 seconds.
+✔ Test noiseAloneShowsNothing() passed after 3.136 seconds.
+✔ Test readerIsTolerant() passed after 3.136 seconds.
+✔ Test snoreMinutesPercentAndScore() passed after 3.136 seconds.
+✔ Test followsTheAnalysis() passed after 3.136 seconds.
+✔ Test fixtureBytes() passed after 3.136 seconds.
+✔ Test loudNoisesTakeTheirLabelAndBodySoundsAreNoNoise() passed after 3.136 seconds.
+✔ Test windowIsTodayAndTheSixtyTwoDaysBefore() passed after 3.136 seconds.
+✔ Test snoringHeardWithoutABreakIsAnEpisode() passed after 3.136 seconds.
+✔ Test writerWritesOnChangeAndOnceADay() passed after 3.136 seconds.
+✔ Test eventsPerKind() passed after 3.136 seconds.
+✔ Test labelsMapToKinds() passed after 3.136 seconds.
+✔ Test clipsBestPerKind() passed after 3.136 seconds.
+✔ Test televisionWithPausesIsNotSleepTalking() passed after 3.137 seconds.
+✔ Test theWatchsScoreEqualsTheIPhones() passed after 3.144 seconds.
+✔ Test hasReportMatchesTheReport() passed after 3.150 seconds.
+✔ Test settingsFromTheSample() passed after 3.136 seconds.
+✔ Test eveningTimesBelongToTheEveningBefore() passed after 3.136 seconds.
+✔ Test sampleImportsWithoutErrors() passed after 3.136 seconds.
+✔ Test soundsHeardTogetherGetTheirOwnIDs() passed after 3.137 seconds.
+✔ Test habitChecksPointToRoutinesAndBuiltIns() passed after 3.136 seconds.
+✔ Test settingValuesReadLikeTheApp() passed after 3.136 seconds.
+✔ Test fiveMinuteTimeline() passed after 3.136 seconds.
+✔ Test reportIsCodableAndLenient() passed after 3.136 seconds.
+✔ Test rulesAndObservationsDecodeLeniently() passed after 3.136 seconds.
+✔ Test emptyNightIsQuiet() passed after 3.136 seconds.
+✔ Test digitalSilenceAndBrokenLevelsAreSkipped() passed after 3.136 seconds.
+✔ Test manySnoringEpisodesKeepOnlyTheBest() passed after 3.136 seconds.
+✔ Test titlesAndSummaryInGerman() passed after 3.136 seconds.
+✔ Test snoreScoreScale() passed after 3.136 seconds.
+✔ Test roomLevelsAndLoudestMoments() passed after 3.136 seconds.
+✔ Test emptySpansAndOddWindows() passed after 3.136 seconds.
+✔ Test loudTelevisionIsNoiseNotTalking() passed after 3.136 seconds.
+✔ Test usualTimingAveragesAcrossMidnight() passed after 3.136 seconds.
+✔ Test healthBeatsDiaryForTheSameDay() passed after 3.136 seconds.
+✔ Test olderThanTheKeepDaysGo() passed after 3.136 seconds.
+✔ Test openDiaryNightIsLeftOut() passed after 3.136 seconds.
+✔ Test healthNightKeepsItsAwakeGap() passed after 3.136 seconds.
+✔ Test windowExcludesTodayAndOldDays() passed after 3.136 seconds.
+✔ Test logTransformForHRV() passed after 3.136 seconds.
+✔ Test sameDayValuesAreAveragedAndJunkSkipped() passed after 3.136 seconds.
+✔ Test confidenceRampsFromFiveToFourteenDays() passed after 3.136 seconds.
+✔ Test diaryNightGivesOnsetLatencyAndAlarm() passed after 3.136 seconds.
+✔ Test changesCloserThanFiveMinutesAreSpacedOut() passed after 3.136 seconds.
+✔ Test everyPromptsExampleImportsCleanly() passed after 3.136 seconds.
+✔ Test contextAddsScheduleAndExistingKeys() passed after 3.136 seconds.
+✔ Test mergeKeepsWhatOnlyTheIPhoneHas() passed after 3.136 seconds.
+✔ Test theIPhonesHealthValueWinsThenTheWatchsHealthValue() passed after 3.136 seconds.
+✔ Test theNewFieldsRoundTrip() passed after 3.136 seconds.
+✔ Test aStaleTonightDoesNotMoveTheEvening() passed after 3.136 seconds.
+✔ Test facesThroughOneMorning() passed after 3.136 seconds.
+✔ Test aNewerDayWinsAndAFutureDayIsIgnored() passed after 3.136 seconds.
+✔ Test promptsListTheColumnsAndRules() passed after 3.136 seconds.
+✔ Test gapsDontCountAsRecordedTime() passed after 3.137 seconds.
+✔ Test forWidgetsKeepsOnlyWhatTheFacesShow() passed after 3.136 seconds.
+✔ Test aDiaryNightWaitsForHealthUntilNoon() passed after 3.136 seconds.
+✔ Test yesterdaysNightIsNeverTheScore() passed after 3.136 seconds.
+✔ Test stampsCarryTheOffsetWithoutFractions() passed after 3.136 seconds.
+✔ Test alarmOffAndAnOldOpenNight() passed after 3.136 seconds.
+✔ Test whyLineAndLostPoints() passed after 3.136 seconds.
+✔ Test theMeasuredNightEndsAnOpenNightNobodyClosed() passed after 3.136 seconds.
+✔ Test briefsFromAnOlderBuildStillDecode() passed after 3.136 seconds.
+✔ Test missingValuesAreLeftOut() passed after 3.136 seconds.
+✔ Test oldNightsAndNoNights() passed after 3.136 seconds.
+✔ Test fixtureBytes() passed after 3.136 seconds.
+✔ Test sixteenKilobytesAtMost() passed after 3.136 seconds.
+✔ Test faceChangesAreTheRealChangesOnly() passed after 3.136 seconds.
+✔ Test writerWritesOnChangeAndOnceADay() passed after 3.136 seconds.
+✔ Test exactKeysAndNoHealthValues() passed after 3.136 seconds.
+✔ Test readerRoundTripAndRefusals() passed after 3.136 seconds.
+✔ Test removeKeepsTheFolderWhileSleepIsThere() passed after 3.136 seconds.
+✔ Test exportWritesIsoWhenAClockTimeWouldLandElsewhere() passed after 3.136 seconds.
+✔ Test secondsAndManualOriginSurviveAnImport() passed after 3.136 seconds.
+✔ Test eachDeviceKeepsOnlyWhatItsOwnSurfacesShow() passed after 3.136 seconds.
+✔ Test exportThenImportIsUnchanged() passed after 3.136 seconds.
+✔ Test variants() passed after 3.136 seconds.
+✔ Test customTagsKeepTheirSpelling() passed after 3.136 seconds.
+✔ Test recordsRoundTripAndFeedTheAnalysis() passed after 3.136 seconds.
+✔ Test nothingWithoutScoreMetricsOrNeed() passed after 3.136 seconds.
+✔ Test theFixtureNight() passed after 3.136 seconds.
+✔ Test identifiers() passed after 3.136 seconds.
+✔ Test seriesAreThinnedAndClipped() passed after 3.136 seconds.
+✔ Test calm() passed after 3.136 seconds.
+✔ Test exportImportsIntoAnEmptyAppAsTheSameRecords() passed after 3.136 seconds.
+✔ Test wakeTimeStaysOnTheClockWhenTheClocksChange() passed after 3.136 seconds.
+✔ Test weekendMorningsHaveNoAlarm() passed after 3.136 seconds.
+✔ Test snoozeRingsAgainWithBackup() passed after 3.136 seconds.
+✔ Test oddDaysAndMinutes() passed after 3.136 seconds.
+✔ Test weekAndUpcoming() passed after 3.136 seconds.
+✔ Test noAlarmAtAll() passed after 3.136 seconds.
+✔ Test stoppingOnTheWatchCancelsThePhone() passed after 3.136 seconds.
+✔ Test occurrenceDecodesLeniently() passed after 3.136 seconds.
+✔ Test idsAreStableAndDiffsAreMinimal() passed after 3.136 seconds.
+✔ Test backupDelayFollowsTheSettings() passed after 3.136 seconds.
+✔ Test skipOverrideAndClear() passed after 3.136 seconds.
+✔ Test reimportingTheSameFileChangesNothing() passed after 3.136 seconds.
+✔ Test beforeTheWakeTimeTheAlarmIsToday() passed after 3.136 seconds.
+✔ Test devicesDecideTheRings() passed after 3.136 seconds.
+✔ Test backupStaysWantedAfterTheWakeTime() passed after 3.136 seconds.
+✔ Test whoSends() passed after 3.136 seconds.
+✔ Test nextAlarmIsMondayOnTheWatchWithPhoneBackup() passed after 3.135 seconds.
+✔ Test schedulesAheadOrWhenDue() passed after 3.136 seconds.
+✔ Test seenAfterTheMessageEndsTheReplacements() passed after 3.135 seconds.
+✔ Test afterTheDeliveryNeverASecondOne() passed after 3.136 seconds.
+✔ Test clearedAfterTheMessage() passed after 3.136 seconds.
+✔ Test clearedBeforeTheMessage() passed after 3.135 seconds.
+✔ Test silentReplacementOfTheDeliveredMessage() passed after 3.135 seconds.
+✔ Test aPendingRequestIsReplacedOnlyWhenSomethingChanged() passed after 3.135 seconds.
+✔ Test noFirstDeliveryFrom14() passed after 3.135 seconds.
+✔ Test aRecordOfAnotherDayCountsAsNone() passed after 3.135 seconds.
+✔ Test healthOnlyMorning() passed after 3.135 seconds.
+✔ Test healthUsersWaitForTheirHealthNight() passed after 3.135 seconds.
+✔ Test recordStoresNoTextAndNoTime() passed after 3.135 seconds.
+✔ Test seenBeforeAnySignDoesNotCancelTheDay() passed after 3.135 seconds.
+✔ Test seenInSerenaBeforeTheMessage() passed after 3.135 seconds.
+✔ Test goneFromNotificationCenterNeverComesAgain() passed after 3.135 seconds.
+✔ Test scoreThatIsNoNumberSkipsTheNight() passed after 3.135 seconds.
+✔ Test replacementsCountFromTheFirstDelivery() passed after 3.135 seconds.
+✔ Test onlyForTheDaysScoredNight() passed after 3.135 seconds.
+✔ Test reasonsNameTheDayElseThePosition() passed after 3.135 seconds.
+✔ Test heraFolderGate() passed after 3.135 seconds.
+✔ Test tonightMayBeMissing() passed after 3.135 seconds.
+✔ Test scoreOutsideZeroToHundredSkipsTheNight() passed after 3.135 seconds.
+✔ Test decodingTheTypeSkipsTheSameNights() passed after 3.135 seconds.
+✔ Test silentRampAndInstantAlarm() passed after 3.135 seconds.
+✔ Test repeatsUntilStopped() passed after 3.135 seconds.
+✔ Test volumeFollowsLoudness() passed after 3.135 seconds.
+✔ Test nightsMustBeThereAndBeAList() passed after 3.135 seconds.
+✔ Test componentOutsideZeroToHundredOrNoNumberSkipsTheNight() passed after 3.135 seconds.
+✔ Test rampRisesMonotonically() passed after 3.135 seconds.
+✔ Test regularClockTimeIsTheCircularMeanOfEarlierDays() passed after 3.135 seconds.
+✔ Test aLateWakeUpIsExplained() passed after 3.135 seconds.
+✔ Test snoozedRampStartsHalfway() passed after 3.135 seconds.
+✔ Test analysisJudgesTheWakeUpAgainstTheUsualOne() passed after 3.135 seconds.
+✔ Test wakePartForgivesFifteenMinutes() passed after 3.135 seconds.
+✔ Test earlierToBedNeverCostsPoints() passed after 3.135 seconds.
+✔ Test partsMixAndReweight() passed after 3.135 seconds.
+✔ Test weightsOfVersionThreePutDurationAndDepthFirst() passed after 3.135 seconds.
+✔ Test absurdValuesStayBounded() passed after 3.135 seconds.
+✔ Test bestScheduleWithoutAChronotype() passed after 3.135 seconds.
+✔ Test bestScheduleFollowsTheChronotype() passed after 3.135 seconds.
+✔ Test lightsOutRoundsDownToFiveMinutes() passed after 3.135 seconds.
+✔ Test lightsOutForAWakeTarget() passed after 3.135 seconds.
+✔ Test bestScheduleFollowsWorkdaysForALateType() passed after 3.135 seconds.
+✔ Test typicalLatencyIsTheKeptMedian() passed after 3.135 seconds.
+✔ Test scheduleCheckAgainstTheNeed() passed after 3.135 seconds.
+✔ Test recommendationForTheNightsPlan() passed after 3.135 seconds.
+✔ Test whyTexts() passed after 3.135 seconds.
+✔ Test noTipInTheEveningOrAtNight() passed after 3.135 seconds.
+✔ Test ratingWordsFollowTheGridsCutOffs() passed after 3.135 seconds.
+✔ Test snoozeClearsAndOnlyLaterSignsCount() passed after 3.135 seconds.
+✔ Test backToBedWithinThreeHoursClears() passed after 3.135 seconds.
+✔ Test tipUsesTheCoachsTopLever() passed after 3.135 seconds.
+✔ Test reconcileClearsBackInBedAndClosesLateNights() passed after 3.135 seconds.
+✔ Test pointsAlwaysAddUpExactly() passed after 3.135 seconds.
+✔ Test aNightClosedElsewhereIsASign() passed after 3.135 seconds.
+✔ Test noTipWithoutAWeakPart() passed after 3.135 seconds.
+✔ Test eyebrowNeverShowsAnOldNightAsLastNight() passed after 3.135 seconds.
+✔ Test pointsText() passed after 3.135 seconds.
+✔ Test heroLine() passed after 3.135 seconds.
+✔ Test partsAddUpToTheScoreWithAllFiveParts() passed after 3.135 seconds.
+✔ Test onlyTheCostliestPartIsMarked() passed after 3.135 seconds.
+✔ Test unknownContributorsStillShow() passed after 3.135 seconds.
+✔ Test tipFallsBackToTheWeakestPartsAdvice() passed after 3.135 seconds.
+✔ Test styleFollowsThePhaseAndTheOpenNight() passed after 3.134 seconds.
+✔ Test missingPartsAreReweightedToHundred() passed after 3.134 seconds.
+✔ Test partsOfPerfectAndEmptyScores() passed after 3.132 seconds.
+✔ Test planRoundTripsAndDecodesLeniently() passed after 3.131 seconds.
+✔ Test gapsDontTrigger() passed after 3.130 seconds.
+✔ Test tipFromTheRealCoach() passed after 3.135 seconds.
+✔ Test twitchesBelowTheThresholdDontWake() passed after 3.130 seconds.
+✔ Test briefHeartRateSpikeOrSmallRiseDoesNotWake() passed after 3.130 seconds.
+✔ Test restlessSleeperNeedsABiggerBurst() passed after 3.129 seconds.
+✔ Test sparseHeartRateBeforeTheWindowStillGivesABaseline() passed after 3.129 seconds.
+✔ Test reasonTitlesAndRingAtTheWakeTime() passed after 3.129 seconds.
+✔ Test shorterEpochsScoreTheSameMinutes() passed after 3.129 seconds.
+✔ Test burstAt0638WakesThen() passed after 3.129 seconds.
+✔ Test gapsDontLowerTheThreshold() passed after 3.128 seconds.
+✔ Test alreadyAwakeWithoutContext() passed after 3.128 seconds.
+✔ Test noDataStillRingsAtLatest() passed after 3.127 seconds.
+✔ Test stillNightWakesAtLatest() passed after 3.127 seconds.
+✔ Test summaryIsCodableAndLenient() passed after 3.128 seconds.
+✔ Test planFromSettings() passed after 3.122 seconds.
+✔ Test brokenInputIsIgnored() passed after 3.126 seconds.
+✔ Test nothingBeforeTheWindow() passed after 3.122 seconds.
+✔ Test movementBeatsALaterHeartRateRise() passed after 3.122 seconds.
+✔ Test heartRateRiseWakes() passed after 3.121 seconds.
+✔ Test liveEngineWaitsThenWakesAndLatches() passed after 3.120 seconds.
+✔ Test alreadyAwakeWithContextBeforeTheWindow() passed after 3.120 seconds.
+✔ Test movementBeforeTheMinimumSleepDoesNotWake() passed after 3.120 seconds.
+✔ Test noWindowRingsAsPlanned() passed after 3.120 seconds.
+✔ Test everyQuestionAndStandardFactorHasAdvice() passed after 3.119 seconds.
+✔ Test stepsFitTheDirectionAndUseBuiltInHabits() passed after 3.119 seconds.
+✔ Suite "Tour" passed after 3.169 seconds.
+✔ Suite "Insights: day factors" passed after 3.169 seconds.
+✔ Suite "Formats" passed after 3.169 seconds.
+✔ Suite "Wake signs: the file's day and the next alarm" passed after 3.169 seconds.
+✔ Suite "Import: the format's definition" passed after 3.169 seconds.
+✔ Suite "Thalia exchange" passed after 3.169 seconds.
+✔ Suite "Insights: broken input" passed after 3.169 seconds.
+✔ Suite "Programs and guides: edge cases" passed after 3.169 seconds.
+✔ Suite "Watch events" passed after 3.169 seconds.
+✔ Suite "Morning alarm draft" passed after 3.169 seconds.
+✔ Suite "Thalia exchange: files" passed after 3.169 seconds.
+✔ Suite "Score coach" passed after 3.169 seconds.
+✔ Suite "Import: the docs match the code" passed after 3.169 seconds.
+✔ Suite "Rhythm: chronotype" passed after 3.169 seconds.
+✔ Test shortNightHasNoSmartWindow() passed after 3.129 seconds.
+✔ Suite "Routine checklist" passed after 3.170 seconds.
+✔ Suite "Hera morning file" passed after 3.169 seconds.
+✔ Suite "Buddy brief" passed after 3.170 seconds.
+✔ Suite "Insights: trend edge cases" passed after 3.170 seconds.
+✔ Suite "Night vitals and the analysis pipeline" passed after 3.170 seconds.
+✔ Suite "Import: settings rows" passed after 3.170 seconds.
+✔ Suite "Sleep need" passed after 3.170 seconds.
+✔ Suite "Trend report" passed after 3.170 seconds.
+✔ Suite "Impact board" passed after 3.170 seconds.
+✔ Suite "Import: edge cases of values and files" passed after 3.170 seconds.
+✔ Suite "Diary nights" passed after 3.170 seconds.
+✔ Suite "Score overview" passed after 3.170 seconds.
+✔ Suite "Night story and ratings" passed after 3.170 seconds.
+✔ Suite "Insights: statistics and honesty" passed after 3.170 seconds.
+✔ Suite "Sleep Score: only what was measured" passed after 3.170 seconds.
+✔ Suite "Rhythm: regularity" passed after 3.170 seconds.
+✔ Suite "Sleep sources: classification, primary source, in-bed window" passed after 3.170 seconds.
+✔ Suite "Programs: days, tasks and the plan" passed after 3.170 seconds.
+✔ Suite "Sleep Score" passed after 3.170 seconds.
+✔ Suite "The watch's own score" passed after 3.170 seconds.
+✔ Suite "Wake signs: clock changes" passed after 3.170 seconds.
+✔ Suite "A night's overnight values survive a read without them" passed after 3.170 seconds.
+✔ Suite "Question log" passed after 3.170 seconds.
+✔ Suite "Wake signs" passed after 3.170 seconds.
+✔ Suite "Import: edge cases of keys, issues and order" passed after 3.170 seconds.
+✔ Suite "Heute night topics" passed after 3.170 seconds.
+✔ Suite "Night message timing" passed after 3.170 seconds.
+✔ Suite "Buddy questions" passed after 3.170 seconds.
+✔ Suite "Sleep Score: wake-ups not measured" passed after 3.171 seconds.
+✔ Suite "Demo sleep" passed after 3.170 seconds.
+✔ Suite "Settings decoding" passed after 3.170 seconds.
+✔ Suite "Import: row errors and leniency" passed after 3.170 seconds.
+✔ Suite "Guides: markup, timing and chunks" passed after 3.170 seconds.
+✔ Suite "Nights from samples" passed after 3.171 seconds.
+✔ Suite "Sleep debt" passed after 3.170 seconds.
+✔ Suite "Insights: trends" passed after 3.170 seconds.
+✔ Suite "Thalia exchange: facts" passed after 3.170 seconds.
+✔ Suite "Thalia exchange: extras" passed after 3.170 seconds.
+✔ Suite "The typical line says when a night is outside your usual range" passed after 3.170 seconds.
+✔ Suite "Activity counts" passed after 3.171 seconds.
+✔ Suite "Insights: factors and patterns" passed after 3.171 seconds.
+✔ Suite "Rhythm: energy forecast" passed after 3.171 seconds.
+✔ Suite "Hera file" passed after 3.171 seconds.
+✔ Suite "Import: the sample file" passed after 3.171 seconds.
+✔ Suite "Rhythm: nights in" passed after 3.171 seconds.
+✔ Suite "Clip retention" passed after 3.171 seconds.
+✔ Suite "Personal baselines" passed after 3.171 seconds.
+✔ Suite "AI prompts" passed after 3.171 seconds.
+✔ Suite "Brief faces and the watch's merge" passed after 3.171 seconds.
+✔ Suite "Hera wake file" passed after 3.171 seconds.
+✔ Suite "Import: round trip and re-import" passed after 3.171 seconds.
+✔ Suite "Night message text" passed after 3.171 seconds.
+✔ Suite "Health cache and brief" passed after 3.171 seconds.
+✔ Suite "Alarm planner" passed after 3.171 seconds.
+✔ Suite "Night message plan" passed after 3.171 seconds.
+✔ Suite "Hera reader" passed after 3.171 seconds.
+✔ Suite "Gentle wake" passed after 3.171 seconds.
+✔ Suite "Sleep Score: timing" passed after 3.171 seconds.
+✔ Suite "Rhythm: bedtime advisor" passed after 3.171 seconds.
+✔ Suite "Heute score" passed after 3.171 seconds.
+✔ Suite "Wake signs: clears and the diary" passed after 3.171 seconds.
+✔ Suite "Factor advice" passed after 3.171 seconds.
+✔ Suite "Smart wake" passed after 3.171 seconds.
+✔ Test twoHoursOfHeavySnoring() passed after 3.252 seconds.
+✔ Suite "Night sounds" passed after 3.277 seconds.
+✔ Test noPressureAndNoBannedPhrases() passed after 3.748 seconds.
+✔ Suite "Buddy" passed after 3.765 seconds.
+✔ Test run with 666 tests in 79 suites passed after 3.766 seconds.

@@ -1,0 +1,24 @@
+App: Serena - Your Sleep Buddy (at.binisoft.serena), id 6850572855
+Platforms on the record: IOS (1.0 PREPARE_FOR_SUBMISSION), MAC_OS (1.0 PREPARE_FOR_SUBMISSION)
+
+Latest builds (10):
+- IOS    1.0.0 (29) · uploaded 2026-12-29T10:28 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (28) · uploaded 2026-12-29T08:18 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (27) · uploaded 2026-12-29T07:33 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (26) · uploaded 2026-12-29T05:57 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (25) · uploaded 2026-12-29T05:40 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (24) · uploaded 2026-12-24T14:38 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (23) · uploaded 2026-12-24T11:53 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (21) · uploaded 2026-12-24T05:31 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (19) · uploaded 2026-12-23T03:34 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+- IOS    1.0.0 (17) · uploaded 2026-12-22T16:26 · processing VALID · TestFlight IN_BETA_TESTING · expired False
+
+TestFlight groups (1):
+- Binisoft Team (internal, all builds): 1 tester(s) 1 INSTALLED · latest builds in it: 17, 19, 21, 23, 24, 25, 26, 27, 28, 29
+
+TestFlight crashes shared by testers (newest 5): none
+
+17 certificate(s) on the team: DEVELOPER_ID_APPLICATION 1, DEVELOPMENT 8, DISTRIBUTION 2, IOS_DISTRIBUTION 2, MAC_INSTALLER_DISTRIBUTION 1, PASS_TYPE_ID 3
+1 of them created by CI ("Created via API" development):
+  [CI] DEVELOPMENT · Created via API · serial …A7B130 · expires 2027-12-29
+(People's and other projects' certificates are counted, not named – this output may be public.)
